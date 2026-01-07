@@ -1,0 +1,117 @@
+/* Share Card Template (Hidden by default, used for capture) */
+.share-card-template {
+    position: fixed;
+    top: -9999px;
+    left: -9999px;
+    width: 600px;
+    height: 600px;
+    /* Instagram Square */
+    background: linear-gradient(135deg, #0d0f15 0%, #1a1d29 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    font-family: 'Outfit', sans-serif;
+    color: white;
+    text-transform: uppercase;
+    /* decorative bg elements */
+    background-image:
+        radial-gradient(circle at 10% 20%, rgba(123, 44, 191, 0.4) 0%, transparent 50%),
+        radial-gradient(circle at 90% 80%, rgba(204, 255, 0, 0.2) 0%, transparent 50%);
+    border: 4px solid #1a1d29;
+}
+
+.share-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 40px;
+}
+
+.share-badge-icon {
+    font-size: 60px;
+    color: var(--primary-accent);
+    margin-bottom: 20px;
+    filter: drop-shadow(0 0 15px rgba(204, 255, 0, 0.5));
+}
+
+.share-title {
+    font-size: 24px;
+    letter-spacing: 4px;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.share-date {
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.5);
+    margin-top: 5px;
+}
+
+.share-score-board {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 40px;
+    width: 100%;
+    margin-bottom: 50px;
+}
+
+.share-team {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: 1;
+}
+
+.share-team-name {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 15px;
+    color: var(--text-muted);
+}
+
+.share-score {
+    font-size: 120px;
+    font-weight: 800;
+    line-height: 1;
+    text-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.share-score.big {
+    background: linear-gradient(180deg, #fff 0%, #aaa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.share-divider {
+    font-size: 60px;
+    color: rgba(255, 255, 255, 0.1);
+    font-weight: 300;
+}
+
+.share-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 15px;
+}
+
+.share-result-tag {
+    font-size: 32px;
+    font-weight: 800;
+    padding: 10px 40px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 50px;
+    letter-spacing: 2px;
+}
+
+.share-brand {
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.3);
+    letter-spacing: 2px;
+}
+
+/* Colors for result tag logic in JS will apply style attribute or class */

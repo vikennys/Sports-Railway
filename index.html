@@ -1,0 +1,1759 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CD Real Sport APP</title>
+    <!-- Google Fonts for a Premium Look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="lineup_styles.css">
+    <link rel="stylesheet" href="tabs.css">
+    <link rel="stylesheet" href="share.css">
+    <link rel="stylesheet" href="views.css">
+    <link rel="stylesheet" href="views.css">
+    <link rel="stylesheet" href="match_detail.css">
+    <link rel="stylesheet" href="album.css"> <!-- New Album Styles -->
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- html2canvas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- Supabase (Legacy/Keeping for compatibility if needed) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Header Section -->
+        <header class="main-header">
+            <div class="team-identity">
+                <div class="badge-placeholder">
+                    <img src="uploaded_image_1766694311147.jpg" alt="Logo" class="team-logo">
+                </div>
+                <div class="team-info">
+                    <h1>CD Real Sport APP</h1>
+                    <p class="season-tag">Ningún jugador es tan bueno como todos juntos</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <div id="onlineCounter" class="online-counter hidden" title="Usuarios conectados">
+                    <span class="pulse-dot"></span>
+                    <span id="onlineCountText">1 Online</span>
+                </div>
+                <button id="mobileModeBtn" class="icon-btn admin-only hidden" title="Versión App">
+                    <i class="ph-duotone ph-device-mobile-camera"></i>
+                </button>
+                <div id="authButtons" class="auth-box">
+                    <button id="signupBtn" class="action-btn secondary small">
+                        <i class="ph ph-user-plus"></i> <span class="btn-text">Registrarse</span>
+                    </button>
+                    <button id="loginBtn" class="action-btn primary small">
+                        <i class="ph ph-user"></i> <span class="btn-text">Login</span>
+                    </button>
+                </div>
+
+                <div id="userProfile" class="user-profile hidden">
+                    <span id="userNameDisplay">Admin</span>
+                    <button id="logoutBtn" class="action-btn secondary small circle">
+                        <i class="ph ph-sign-out"></i>
+                    </button>
+                </div>
+                <button id="addMatchBtn" class="action-btn hidden">
+                    <i class="ph-bold ph-plus"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Team Tabs -->
+        <div class="tabs-container">
+            <button class="tab-btn active" data-team="main">CD Real Sport</button>
+            <button class="tab-btn" data-team="academy">Real Sport Academy</button>
+        </div>
+
+        <!-- Sub-Navigation -->
+        <div class="sub-nav">
+            <button class="sub-nav-btn active" data-view="home" title="Inicio"><i class="ph ph-house"></i> <span
+                    class="nav-label">Inicio</span></button>
+            <button class="sub-nav-btn" data-view="matches" title="Partidos"><i class="ph ph-soccer-ball"></i> <span
+                    class="nav-label">Partidos</span></button>
+            <button class="sub-nav-btn" data-view="plantilla" title="Plantilla"><i class="ph ph-users-three"></i> <span
+                    class="nav-label">Plantilla</span></button>
+            <button class="sub-nav-btn" data-view="stats" title="Stats"><i class="ph ph-chart-bar"></i> <span
+                    class="nav-label">Stats</span></button>
+            <button class="sub-nav-btn" data-view="calendario" title="Calendario"><i class="ph ph-calendar-blank"></i>
+                <span class="nav-label">Calendario</span></button>
+            <button class="sub-nav-btn" data-view="photocall" title="Galeria"><i class="ph ph-camera"></i> <span
+                    class="nav-label">Galeria</span></button>
+            <button class="sub-nav-btn" data-view="attendance" title="Asistencia"><i class="ph ph-list-checks"></i>
+                <span class="nav-label">Asistencia</span></button>
+            <button class="sub-nav-btn admin-only hidden" data-view="album" title="Álbum"><i
+                    class="ph-duotone ph-cards"></i>
+                <span class="nav-label">Álbum</span></button>
+            <button class="sub-nav-btn admin-only hidden" data-view="training" title="Entrenos"><i
+                    class="ph ph-traffic-cone"></i> <span class="nav-label">Entrenos</span></button>
+            <button class="sub-nav-btn" data-view="scouting" title="Scouting"><i class="ph ph-binoculars"></i> <span
+                    class="nav-label">Scouting</span></button>
+            <button class="sub-nav-btn admin-only hidden" data-view="usersAdmin" title="Usuarios"><i
+                    class="ph ph-users"></i> <span class="nav-label">Usuarios</span></button>
+
+
+            <button class="sub-nav-btn auth-only hidden" data-view="tacticas" title="Tácticas"><i
+                    class="ph-bold ph-strategy"></i> <span class="nav-label">Tácticas</span></button>
+            <button class="sub-nav-btn auth-only hidden" data-view="perfil" title="Mi Perfil"><i
+                    class="ph ph-user-circle-gear"></i> <span class="nav-label">Mi
+                    Perfil</span></button>
+
+        </div>
+
+        <!-- TACTICAS VIEW - Clean & Direct -->
+        <div id="tacticasView" class="view-container hidden">
+            <link rel="stylesheet" href="tactics.css">
+
+            <div class="tactic-stage">
+                <div class="pitch-container" id="tacticalPitch">
+                    <!-- Controls Overlaid on Pitch -->
+                    <div class="tactics-controls" id="tacticsControlsBar">
+                        <select id="tacticalFormationSelect" class="action-btn secondary small"
+                            style="background: rgba(0,0,0,0.6); color: white; border: 1px solid #444; border-radius: 20px;">
+                            <option value="4-3-3">4-3-3</option>
+                            <option value="4-4-2">4-4-2</option>
+                            <option value="4-2-3-1">4-2-3-1</option>
+                            <option value="5-3-2">5-3-2</option>
+                            <option value="3-5-2">3-5-2</option>
+                        </select>
+                        <button id="saveTacticsBtn" class="action-btn primary small"
+                            style="border-radius: 50%; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center;"><i
+                                class="ph-bold ph-floppy-disk"></i></button>
+                        <button id="resetTacticsBtn" class="action-btn secondary small"
+                            style="border-radius: 50%; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center;"><i
+                                class="ph-bold ph-arrow-counter-clockwise"></i></button>
+                    </div>
+
+                    <!-- Clean CSS Pitch Surface -->
+                    <div class="pitch-surface">
+                        <!-- Markings -->
+                        <div class="pitch-line center-line"></div>
+                        <div class="pitch-line center-circle"></div>
+                        <div class="pitch-line center-spot"></div>
+
+                        <div class="pitch-line penalty-spot top"></div>
+                        <div class="pitch-line penalty-spot bottom"></div>
+
+                        <div class="pitch-line penalty-area top"></div>
+                        <div class="pitch-line goal-area top"></div>
+                        <div class="pitch-line penalty-arc top"></div>
+
+                        <div class="pitch-line penalty-area bottom"></div>
+                        <div class="pitch-line goal-area bottom"></div>
+                        <div class="pitch-line penalty-arc bottom"></div>
+
+                        <div class="pitch-line corner-arc corner-tl"></div>
+                        <div class="pitch-line corner-arc corner-tr"></div>
+                        <div class="pitch-line corner-arc corner-bl"></div>
+                        <div class="pitch-line corner-arc corner-br"></div>
+
+                        <!-- Players Layer -->
+                        <div id="tacticalPlayersLayer"
+                            style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;">
+                            <!-- Players injected here -->
+                        </div>
+                    </div>
+
+                    <!-- Side Library Button (Returned to Pitch Container) -->
+                    <button id="toggleLibraryBtn" class="side-action-btn" title="Biblioteca">
+                        <i class="ph-bold ph-image"></i>
+                    </button>
+                </div>
+
+                <!-- Tactics Library Panel -->
+                <div id="tacticsLibraryPanel" class="tactics-library hidden">
+                    <h4><i class="ph-bold ph-books"></i> Biblioteca de Jugadas</h4>
+                    <div id="tacticsLibraryList" class="library-list">
+                        <!-- Plays rendered here -->
+                    </div>
+                    <button id="closeLibraryBtn" class="action-btn secondary small"
+                        style="margin-top: 10px; width: 100%;">
+                        <i class="ph-bold ph-x"></i> Cerrar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+
+
+        <!-- NEW HOME VIEW -->
+        <div id="homeView" class="view-container">
+            <div class="home-hero glass-panel" style="padding:30px; text-align:center; margin-bottom:20px;">
+                <h2 style="font-size:2rem; margin-bottom:10px;">CD Real Sport</h2>
+                <p class="season-tag" style="font-size:14px; opacity:0.8;">Hub Oficial & Noticias</p>
+
+                <div class="home-actions"
+                    style="margin-top:20px; display:flex; justify-content:center; gap:15px; flex-wrap:wrap;">
+                    <button id="openLiveBtn" class="action-btn"
+                        style="background:#6441a5; border-color:#6441a5; color:white;">
+                        <i class="ph-bold ph-broadcast"></i> Ver Streamings
+                    </button>
+                    <button id="addNewsBtn" class="action-btn admin-only hidden" style="border-style:dashed;">
+                        <i class="ph-bold ph-plus-circle"></i> Nueva Noticia
+                    </button>
+
+                </div>
+            </div>
+
+            <!-- AUTOMATIC NEWS TICKER -->
+            <div id="autoNewsTicker" class="ticker-container hidden">
+                <div class="ticker-content" id="tickerContent">
+                    <!-- Text injected by JS -->
+                </div>
+            </div>
+
+            <!-- NEWS FEED -->
+            <div id="newsFeed" class="news-grid"
+                style="display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:20px;">
+                <!-- News cards injected by JS -->
+            </div>
+        </div>
+
+        <div id="matchesView" class="view-container hidden">
+            <!-- Stats Overview -->
+            <section class="stats-overview">
+                <div class="stat-card glass-panel main-stat">
+                    <div class="stat-label">RECORD</div>
+                    <div class="stat-value" id="recordDisplay">0-0-0</div>
+                </div>
+                <div class="stat-grid">
+                    <div class="stat-card glass-panel">
+                        <div class="stat-label">VICTORIAS</div>
+                        <div class="stat-value text-green" id="winsDisplay">0</div>
+                    </div>
+
+                    <div class="stat-card glass-panel">
+                        <div class="stat-label">EMPATES</div>
+                        <div class="stat-value text-gray" id="drawsDisplay">0</div>
+                    </div>
+
+                    <div class="stat-card glass-panel">
+                        <div class="stat-label">DERROTAS</div>
+                        <div class="stat-value text-red" id="lossesDisplay">0</div>
+                    </div>
+
+                    <div class="stat-card glass-panel">
+                        <div class="stat-label">GOLES A FAVOR</div>
+                        <div class="stat-value text-green" id="gfDisplay">0</div>
+                    </div>
+
+                    <div class="stat-card glass-panel">
+                        <div class="stat-label">GOLES EN CONTRA</div>
+                        <div class="stat-value text-green" id="gcDisplay">0</div>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- Match History -->
+            <section class="match-history">
+                <h2>Historial de Partidos</h2>
+                <div id="matchesList" class="matches-list">
+                    <div class="empty-state">
+                        <i class="ph-duotone ph-soccer-ball"></i>
+                        <p>Aún no hay partidos registrados.</p>
+                    </div>
+
+                </div>
+                <button id="showMoreMatchesBtn" class="action-btn secondary small hidden"
+                    style="width:100%; margin-top:15px; justify-content:center;">Mostrar más...</button>
+            </section>
+        </div>
+
+        <!-- Squad Management View -->
+        <div id="plantillaView" class="view-container hidden">
+            <!-- ... -->
+            <section class="squad-management">
+                <div class="section-header">
+                    <h2>Plantilla del Equipo</h2>
+                    <button id="addSquadPlayerBtn" class="action-btn secondary small admin-only hidden">
+                        <i class="ph-plus"></i> Añadir Jugador
+                    </button>
+                </div>
+                <!-- ... table ... -->
+                <div class="glass-panel" style="overflow-x: auto;">
+                    <table class="stats-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Jugador</th>
+                                <th>Posición</th>
+                                <th class="admin-only hidden">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="squadList"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- Statistics View -->
+        <div id="statsView" class="view-container hidden">
+            <section class="stats-leaders">
+                <div id="leaderCards" class="leader-grid"></div>
+            </section>
+            <section class="full-stats glass-panel">
+                <div class="section-header">
+                    <h2>Estadísticas Detalladas</h2>
+                </div>
+                <div class="stats-grid-container" id="playerStatsList">
+                    <!-- Cards will be injected here via JS -->
+                </div>
+            </section>
+        </div>
+
+        <!-- Attendance View -->
+        <div id="attendanceView" class="view-container hidden">
+            <section class="attendance-section">
+                <!-- ... content ... -->
+                <div class="section-header">
+                    <h2>Control de Asistencia</h2>
+                    <div id="attendanceAdminControls" class="admin-only hidden">
+                        <button id="saveAttendanceBtn" class="action-btn primary small">
+                            <i class="ph ph-cloud-arrow-up"></i> Guardar Cambios
+                        </button>
+                        <button id="resetAttendanceBtn" class="action-btn secondary small">
+                            <i class="ph ph-arrow-counter-clockwise"></i> Reiniciar
+                        </button>
+                    </div>
+                    <div style="margin-top: 1rem; text-align: center;">
+                        <button id="confirmWeeklyAttendanceBtn" class="action-btn success hidden"
+                            style="background:#00ff88; color:black; font-weight:bold; font-size: 1rem; padding: 10px 20px;">
+                            <i class="ph-bold ph-check"></i> Confirmar Asistencia
+                        </button>
+                    </div>
+                </div>
+                <div class="glass-panel" style="overflow-x: auto;">
+                    <table class="stats-table">
+                        <thead>
+                            <tr>
+                                <th>Jugador</th>
+                                <th>DOM</th>
+                                <th>LUN</th>
+                                <th>MAR</th>
+                                <th>MIE</th>
+                                <th>JUE</th>
+                            </tr>
+                        </thead>
+                        <tbody id="attendanceList"></tbody>
+                    </table>
+                </div>
+                <div style="margin-top: 1rem; text-align: center;">
+                    <button id="confirmWeeklyAttendanceBtn" class="action-btn success hidden"
+                        style="background:#00ff88; color:black; font-weight:bold; font-size: 1rem; padding: 10px 20px;">
+                        <i class="ph-bold ph-check"></i> Confirmar Asistencia
+                    </button>
+                </div>
+                <p class="attendance-hint"><i class="ph ph-info"></i> Haz clic en las celdas para alternar
+                    (Presente /
+                    Ausente / Nulo). Solo los administradores pueden guardar cambios.</p>
+            </section>
+        </div>
+
+        <!-- Calendar View -->
+        <div id="calendarioView" class="view-container hidden">
+            <!-- ... -->
+            <section class="calendar-section">
+                <!-- ... existing calendar content ... -->
+                <div class="calendar-header-modern">
+                    <div class="section-header">
+                        <h2>Calendario Visual</h2>
+                        <div class="calendar-controls-nav">
+                            <button id="prevMonthBtn" class="nav-arrow"><i class="ph ph-caret-left"></i></button>
+                            <span id="currentMonthLabel" class="month-label">Cargando...</span>
+                            <button id="nextMonthBtn" class="nav-arrow"><i class="ph ph-caret-right"></i></button>
+                        </div>
+                        <div style="display:flex; gap:10px;">
+                            <button id="clearMonthBtn" class="action-btn secondary small admin-only hidden"
+                                onclick="window.clearCurrentMonth()">
+                                <i class="ph ph-trash"></i> Limpiar Mes
+                            </button>
+                            <button id="addCalendarEventBtn" class="action-btn primary small admin-only hidden">
+                                <i class="ph ph-plus"></i> Añadir
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="glass-panel calendar-grid-wrapper">
+                    <div id="calendarDisplay">
+                        <div class="calendar-weekday-header">
+                            <div>LUN</div>
+                            <div>MAR</div>
+                            <div>MIE</div>
+                            <div>JUE</div>
+                            <div>VIE</div>
+                            <div>SAB</div>
+                            <div>DOM</div>
+                        </div>
+                        <div id="calendarGrid" class="calendar-grid"></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Scouting View -->
+        <div id="scoutingView" class="view-container hidden">
+            <div class="glass-panel" style="margin-bottom: 20px;">
+                <div class="section-header"
+                    style="justify-content: center; flex-direction: column; text-align: center;">
+                    <h2><i class="ph-duotone ph-binoculars"></i> Central de Scouting</h2>
+                    <div class="filter-controls" style="display:flex; gap:10px;">
+                        <input type="text" id="rivalSearch" placeholder="Buscar rival..."
+                            style="background:rgba(255,255,255,0.1); border:1px solid var(--card-border); color:#fff; padding:8px 12px; border-radius:8px;">
+                        <select id="dangerFilter"
+                            style="background:rgba(255,255,255,0.1); border:1px solid var(--card-border); color:#fff; padding:8px 12px; border-radius:8px;">
+                            <option value="all">Todos los Niveles</option>
+                            <option value="Alto">Alto Riesgo</option>
+                            <option value="Medio">Nivel Medio</option>
+                            <option value="Bajo">Nivel Bajo</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Admin Form -->
+                <div id="addRivalFormContainer" class="admin-only hidden"
+                    style="background:rgba(0,0,0,0.2); padding:20px; border-radius:12px; margin-bottom:20px; border:1px solid var(--primary-accent);">
+                    <h3 style="margin-bottom:15px; color:var(--primary-accent);">Registrar Nuevo Rival</h3>
+                    <form id="scoutingForm"
+                        style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:15px;">
+                        <div class="form-group">
+                            <label>Nombre del Club</label>
+                            <input type="text" id="rivalName" required placeholder="Ej. Kings League FC">
+                        </div>
+                        <div class="form-group">
+                            <label>Nivel de Peligro</label>
+                            <select id="rivalDanger">
+                                <option value="Bajo">Bajo</option>
+                                <option value="Medio">Medio</option>
+                                <option value="Alto">Alto</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Estilo de Juego</label>
+                            <input type="text" id="rivalStyle" placeholder="Ej. Posesión, Contraataque">
+                        </div>
+                        <div class="form-group">
+                            <label>Jugador Clave (Gamertag)</label>
+                            <input type="text" id="rivalKeyPlayer" placeholder="Top Player ID">
+                        </div>
+                        <div class="form-group" style="grid-column: 1 / -1;">
+                            <label>Análisis Táctico (Puntos Fuertes/Débiles)</label>
+                            <textarea id="rivalAnalysis" rows="3"
+                                placeholder="Detalles sobre su defensa, ataque, etc."></textarea>
+                        </div>
+                        <div class="form-actions" style="grid-column: 1 / -1;">
+                            <button type="submit" class="submit-btn highlight" style="width:100%"><i
+                                    class="ph-bold ph-plus"></i> Añadir Informe</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div id="rivalsGrid"
+                    style="display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:20px;">
+                    <!-- JS Generated Content -->
+                </div>
+            </div>
+        </div>
+
+        <!-- My Profile View -->
+        <div id="perfilView" class="view-container hidden">
+            <section class="profile-section">
+                <div class="section-header" style="justify-content: center;">
+                    <h2>Mi Perfil de Jugador</h2>
+                </div>
+
+                <div class="profile-layout">
+                    <!-- Player Card Area -->
+                    <div class="player-profile-card glass-panel shadow-glow" id="playerProfileCard">
+                        <div class="card-inner">
+                            <div class="card-header">
+                                <div class="player-photo-container">
+                                    <div class="player-photo" id="profPhotoDisplay">
+                                        <i class="ph ph-user"></i>
+                                    </div>
+                                    <label for="profPhotoInput" class="photo-edit-btn owner-only">
+                                        <i class="ph ph-camera"></i>
+                                    </label>
+                                    <input type="file" id="profPhotoInput" class="hidden" accept="image/*"
+                                        onchange="window.changeProfilePhoto(event)">
+                                </div>
+                                <div class="player-main-info">
+                                    <h1 id="profName">Nombre Jugador</h1>
+                                    <div class="player-meta">
+                                        <span class="prof-pos" id="profPos">POS</span>
+                                        <span class="prof-num" id="profNum">#00</span>
+                                    </div>
+
+                                    <button onclick="window.viewUserAlbum()" class="action-btn small"
+                                        style="margin-top:10px; background:linear-gradient(45deg, #ffd700, #b8860b); color:black; border:none; font-weight:bold;">
+                                        <i class="ph-fill ph-cards"></i> Ver Álbum
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="card-stats-grid">
+                                <div class="prof-stat">
+                                    <span class="prof-val" id="profGoles">0</span>
+                                    <span class="prof-lab">GOLES</span>
+                                </div>
+                                <div class="prof-stat">
+                                    <span class="prof-val" id="profAsists">0</span>
+                                    <span class="prof-lab">ASIST.</span>
+                                </div>
+                                <div class="prof-stat">
+                                    <span class="prof-val" id="profCS">0</span>
+                                    <span class="prof-lab">CS</span>
+                                </div>
+                                <div class="card-footer-info" style="margin-top:20px;">
+                                    <div class="prof-performance-bar">
+                                        <div class="bar-label">Rendimiento General <span id="perfVal">0%</span>
+                                        </div>
+                                        <div class="bar-bg"
+                                            style="height:8px; background:rgba(255,255,255,0.05); border-radius:10px; overflow:hidden;">
+                                            <div class="bar-fill" id="perfBar"
+                                                style="height:100%; width:0%; background:var(--primary-accent); transition:width 1s;">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Side Panels Grid -->
+                        <div class="profile-side-panels auth-only">
+                            <!-- Personalization options -->
+                            <div class="personalization-panel glass-panel owner-only">
+                                <h3><i class="ph-bold ph-palette"></i> Personalización</h3>
+                                <div class="option-group" style="margin-top:15px;">
+                                    <label style="font-size:12px; color:var(--text-muted);">Color de Acento</label>
+                                    <div class="color-picker-grid" style="display:flex; gap:10px; margin-top:10px;">
+                                        <div class="color-opt"
+                                            style="width:30px; height:30px; border-radius:50%; background: var(--primary-accent); cursor:pointer;"
+                                            onclick="window.updateProfileColor('--primary-accent')"></div>
+                                        <div class="color-opt"
+                                            style="width:30px; height:30px; border-radius:50%; background: #00d2ff; cursor:pointer;"
+                                            onclick="window.updateProfileColor('#00d2ff')"></div>
+                                        <div class="color-opt"
+                                            style="width:30px; height:30px; border-radius:50%; background: #ff0055; cursor:pointer;"
+                                            onclick="window.updateProfileColor('#ff0055')"></div>
+                                        <div class="color-opt"
+                                            style="width:30px; height:30px; border-radius:50%; background: #ffae00; cursor:pointer;"
+                                            onclick="window.updateProfileColor('#ffae00')"></div>
+                                        <div class="color-opt"
+                                            style="width:30px; height:30px; border-radius:50%; background: #9d00ff; cursor:pointer;"
+                                            onclick="window.updateProfileColor('#9d00ff')"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Security Quick Access -->
+                            <div class="security-panel glass-panel auth-only owner-only" style="margin-top:20px;">
+                                <h3><i class="ph-bold ph-shield-check"></i> Seguridad</h3>
+                                <div class="security-actions" style="margin-top:15px;">
+                                    <button class="action-btn secondary small" style="width:100%;"
+                                        onclick="document.getElementById('passwordModal').classList.remove('hidden')">
+                                        <i class="ph ph-lock"></i> Cambiar Contraseña
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Admin Panel -->
+                        <div id="adminPanel" class="glass-panel admin-only hidden"
+                            style="margin-top:20px; border-color: #ffd700;">
+                            <h3 style="color:#ffd700"><i class="ph-bold ph-crown"></i> Administración</h3>
+                            <div style="margin-top:15px;">
+                                <button class="action-btn primary small"
+                                    style="width:100%; background:#ffd700; color:#000; border:none;"
+                                    onclick="window.switchView('usersAdmin')">
+                                    <i class="ph-bold ph-users"></i> Gestión Usuarios
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Training View -->
+        <div id="trainingView" class="view-container hidden">
+            <section class="training-section">
+                <div class="section-header">
+                    <h2>Control de Entrenamientos</h2>
+                </div>
+                <div class="glass-panel">
+                    <table class="stats-table">
+                        <thead>
+                            <tr>
+                                <th>Jugador</th>
+                                <th>Total Entrenos</th>
+                                <th class="admin-only hidden">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trainingCountList"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+
+        <!-- Simulation View -->
+
+        <!-- Users Admin View -->
+        <div id="usersAdminView" class="view-container hidden">
+            <section class="users-admin-section">
+                <div class="section-header" style="justify-content: center;">
+                    <h2><i class="ph-bold ph-users"></i> Gestión de Usuarios</h2>
+                </div>
+                <div class="glass-panel" style="max-width: 900px; margin: 0 auto; padding: 20px;">
+                    <table class="stats-table" id="usersAdminTable">
+                        <thead>
+                            <tr>
+                                <th>Usuario</th>
+                                <th>Equipo</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersAdminList">
+                            <!-- JS Generated -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- ALBUM VIEW -->
+        <div id="albumView" class="view-container hidden">
+            <!-- Header with Stats -->
+            <div class="album-header">
+                <div style="display:flex; align-items:center; gap:15px; width:100%;">
+                    <button id="backToMyAlbumBtn" class="action-btn secondary small hidden" style="flex-shrink:0;">
+                        <i class="ph-bold ph-arrow-left"></i>
+                    </button>
+                    <h2 id="albumOwnerTitle" style="margin:0; font-size:1.2rem; flex-shrink:0;">Mi Álbum</h2>
+                </div>
+                <div class="album-stats">
+                    <div class="album-stat-item">
+                        <span class="album-stat-value" id="albumTotalCount">0</span>
+                        <span class="album-stat-label">Cromos</span>
+                    </div>
+                    <div class="album-stat-item">
+                        <span class="album-stat-value" id="albumProgress">0%</span>
+                        <span class="album-stat-label">Completado</span>
+                    </div>
+                    <div class="album-stat-item">
+                        <span class="album-stat-value" id="albumDuplicates" style="color:#ffae00">0</span>
+                        <span class="album-stat-label">Repetidos</span>
+                    </div>
+                    <div class="album-stat-item" id="coinDisplayContainer"
+                        style="background:linear-gradient(135deg, #ffd700, #b8860b); border-radius:10px; padding:8px 15px;">
+                        <span class="album-stat-value" id="coinBalanceDisplay" style="color:#000; font-weight:bold;">0
+                            SC</span>
+                        <span class="album-stat-label" style="color:#333;">Sport Coins</span>
+                    </div>
+                </div>
+                <div class="album-actions">
+                    <button id="addStickerBtn" class="action-btn admin-only hidden" style="border-style:dashed;">
+                        <i class="ph-bold ph-plus-circle"></i> Nuevo Cromo
+                    </button>
+                    <button id="openPackBtn" class="action-btn"
+                        style="background: linear-gradient(135deg, #ffd700, #b8860b); color: #000; border:none; position:relative;">
+                        <i class="ph-fill ph-package"></i> Abrir Sobre (500 SC)
+                        <span id="packBadge" class="badge-count hidden">1</span>
+                    </button>
+                    <button id="swapDuplicatesBtn" class="action-btn secondary small" title="Intercambiar Repetidos">
+                        <i class="ph-bold ph-arrows-left-right"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Stickers Grid -->
+            <div class="album-grid-container" id="albumGrid">
+                <!-- Content injected by JS -->
+                <div class="album-page-title">CD Real Sport - Plantilla</div>
+                <div class="stickers-grid" id="mainTeamGrid">
+                    <!-- Example Slot -->
+                    <!-- <div class="sticker-slot empty" data-number="1"></div> -->
+                </div>
+
+                <div class="album-page-title">Momentos Épicos</div>
+                <div class="stickers-grid" id="momentsGrid"></div>
+            </div>
+
+            <!-- Pack Opening Modal -->
+            <div id="packOpeningModal" class="pack-overlay hidden">
+                <div class="pack-container" id="packEnvelope">
+                    <div class="pack-envelope">
+                        <!-- Visual elements done in CSS -->
+                    </div>
+                </div>
+                <div id="openedStickers" class="opened-stickers">
+                    <!-- Revealed cards injected here -->
+                </div>
+                <button id="closePackBtn" class="action-btn secondary hidden" style="margin-top: 30px;">
+                    Continuar
+                </button>
+            </div>
+
+            <!-- Zoom Sticker Modal -->
+            <div id="stickerZoomModal" class="modal-overlay hidden" style="backdrop-filter: blur(8px); z-index: 2000;">
+                <div class="zoom-content"
+                    style="position:relative; transform:scale(0.8); transition:transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.27);">
+                    <img id="zoomedStickerImg" src="" onerror="this.src='https://placehold.co/600x800?text=Sin+Imagen'"
+                        style="max-height:80vh; max-width:90vw; border-radius:15px; box-shadow: 0 0 50px rgba(255, 215, 0, 0.5);">
+                    <div id="zoomedStickerInfo"
+                        style="text-align:center; color:white; margin-top:15px; font-family:'Outfit', sans-serif;">
+                        <h2 id="zoomedStickerName" style="font-size:2rem; text-shadow:0 2px 10px black;">Nombre
+                            Cromo
+                        </h2>
+                        <p id="zoomedStickerRarity" style="opacity:0.8; text-transform:uppercase; letter-spacing:2px;">
+                            Rareza</p>
+                    </div>
+                    <button class="close-btn"
+                        onclick="document.getElementById('stickerZoomModal').classList.add('hidden')"
+                        style="position:absolute; top:-40px; right:-20px; background:white; color:black; border-radius:50%; width:40px; height:40px; font-size:20px;">
+                        <i class="ph-bold ph-x"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sticker Admin Modal -->
+            <div id="stickerAdminModal" class="modal-overlay hidden">
+                <div class="modal-content glass-panel" style="max-width:500px;">
+                    <div class="modal-header">
+                        <h3><i class="ph-duotone ph-cards"></i> Editor de Cromos</h3>
+                        <button onclick="document.getElementById('stickerAdminModal').classList.add('hidden')"
+                            class="close-btn"><i class="ph-bold ph-x"></i></button>
+                    </div>
+                    <form id="stickerForm" style="display:grid; gap:15px; margin-top:15px;">
+                        <input type="hidden" id="stkId">
+                        <div class="form-row-split">
+                            <div class="form-group">
+                                <label>Nombre</label>
+                                <input type="text" id="stkName" class="glass-input" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Número</label>
+                                <input type="number" id="stkNumber" class="glass-input" required>
+                            </div>
+                        </div>
+                        <div class="form-row-split">
+                            <div class="form-group">
+                                <label>Tipo</label>
+                                <select id="stkType" class="glass-input">
+                                    <option value="Jugador">Jugador</option>
+                                    <option value="Accion">Acción</option>
+                                    <option value="Tactico">Táctico</option>
+                                    <option value="Special">Especial</option>
+                                    <option value="Moment">Momento</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Rareza</label>
+                                <select id="stkRarity" class="glass-input">
+                                    <option value="bronze">Bronce</option>
+                                    <option value="silver">Plata</option>
+                                    <option value="gold">Oro</option>
+                                    <option value="holographic">Holográfico</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Sección</label>
+                            <select id="stkSection" class="glass-input">
+                                <option value="CD Real Sport">CD Real Sport</option>
+                                <option value="Momentos">Momentos</option>
+                                <option value="Leyendas">Leyendas</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Imagen URL (o Subir)</label>
+                            <div style="display:flex; gap:10px;">
+                                <input type="text" id="stkImage" class="glass-input" placeholder="https://...">
+                                <input type="file" id="stkImageUpload" accept="image/*" class="hidden">
+                                <button type="button" class="action-btn secondary small"
+                                    onclick="document.getElementById('stkImageUpload').click()" title="Subir Imagen"><i
+                                        class="ph-bold ph-upload-simple"></i></button>
+                                <button type="button" class="action-btn secondary small"
+                                    onclick="window.previewStickerImg()"><i class="ph-bold ph-eye"></i></button>
+                            </div>
+                        </div>
+                        <div id="stkPreview"
+                            style="height:100px; background:rgba(0,0,0,0.3); border-radius:8px; display:flex; align-items:center; justify-content:center; overflow:hidden;">
+                            <span style="opacity:0.5; font-size:12px;">Vista Previa</span>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="action-btn primary w-full">Guardar Cromo</button>
+                            <button type="button" id="deleteStickerBtn" class="action-btn secondary w-full hidden"
+                                style="border-color:red; color:red;">Eliminar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- PHOTOCALL VIEW -->
+        <div id="photocallView" class="view-container hidden">
+            <div class="photocall-layout">
+                <!-- Hero Section (EA FC Style) -->
+                <div id="photocallHero" class="photocall-hero-fc">
+                    <div class="hero-bg-pattern"></div>
+                    <div class="hero-fc-content">
+                        <div class="hero-text">
+                            <h2>GALERÍA OFICIAL</h2>
+                            <h1 class="gradient-text-fc">CD Real Sport</h1>
+                            <p>MOMENTOS LEGENDARIOS</p>
+                        </div>
+                        <div class="hero-logo-shield">
+                            <div class="shield-inner">
+                                <span>EA SPORTS</span>
+                                <em>FC</em>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Moved Actions Inside Hero to hide them together -->
+                    <div class="hero-actions"
+                        style="position: absolute; bottom: 20px; right: 30px; display: flex; gap: 10px; z-index: 50;">
+                        <button class="action-btn"
+                            onclick="document.getElementById('uploadPhotoModal').classList.remove('hidden')">
+                            <i class="ph-bold ph-upload-simple"></i> SUBIR FOTO
+                        </button>
+                        <input type="file" id="photoUpload" accept="image/*" hidden>
+                        <button class="action-btn secondary" onclick="window.switchPhotocallSubView('tools')">
+                            <i class="ph-bold ph-wrench"></i> HERRAMIENTAS
+                        </button>
+                    </div>
+                </div>
+                <div class="hero-decoration">
+                    <i class="ph-bold ph-camera"></i>
+                </div>
+            </div>
+
+            <!-- Gallery Sub-View (Main) -->
+            <div id="photocallGallery" class="photocall-sub-view">
+                <div class="gallery-filters" id="galleryFilters">
+                    <button class="fc-filter-btn active" data-filter="TODO">TODO</button>
+                    <button class="fc-filter-btn" data-filter="PARTIDOS">PARTIDOS</button>
+                    <button class="fc-filter-btn" data-filter="FESTEJOS">FESTEJOS</button>
+                    <button class="fc-filter-btn" data-filter="MOMENTO">MOMENTOS</button>
+                </div>
+                <div class="gallery-vault">
+                    <div class="vault-header">
+                        <i class="ph-bold ph-images-square"></i> <span>ALBUM DE CLUB</span>
+                    </div>
+                    <div id="photoGrid" class="gallery-grid">
+                        <!-- Injected by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tools Sub-View -->
+            <div id="photocallTools" class="photocall-sub-view hidden">
+                <button class="back-to-hub-btn" onclick="switchPhotocallSubView('gallery')">
+                    <i class="ph-bold ph-arrow-left"></i> Volver a Galería
+                </button>
+                <div class="media-hub-grid">
+                    <div class="hub-card" onclick="openMediaTool('matchday')">
+                        <div class="hub-icon"><i class="ph-duotone ph-paint-brush-broad"></i></div>
+                        <h3>Matchday Creator</h3>
+                    </div>
+                    <div class="hub-card" onclick="openMediaTool('totw')">
+                        <div class="hub-icon"><i class="ph-duotone ph-cards"></i></div>
+                        <h3>TOTW Engine</h3>
+                    </div>
+                    <div class="hub-card" onclick="openMediaTool('scouting')">
+                        <div class="hub-icon"><i class="ph-duotone ph-binoculars"></i></div>
+                        <h3>Scouting</h3>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Matchday Tool -->
+            <div id="tool-matchday" class="photocall-sub-view media-tool-section hidden">
+                <button class="back-to-hub-btn" onclick="openMediaHub()"><i class="ph-bold ph-arrow-left"></i>
+                    Volver al
+                    Hub</button>
+                <div class="media-center-container">
+                    <div class="section-title">Matchday Creator</div>
+                    <div class="creator-workspace">
+                        <div class="creator-controls">
+                            <!-- Existing inputs... -->
+                            <div class="control-group">
+                                <label>Rival</label>
+                                <input type="text" id="mdRival" class="control-input" placeholder="Nombre del Equipo">
+                            </div>
+                            <div class="control-group">
+                                <label>Competición</label>
+                                <select id="mdComp" class="control-input">
+                                    <option>VPG</option>
+                                    <option>PLG</option>
+                                    <option>TGM</option>
+                                </select>
+                            </div>
+                            <div class="control-group">
+                                <label>Fecha y Hora</label>
+                                <input type="text" id="mdTime" class="control-input" placeholder="HOY | 22:30 PM">
+                            </div>
+                            <div class="control-group">
+                                <label>Imagen Jugador</label>
+                                <input type="text" id="mdPlayerImg" class="control-input" placeholder="URL Imagen">
+                            </div>
+                            <div class="control-group">
+                                <label>Fondo</label>
+                                <input type="file" id="mdBgUpload" accept="image/*" class="control-input"
+                                    style="padding: 5px;">
+                            </div>
+                            <button id="exportMatchdayBtn" class="export-btn">
+                                <i class="ph-bold ph-download-simple"></i> Descargar
+                            </button>
+                        </div>
+                        <!-- Canvas ... -->
+                        <div class="canvas-preview-area" id="matchdayCanvas">
+                            <div id="matchdayExportNode" class="matchday-canvas premium-design">
+                                <div class="md-bg-overlay"></div>
+                                <div class="md-content-wrapper">
+                                    <div class="md-header">
+                                        <span class="md-label">MATCHDAY</span>
+                                        <div class="md-competence" id="mdCompDisplay">LIGA VPG</div>
+                                    </div>
+
+                                    <div class="md-center-stage">
+                                        <div class="md-vs-badge">VS</div>
+                                        <h1 class="md-rival-name" id="mdRivalDisplay">RIVAL</h1>
+                                    </div>
+
+                                    <div class="md-footer-info">
+                                        <div class="md-time-box">
+                                            <i class="ph-fill ph-clock-afternoon"></i>
+                                            <span id="mdTimeDisplay">22:30</span>
+                                        </div>
+                                        <div class="md-team-branding" style="display: none;">
+                                            <!-- branding hidden -->
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- Dynamic Image Layer -->
+                                <img src="" class="player-cutout" id="mdPreviewImg">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tool: TOTW Card Engine -->
+            <div id="tool-totw" class="photocall-sub-view media-tool-section hidden">
+                <button class="back-to-hub-btn" onclick="openMediaHub()"><i class="ph-bold ph-arrow-left"></i>
+                    Volver al Hub</button>
+                <div class="media-center-container">
+                    <div class="section-title">TOTW Card Engine</div>
+                    <div class="totw-engine glass-panel">
+                        <div class="creator-controls no-bg">
+                            <h3 class="panel-subtitle">Configurar Carta</h3>
+                            <div class="form-row-split" style="gap:15px;">
+                                <div class="control-group"><label>Nombre</label><input type="text" id="futName"
+                                        class="control-input" value="VIKE"></div>
+                                <div class="control-group"><label>Media</label><input type="number" id="futRating"
+                                        class="control-input" value="88"></div>
+                            </div>
+                            <div class="form-row-split" style="gap:15px;">
+                                <div class="control-group"><label>Posición</label><input type="text" id="futPos"
+                                        class="control-input" value="MCO"></div>
+                                <div class="control-group"><label>Foto URL</label><input type="text" id="futImg"
+                                        class="control-input"></div>
+                            </div>
+                            <h4 class="stats-subtitle">Estadísticas Base</h4>
+                            <div class="stats-inputs-grid">
+                                <div class="input-with-label">
+                                    <label>RIT</label>
+                                    <input type="number" id="futPac" class="control-input small" value="85">
+                                </div>
+                                <div class="input-with-label">
+                                    <label>TIR</label>
+                                    <input type="number" id="futSho" class="control-input small" value="82">
+                                </div>
+                                <div class="input-with-label">
+                                    <label>PAS</label>
+                                    <input type="number" id="futPas" class="control-input small" value="91">
+                                </div>
+                                <div class="input-with-label">
+                                    <label>REG</label>
+                                    <input type="number" id="futDri" class="control-input small" value="90">
+                                </div>
+                                <div class="input-with-label">
+                                    <label>DEF</label>
+                                    <input type="number" id="futDef" class="control-input small" value="45">
+                                </div>
+                                <div class="input-with-label">
+                                    <label>FIS</label>
+                                    <input type="number" id="futPhy" class="control-input small" value="68">
+                                </div>
+                            </div>
+                            <button id="saveTotwBtn" class="export-btn" style="margin-top:20px;">
+                                <i class="ph-bold ph-download-simple"></i> Guardar Carta
+                            </button>
+                        </div>
+
+                        <div class="fut-card-wrapper" id="futCardNode">
+                            <div class="fut-card">
+                                <div class="fut-rating" id="cardRating">88</div>
+                                <div class="fut-position" id="cardPos">MCO</div>
+                                <img src="https://fifastatic.fifaindex.com/FIFA23/players/177003.png"
+                                    class="fut-player-img" id="cardImg">
+                                <div class="fut-name" id="cardName">VIKE</div>
+                                <div class="fut-stats">
+                                    <div class="stat-col">
+                                        <div class="stat-item"><span class="stat-label">RIT</span><span class="stat-val"
+                                                id="cardPac">85</span></div>
+                                        <div class="stat-item"><span class="stat-label">TIR</span><span class="stat-val"
+                                                id="cardSho">82</span></div>
+                                        <div class="stat-item"><span class="stat-label">PAS</span><span class="stat-val"
+                                                id="cardPas">91</span></div>
+                                    </div>
+                                    <div class="stat-col">
+                                        <div class="stat-item"><span class="stat-label">REG</span><span class="stat-val"
+                                                id="cardDri">90</span></div>
+                                        <div class="stat-item"><span class="stat-label">DEF</span><span class="stat-val"
+                                                id="cardDef">45</span></div>
+                                        <div class="stat-item"><span class="stat-label">FIS</span><span class="stat-val"
+                                                id="cardPhy">68</span></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tool: Scouting -->
+            <div id="tool-scouting" class="photocall-sub-view media-tool-section hidden">
+                <button class="back-to-hub-btn" onclick="openMediaHub()"><i class="ph-bold ph-arrow-left"></i>
+                    Volver al Hub</button>
+                <div class="media-center-container">
+                    <div class="section-title">Scouting & Gestión</div>
+                    <div class="dashboard-grid centered-grid">
+                        <div class="scout-card">
+                            <div class="scout-header">
+                                <div>
+                                    <h3 style="margin:0; font-size:18px;">Alex 'Sniper'</h3>
+                                    <div class="scout-pos">DC / ED</div>
+                                </div>
+                                <div class="scout-rating">92</div>
+                            </div>
+                            <div class="scout-video-ph"><i class="ph-duotone ph-play-circle"
+                                    style="font-size:32px;"></i><span style="font-size:12px; margin-left:8px;">Ver
+                                    Highlights</span></div>
+                            <div class="decision-actions"><button class="decision-btn btn-discard"><i
+                                        class="ph-bold ph-x"></i></button><button
+                                    class="decision-btn btn-sign">FICHAR</button></div>
+                        </div>
+                        <div class="scout-card">
+                            <div class="scout-header">
+                                <div>
+                                    <h3 style="margin:0; font-size:18px;">DaniWalls_99</h3>
+                                    <div class="scout-pos">DFC / MCD</div>
+                                </div>
+                                <div class="scout-rating">89</div>
+                            </div>
+                            <div class="scout-video-ph"><i class="ph-duotone ph-play-circle"
+                                    style="font-size:32px;"></i><span style="font-size:12px; margin-left:8px;">Ver
+                                    Highlights</span></div>
+                            <div class="decision-actions"><button class="decision-btn btn-discard"><i
+                                        class="ph-bold ph-x"></i></button><button
+                                    class="decision-btn btn-sign">FICHAR</button></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    </div>
+    </div>
+
+    <!-- GAMES VIEW -->
+
+
+    <!-- SETTINGS (AJUSTES) VIEW -->
+    <div id="ajustesView" class="view-container hidden">
+        <section class="settings-section">
+            <div class="section-header">
+                <h2>Configuración y Ajustes</h2>
+            </div>
+
+            <div class="settings-grid">
+                <!-- Change Own Password -->
+                <div class="glass-panel settings-card">
+                    <h3><i class="ph-bold ph-lock"></i> Cambiar mi Contraseña</h3>
+                    <form id="changePasswordForm" class="settings-form">
+                        <div class="form-group">
+                            <label>Nueva Contraseña</label>
+                            <input type="password" id="newPassInput" required placeholder="Mínimo 6 caracteres"
+                                class="auth-input">
+                        </div>
+                        <div class="form-group">
+                            <label>Confirmar Contraseña</label>
+                            <input type="password" id="confirmPassInput" required placeholder="Repite la contraseña"
+                                class="auth-input">
+                        </div>
+                        <button type="submit" class="submit-btn highlight small">Actualizar Contraseña</button>
+                    </form>
+                </div>
+
+                <!-- Admin: User Management (Password Reset) -->
+                <div id="adminSettingsSection" class="glass-panel settings-card admin-only hidden">
+                    <h3><i class="ph-bold ph-users-gear"></i> Gestión de Usuarios (Admin)</h3>
+                    <p class="settings-hint">Restablece la contraseña de cualquier jugador que la haya olvidado.</p>
+                    <div class="user-reset-list" id="userResetList">
+                        <!-- Injected by JS -->
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    </div> <!-- End of Content Area -->
+    </div> <!-- End of Main Layout Wrapper -->
+
+    <!-- Stable Match Report Modal 3.0 -->
+    <div id="matchModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel modal-large">
+            <div class="modal-header">
+                <h3>Reporte de Partido</h3>
+                <div class="header-actions">
+                    <button type="button" id="cancelMatchBtn" class="action-btn secondary small"
+                        style="margin-right: 10px;">Volver</button>
+                    <button id="closeModalBtn" class="close-btn"><i class="ph ph-x"></i></button>
+                </div>
+            </div>
+            <form id="matchForm">
+                <div class="modal-body-scrollable">
+                    <div class="form-grid-stable">
+                        <div class="form-group full">
+                            <label>Nombre del Rival</label>
+                            <input type="text" id="opponentInput" required placeholder="Ej: CF Madrid">
+                        </div>
+                        <div class="form-row-split">
+                            <div class="form-group">
+                                <label>Goles Favor</label>
+                                <input type="number" id="myScoreInput" value="0" min="0" class="score-field plus">
+                            </div>
+                            <div class="form-group">
+                                <label>Goles Contra</label>
+                                <input type="number" id="opponentScoreInput" value="0" min="0"
+                                    class="score-field minus">
+                            </div>
+                        </div>
+                        <div class="form-row-split">
+                            <div class="form-group">
+                                <label>Fecha</label>
+                                <input type="date" id="dateInput">
+                            </div>
+                            <div class="form-group">
+                                <label>Formación</label>
+                                <select id="formationSelect">
+                                    <option value="4-3-3">4-3-3</option>
+                                    <option value="4-3-3-h">4-3-3 (H)</option>
+                                    <option value="4-4-2">4-4-2</option>
+                                    <option value="4-2-3-1">4-2-3-1</option>
+                                    <option value="3-5-2">3-5-2</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group full">
+                            <details class="stats-collapsible glass-panel">
+                                <summary>Estadísticas Individuales <i class="ph ph-caret-down"></i></summary>
+                                <div id="matchPlayerStatsList" class="stats-report-box">
+                                    <!-- Injected by JS: List of players with G/A/CS inputs -->
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+
+                    <div class="pitch-editor-area">
+                        <label class="pitch-label">Editar Alineación</label>
+                        <div id="pitchContainer" class="pitch-container-stable"></div>
+                    </div>
+                </div>
+
+                <div class="modal-footer-classic">
+                    <button type="submit" class="submit-btn highlight ripple">GUARDAR RESULTADO</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    </div>
+
+    <!-- Match Detail Modal (Read-Only for Regular Users) -->
+    <div id="matchDetailModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel modal-large">
+            <div class="modal-header">
+                <h3>Detalles del Partido</h3>
+                <button id="closeMatchDetailBtn" class="close-btn"><i class="ph ph-x"></i></button>
+            </div>
+            <div class="modal-body-scrollable">
+                <!-- Match Score Section -->
+                <div class="match-detail-score">
+                    <div class="score-display">
+                        <div class="team-score home">
+                            <div class="team-name">Nosotros</div>
+                            <div class="score-number" id="detailMyScore">0</div>
+                        </div>
+                        <div class="score-divider">-</div>
+                        <div class="team-score away">
+                            <div class="score-number" id="detailOpponentScore">0</div>
+                            <div class="team-name" id="detailOpponentName">Rival</div>
+                        </div>
+                    </div>
+                    <div class="match-result-badge" id="detailResultBadge">VICTORIA</div>
+                </div>
+
+                <!-- Match Info Grid -->
+                <div class="match-info-grid">
+                    <div class="info-card glass-panel">
+                        <i class="ph ph-calendar"></i>
+                        <div class="info-content">
+                            <small>Fecha</small>
+                            <strong id="detailDate">-</strong>
+                        </div>
+                    </div>
+                    <div class="info-card glass-panel">
+                        <i class="ph ph-strategy"></i>
+                        <div class="info-content">
+                            <small>Formación</small>
+                            <strong id="detailFormation">-</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lineup Section -->
+                <div class="detail-section">
+                    <h4><i class="ph ph-users-three"></i> Alineación</h4>
+                    <div id="detailLineupDisplay" class="lineup-display-grid">
+                        <!-- Lineup will be injected here -->
+                    </div>
+                </div>
+
+                <!-- Player Stats Section -->
+                <div class="detail-section">
+                    <h4><i class="ph ph-chart-bar"></i> Estadísticas Individuales</h4>
+                    <div id="detailPlayerStats" class="player-stats-grid">
+                        <!-- Player stats will be injected here -->
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer-classic" style="margin-top:0; border-top:1px solid rgba(255,255,255,0.1);">
+                <button id="publishMatchBtn" class="action-btn primary admin-only hidden" style="width:100%;">
+                    <i class="ph-bold ph-newspaper"></i> PUBLICAR EN INICIO
+                </button>
+            </div>
+            <div class="modal-footer-classic">
+                <button type="button" class="action-btn secondary"
+                    onclick="document.getElementById('matchDetailModal').classList.add('hidden')">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lightbox Modal -->
+    <div id="lightboxModal" class="modal-overlay hidden" style="z-index: 3000;">
+        <div class="lightbox-content">
+            <button id="closeLightboxBtn" class="close-btn-lightbox"><i class="ph-bold ph-x"></i></button>
+            <img id="lightboxImage" src="" alt="Full view">
+        </div>
+    </div>
+
+    <!-- Player Detail Modal (Popup for Squad Clicks) -->
+    <div id="playerDetailModal" class="modal-overlay hidden" style="z-index: 3000;">
+        <div class="modal-content glass-panel modal-large"
+            style="max-width: 1000px; width: 95%; height: 90vh; overflow-y: auto;">
+            <div class="modal-header">
+                <h3>Detalle de Jugador</h3>
+                <button onclick="document.getElementById('playerDetailModal').classList.add('hidden')"
+                    class="close-btn"><i class="ph ph-x"></i></button>
+            </div>
+
+            <section class="profile-section" style="padding-top: 0;">
+                <div class="profile-layout">
+                    <!-- Player Card Area -->
+                    <div class="player-profile-card glass-panel shadow-glow" id="modal_playerProfileCard">
+                        <div class="card-inner">
+                            <div class="card-header">
+                                <div class="player-photo-container">
+                                    <div class="player-photo" id="modal_profPhotoDisplay">
+                                        <i class="ph ph-user"></i>
+                                    </div>
+                                </div>
+                                <div class="player-main-info">
+                                    <h1 id="modal_profName">Nombre Jugador</h1>
+                                    <div class="player-meta">
+                                        <span class="prof-pos" id="modal_profPos">POS</span>
+                                        <span class="prof-num" id="modal_profNum">#00</span>
+                                    </div>
+
+                                    <button onclick="window.viewUserAlbum(window.viewingProfile)"
+                                        class="action-btn small"
+                                        style="margin-top:10px; background:linear-gradient(45deg, #ffd700, #b8860b); color:black; border:none; font-weight:bold;">
+                                        <i class="ph-fill ph-cards"></i> Ver Álbum
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="card-stats-grid">
+                                <div class="prof-stat">
+                                    <span class="prof-val" id="modal_profGoles">0</span>
+                                    <span class="prof-lab">GOLES</span>
+                                </div>
+                                <div class="prof-stat">
+                                    <span class="prof-val" id="modal_profAsists">0</span>
+                                    <span class="prof-lab">ASIST.</span>
+                                </div>
+                                <div class="prof-stat">
+                                    <span class="prof-val" id="modal_profCS">0</span>
+                                    <span class="prof-lab">CS</span>
+                                </div>
+                                <div class="card-footer-info" style="margin-top:20px;">
+                                    <div class="prof-performance-bar">
+                                        <div class="bar-label">Rendimiento General <span id="modal_perfVal">0%</span>
+                                        </div>
+                                        <div class="bar-bg"
+                                            style="height:8px; background:rgba(255,255,255,0.05); border-radius:10px; overflow:hidden;">
+                                            <div class="bar-fill" id="modal_perfBar"
+                                                style="height:100%; width:0%; background:var(--primary-accent); transition:width 1s;">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Player Selection Modal -->
+    <div id="playerSelectModal" class="modal-overlay hidden" style="z-index: 2000;">
+        <div class="modal-content glass-panel auth-modal">
+            <div class="modal-header">
+                <h3>Seleccionar Jugador</h3>
+                <button id="closePlayerSelectBtn" class="close-btn"><i class="ph ph-x"></i></button>
+            </div>
+            <div id="playerSelectList" class="selection-grid">
+                <!-- Squad players listed here -->
+            </div>
+        </div>
+    </div>
+    <!-- Refined Signup Modal -->
+    <div id="signupModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel auth-modal">
+            <div class="modal-header">
+                <h3>Registro de Jugador</h3>
+                <button id="closeSignupBtn" class="close-btn"><i class="ph ph-x"></i></button>
+            </div>
+            <form id="signupForm" class="auth-form-refined">
+                <p class="auth-hint">Crea tu cuenta para gestionar tu perfil.</p>
+                <div class="form-group">
+                    <label>Usuario</label>
+                    <input type="text" id="regUserInput" required placeholder="Nombre de usuario" class="auth-input">
+                </div>
+                <div class="form-group">
+                    <label>Contraseña</label>
+                    <input type="password" id="regPassInput" required placeholder="Contraseña" class="auth-input">
+                </div>
+                <div id="signupError" class="error-msg hidden">Error al crear el usuario</div>
+                <button type="submit" class="submit-btn highlight">Completar Registro</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Player Modal (Squad) -->
+    <div id="playerModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel">
+            <div class="modal-header">
+                <h3>Gestionar Jugador</h3>
+                <button id="closePlayerModalBtn" class="close-btn"><i class="ph-x"></i></button>
+            </div>
+            <form id="playerForm">
+                <div class="form-group">
+                    <label>Nombre Completo</label>
+                    <input type="text" id="playerNameInput" required placeholder="Ej: Luka Modric">
+                </div>
+                <div class="form-group">
+                    <label>Posición Principal</label>
+                    <select id="playerPosInput" required>
+                        <option value="GK">POR (Portero)</option>
+                        <option value="LB">DFI (Lat. Izquierdo)</option>
+                        <option value="CB">DFC (Def. Central)</option>
+                        <option value="RB">DFD (Lat. Derecho)</option>
+                        <option value="CDM">MCD (Med. Defensivo)</option>
+                        <option value="CM" selected>MC (Mediocentro)</option>
+                        <option value="CAM">MCO (Med. Ofensivo)</option>
+                        <option value="LM">MI (Vol. Izquierdo)</option>
+                        <option value="RM">MD (Vol. Derecho)</option>
+                        <option value="LW">EI (Extr. Izquierdo)</option>
+                        <option value="RW">ED (Extr. Derecho)</option>
+                        <option value="ST">DC (Delantero Centro)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <input type="number" id="playerNumberInput" min="1" max="99" value="10">
+                </div>
+                <div class="form-group">
+                    <label>Foto de Perfil (Opcional)</label>
+                    <input type="file" id="playerPhotoInput" accept="image/*" style="font-size:14px;">
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="submit-btn">Guardar Jugador</button>
+                    <button type="button" class="action-btn secondary modal-volver"
+                        style="width:100%; margin-top:10px;">Volver</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <!-- Upload Photo Modal -->
+    <div id="uploadPhotoModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel" style="max-width:400px;">
+            <div class="modal-header">
+                <h3>Subir Recuerdo</h3>
+                <button onclick="document.getElementById('uploadPhotoModal').classList.add('hidden')"
+                    class="close-btn"><i class="ph-x"></i></button>
+            </div>
+            <div style="padding:20px; text-align:center;">
+                <div class="form-group" style="text-align:left;">
+                    <label>Categoría</label>
+                    <select id="modalCategorySelect"
+                        style="width:100%; padding:10px; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); color:white; border-radius:8px;">
+                        <option value="MOMENTO">Momento</option>
+                        <option value="PARTIDOS">Partido</option>
+                        <option value="FESTEJOS">Festejo</option>
+                    </select>
+                </div>
+                <div style="margin-top:20px; padding:30px; border:2px dashed rgba(255,255,255,0.2); border-radius:12px; cursor:pointer;"
+                    onclick="document.getElementById('photoUpload').click()">
+                    <i class="ph-duotone ph-image"
+                        style="font-size:48px; color:var(--primary-accent); margin-bottom:10px;"></i>
+                    <p>Toca para seleccionar foto</p>
+                </div>
+                <button type="button" class="action-btn secondary modal-volver" style="width:100%; margin-top:20px;"
+                    onclick="document.getElementById('uploadPhotoModal').classList.add('hidden')">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Media Modal -->
+    <div id="mediaModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel" style="max-width:400px;">
+            <div class="modal-header">
+                <h3>Nueva Jugada</h3>
+                <button id="closeMediaModalBtn" class="close-btn"><i class="ph-x"></i></button>
+            </div>
+            <form id="mediaForm">
+                <div class="form-group"><label>Título</label><input type="text" id="mediaTitleInput" required></div>
+                <div class="form-group"><label>URL Imagen/Miniatura</label><input type="url" id="mediaUrlInput" required
+                        placeholder="https://..."></div>
+                <div class="form-group"><label>URL Vídeo (Opcional)</label><input type="url" id="mediaVideoInput"
+                        placeholder="https://..."></div>
+                <div class="form-actions">
+                    <button type="submit" class="submit-btn" id="saveMediaBtn">Guardar Jugada</button>
+                    <button type="button" class="action-btn secondary modal-volver"
+                        style="width:100%; margin-top:10px;">Volver</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Dual-Mode Login Modal -->
+    <div id="loginModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel auth-modal">
+            <div class="modal-header">
+                <h3>Acceso al Sistema</h3>
+                <button id="closeLoginBtn" class="close-btn"><i class="ph ph-x"></i></button>
+            </div>
+
+            <div class="auth-tabs">
+                <button type="button" class="auth-tab active" data-mode="admin">Administrador</button>
+                <button type="button" class="auth-tab" data-mode="jugador">Jugador</button>
+            </div>
+
+            <form id="loginForm" class="auth-form-refined">
+                <!-- Admin Mode View -->
+                <div id="adminLoginFormContent">
+                    <div class="form-group">
+                        <label>Administrador</label>
+                        <select id="userSelect" class="auth-input">
+                            <option value="admin1">Admin Real Sport (Principal)</option>
+                            <option value="admin2">Admin Academy (Academia)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Player Mode View -->
+                <div id="playerLoginFormContent" class="hidden">
+                    <div class="form-group">
+                        <label>Usuario</label>
+                        <input type="text" id="loginUserInput" placeholder="Escribe tu usuario" class="auth-input">
+                    </div>
+                </div>
+
+
+                <div class="form-group">
+                    <label>Contraseña</label>
+                    <input type="password" id="passwordInput" required placeholder="Introduce contraseña"
+                        class="auth-input">
+                </div>
+                <div id="loginError" class="error-msg hidden">Contraseña incorrecta</div>
+                <button type="submit" class="submit-btn highlight">Entrar</button>
+                <button type="button" class="action-btn secondary modal-volver"
+                    style="width:100%; margin-top:10px;">Volver</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Share Match Modal -->
+    <div id="shareModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel" style="text-align:center;">
+            <div class="modal-header">
+                <h3>¡Partido Guardado!</h3>
+                <button id="closeShareBtn" class="close-btn"><i class="ph-bold ph-x"></i></button>
+            </div>
+            <p style="color:var(--text-muted); margin-bottom:20px; font-size:14px;">Aquí tienes tu imagen para redes
+                sociales:</p>
+
+            <div id="generatedImageContainer"
+                style="margin-bottom:20px; border-radius:12px; overflow:hidden; border:1px solid var(--card-border);">
+            </div>
+
+            <a id="downloadLink" class="submit-btn" style="display:block; text-decoration:none; line-height:20px;">
+                <i class="ph-bold ph-download-simple"></i> Descargar Imagen
+            </a>
+        </div>
+    </div>
+
+    <!-- Hidden Template for Generation -->
+    <div id="shareTemplate" class="share-card-template">
+        <div class="share-header">
+            <div class="share-badge-icon"><i class="ph-fill ph-shield-check"></i></div>
+            <div class="share-title">RESULTADO FINAL</div>
+            <div class="share-date" id="shareDate">12 OCT</div>
+        </div>
+        <div class="share-score-board">
+            <div class="share-team">
+                <div class="share-team-name left">NOSOTROS</div>
+                <div class="share-score big" id="shareMyScore">3</div>
+            </div>
+            <div class="share-divider">-</div>
+            <div class="share-team">
+                <div class="share-score big" id="shareOpponentScore">1</div>
+                <div class="share-team-name right" id="shareOpponentName">RIVAL</div>
+            </div>
+        </div>
+        <div class="share-footer">
+            <div class="share-result-tag" id="shareResultTag">VICTORIA</div>
+            <div class="share-brand">CD REAL SPORT APP</div>
+        </div>
+    </div>
+
+    <!-- Scouting Navigation Button (Add to sub-nav) -->
+    <!-- Note: This snippet implies adding to the existing sub-nav block, but for a single replace operation, I'll insert the whole view here and handle the button separately if needed, or if the user instruction implied "generate code", I will insert the view logic. 
+    Wait, I should insert the button in the sub-nav and the view in the main body independently if they are far apart. 
+    The 'index.html' file is large. I'll do two edits if possible, or use multi_replace.
+    Let's use multi_replace for index.html to do both inserts.
+    -->
+
+    <!-- Calendar Event Modal -->
+    <div id="calendarModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel">
+            <div class="modal-header">
+                <h3>Añadir al Calendario</h3>
+                <button id="closeCalendarModalBtn" class="close-btn"><i class="ph-x"></i></button>
+            </div>
+            <form id="calendarForm">
+                <div class="form-group">
+                    <label>Fecha</label>
+                    <input type="date" id="calDateInput" required>
+                </div>
+                <div class="form-group">
+                    <label>Hora</label>
+                    <input type="time" id="calTimeInput" required>
+                </div>
+                <div class="form-group">
+                    <label>Rival</label>
+                    <input type="text" id="calOpponentInput" required placeholder="Ej. CF Villareal">
+                </div>
+                <div class="form-group">
+                    <label>Teléfono (Opcional)</label>
+                    <input type="tel" id="calPhoneInput" placeholder="Ej. 600 123 456">
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="action-btn primary" style="width:100%;">
+                        <i class="ph-bold ph-calendar-plus"></i> Guardar Partido
+                    </button>
+                    <button type="button" class="action-btn secondary small modal-volver"
+                        style="width:100%; margin-top:10px;">Volver</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Event Detail Modal (Magnifying Glass Expansion) -->
+    <div id="calendarDetailModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel auth-modal">
+            <div class="modal-header">
+                <h3 id="eventDetailTitle">Detalle del Partido</h3>
+                <button id="closeCalendarDetailBtn" class="close-btn"><i class="ph ph-x"></i></button>
+            </div>
+            <div id="eventDetailBody" class="modal-body-classic" style="padding: 20px;">
+                <!-- Content injected by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Password Change Modal -->
+    <div id="passwordModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel auth-modal" style="max-width:350px;">
+            <div class="modal-header">
+                <h3>Seguridad</h3>
+                <button class="close-btn"><i class="ph-bold ph-x"></i></button>
+            </div>
+            <form id="changePassForm" class="modal-form" style="display:grid; gap:15px; padding:10px;">
+                <p style="font-size:12px; color:var(--text-muted); text-align:center;">Introduce tu nueva contraseña
+                    de acceso.</p>
+                <div class="form-group">
+                    <input type="password" id="pNewPass" placeholder="Nueva contraseña" required class="glass-input"
+                        style="background:rgba(255,255,255,0.1); border:1px solid var(--card-border); color:#fff; padding:12px; border-radius:12px; width: 100%; font-size: 16px;">
+                </div>
+                <button type="submit" class="action-btn primary" style="width:100%;">
+                    <i class="ph-bold ph-check"></i> Actualizar
+                </button>
+            </form>
+        </div>
+    </div>
+
+
+
+    <!-- Live Stream Modal -->
+    <div id="liveModal" class="modal-overlay hidden" style="z-index: 2000;">
+        <div class="modal-content glass-panel"
+            style="max-width:900px; width:95%; height:auto; max-height:90vh; display:flex; flex-direction:column;">
+            <div class="modal-header">
+                <h3><i class="ph-fill ph-broadcast" style="color:#a855f7;"></i> Streamings</h3>
+                <button id="closeLiveModalBtn" class="close-btn"><i class="ph-bold ph-x"></i></button>
+            </div>
+
+            <div class="modal-body-classic" style="flex:1; overflow-y:auto; padding:20px;">
+                <!-- Live Embed Container (Moved here) -->
+                <section id="liveHubSection" class="live-hub-section hidden"
+                    style="border:none; background:transparent; box-shadow:none; margin-bottom:20px;">
+                    <div class="live-embed-container" id="liveEmbedContainer"
+                        style="border-radius: 12px; overflow:hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.5); aspect-ratio: 16/9;">
+                        <!-- Iframe injected by JS -->
+                    </div>
+                    <div id="liveOfflineMessage" class="hidden" style="text-align:center; padding:40px; color:#aaa;">
+                        <i class="ph-duotone ph-television-simple" style="font-size:48px; margin-bottom:10px;"></i>
+                        <p>No hay transmisiones en directo en este momento.</p>
+                    </div>
+                </section>
+
+                <!-- ADMIN CONTROLS (Moved here) -->
+                <div id="adminLiveControls" class="admin-only hidden glass-panel" style="border-color: #a855f7;">
+                    <h3 style="color:#a855f7; margin-bottom:10px; font-size:16px;">Configuración (Admin)</h3>
+                    <div class="form-row-split" style="gap:10px;">
+                        <select id="livePlatformInput" class="control-input" style="background:rgba(0,0,0,0.3);">
+                            <option value="twitch">Twitch</option>
+                            <option value="youtube">YouTube</option>
+                        </select>
+                        <input type="text" id="liveChannelInput" class="control-input" placeholder="ID Canal / Usuario"
+                            style="background:rgba(0,0,0,0.3);">
+                    </div>
+                    <div class="form-actions" style="margin-top:10px; display:flex; gap:10px;">
+                        <button id="startLiveBtn" class="action-btn success small" style="flex:1;">
+                            <i class="ph-bold ph-play"></i> EMITIR
+                        </button>
+                        <button id="stopLiveBtn" class="action-btn secondary small" style="flex:1;">
+                            <i class="ph-bold ph-stop"></i> DETENER
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- News Modal -->
+    <div id="uploadPhotoModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel auth-modal">
+            <div class="modal-header">
+                <h3>Subir Recuerdo</h3>
+                <button class="close-btn"
+                    onclick="document.getElementById('uploadPhotoModal').classList.add('hidden')"><i
+                        class="ph-bold ph-x"></i></button>
+            </div>
+            <div class="modal-form" style="display:grid; gap:15px; padding:10px;">
+                <p style="font-size:14px; color:var(--text-muted); text-align:center;">Elige una categoría para tu foto.
+                </p>
+                <div class="form-group">
+                    <label>Categoría</label>
+                    <select id="modalCategorySelect" class="glass-input">
+                        <option value="MOMENTO">Momentos</option>
+                        <option value="PARTIDOS">Partidos</option>
+                        <option value="FESTEJOS">Festejos</option>
+                    </select>
+                </div>
+                <button class="action-btn primary" onclick="document.getElementById('photoUpload').click()"
+                    style="width:100%; justify-content:center;">
+                    <i class="ph-bold ph-image"></i> Seleccionar Imagen...
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="newsModal" class="modal-overlay hidden">
+        <div class="modal-content glass-panel auth-modal">
+            <div class="modal-header">
+                <h3>Nueva Noticia</h3>
+                <button class="close-btn"><i class="ph-bold ph-x"></i></button>
+            </div>
+            <form id="newsForm" class="modal-form" style="display:grid; gap:15px; padding:10px;">
+                <div class="form-group">
+                    <label>Título</label>
+                    <input type="text" id="newsTitle" class="glass-input" required>
+                </div>
+                <div class="form-group">
+                    <label>Imagen (URL)</label>
+                    <input type="url" id="newsImage" class="glass-input" placeholder="https://...">
+                </div>
+                <div class="form-group">
+                    <label>Contenido</label>
+                    <textarea id="newsContent" class="glass-input" rows="5" required></textarea>
+                </div>
+                <button type="submit" class="action-btn primary" style="width:100%;">
+                    <i class="ph-bold ph-paper-plane-right"></i> Publicar
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <datalist id="savedPlayers">
+        <!-- Will be populated via JS -->
+    </datalist>
+    </div>
+    <!-- Lightbox Modal -->
+    <div id="lightboxModal" class="hidden"
+        style="position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;">
+        <button id="closeLightboxBtn"
+            style="position: absolute; top: 20px; right: 20px; color: white; background: none; border: none; font-size: 2rem; cursor: pointer; z-index: 1001;">&times;</button>
+        <div class="lightbox-content">
+            <img id="lightboxImage" src="" alt="Full View">
+        </div>
+    </div>
+
+    <!-- Main Application Script -->
+    <script src="script.js"></script>
+</body>
+
+</html>

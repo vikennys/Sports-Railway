@@ -1,0 +1,10 @@
+node_modules
+.vercel
+.env
+.env.local
+*.log
+backup
+netlify
+*.backup
+uploaded_image_*
+.DS_Store

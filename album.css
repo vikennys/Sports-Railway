@@ -1,0 +1,729 @@
+/* --- ALBUM VIEW STYLES (EA FC 26 AESTHETIC) --- */
+
+#albumView {
+    background: radial-gradient(circle at center, #1a1a2e 0%, #000000 100%);
+    min-height: 100vh;
+    padding-bottom: 80px;
+    color: #fff;
+    font-family: 'Outfit', sans-serif;
+}
+
+/* Header & Stats */
+.album-header {
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(10px);
+    padding: 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 60px;
+    /* Adjust based on main header height */
+    z-index: 10;
+    margin-bottom: 20px;
+}
+
+.album-stats {
+    display: flex;
+    gap: 20px;
+}
+
+.album-stat-item {
+    display: flex;
+    flex-direction: column;
+}
+
+.album-stat-value {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--primary-accent, #00ff88);
+}
+
+.album-stat-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    opacity: 0.7;
+}
+
+.album-actions {
+    display: flex;
+    gap: 10px;
+}
+
+/* Album Grid */
+.album-grid-container {
+    padding: 20px;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.album-page-title {
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 15px;
+    border-left: 4px solid var(--primary-accent, #00ff88);
+    padding-left: 10px;
+    text-transform: uppercase;
+}
+
+.stickers-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 15px;
+    margin-bottom: 40px;
+}
+
+/* Sticker Card Styling */
+.sticker-slot {
+    aspect-ratio: 3/4;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.sticker-slot.empty {
+    opacity: 0.6;
+}
+
+.sticker-slot.empty::before {
+    content: attr(data-number);
+    font-size: 2rem;
+    font-weight: 800;
+    color: rgba(255, 255, 255, 0.1);
+    z-index: 0;
+}
+
+.sticker-slot.empty .sticker-silhouette {
+    filter: brightness(0) invert(1) opacity(0.2);
+    width: 60%;
+    height: auto;
+}
+
+.sticker-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 1;
+}
+
+.sticker-info {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent);
+    padding: 10px 5px 5px;
+    text-align: center;
+    z-index: 2;
+}
+
+.sticker-name {
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+}
+
+.sticker-count {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    background: var(--primary-accent, #00ff88);
+    color: #000;
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 4px;
+    z-index: 3;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* ========================================
+   RARITY STYLES - PREMIUM EA FC 26 AESTHETIC
+   ======================================== */
+
+/* --- BRONZE TIER --- */
+.sticker-slot.bronze {
+    background: linear-gradient(145deg, #3d2813 0%, #1a0f05 100%);
+    border: 2px solid #cd7f32;
+    box-shadow:
+        0 0 15px rgba(205, 127, 50, 0.3),
+        inset 0 0 30px rgba(205, 127, 50, 0.1);
+}
+
+.sticker-slot.bronze::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, #cd7f32, transparent);
+    z-index: 5;
+}
+
+.sticker-slot.bronze .sticker-info {
+    background: linear-gradient(to top, rgba(61, 40, 19, 0.95), transparent);
+    border-top: 1px solid rgba(205, 127, 50, 0.3);
+}
+
+.sticker-slot.bronze .sticker-name {
+    color: #cd7f32;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* --- SILVER TIER --- */
+.sticker-slot.silver {
+    background: linear-gradient(145deg, #4a4a5e 0%, #1a1a24 100%);
+    border: 2px solid #c0c0c0;
+    box-shadow:
+        0 0 20px rgba(192, 192, 192, 0.25),
+        inset 0 0 40px rgba(192, 192, 192, 0.08);
+}
+
+.sticker-slot.silver::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, transparent, #e8e8e8, #c0c0c0, #e8e8e8, transparent);
+    z-index: 5;
+    animation: silverPulse 2s ease-in-out infinite;
+}
+
+@keyframes silverPulse {
+
+    0%,
+    100% {
+        opacity: 0.7;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}
+
+.sticker-slot.silver .sticker-info {
+    background: linear-gradient(to top, rgba(74, 74, 94, 0.95), transparent);
+    border-top: 1px solid rgba(192, 192, 192, 0.4);
+}
+
+.sticker-slot.silver .sticker-name {
+    color: #e0e0e0;
+    text-shadow: 0 0 10px rgba(192, 192, 192, 0.5);
+}
+
+/* --- GOLD TIER --- */
+.sticker-slot.gold {
+    background: linear-gradient(145deg, #3d2f00 0%, #1a1400 50%, #2d2200 100%);
+    border: 2px solid;
+    border-image: linear-gradient(135deg, #ffd700, #ffaa00, #ffd700) 1;
+    box-shadow:
+        0 0 30px rgba(255, 215, 0, 0.4),
+        0 0 60px rgba(255, 170, 0, 0.2),
+        inset 0 0 50px rgba(255, 215, 0, 0.1);
+    animation: goldGlow 3s ease-in-out infinite;
+}
+
+@keyframes goldGlow {
+
+    0%,
+    100% {
+        box-shadow: 0 0 30px rgba(255, 215, 0, 0.4), 0 0 60px rgba(255, 170, 0, 0.2), inset 0 0 50px rgba(255, 215, 0, 0.1);
+    }
+
+    50% {
+        box-shadow: 0 0 40px rgba(255, 215, 0, 0.6), 0 0 80px rgba(255, 170, 0, 0.3), inset 0 0 60px rgba(255, 215, 0, 0.15);
+    }
+}
+
+.sticker-slot.gold::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5px;
+    background: linear-gradient(90deg, transparent 10%, #ffd700 30%, #fff 50%, #ffd700 70%, transparent 90%);
+    z-index: 5;
+    animation: goldShimmer 2s linear infinite;
+}
+
+@keyframes goldShimmer {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.sticker-slot.gold .sticker-info {
+    background: linear-gradient(to top, rgba(61, 47, 0, 0.98), transparent);
+    border-top: 1px solid rgba(255, 215, 0, 0.5);
+}
+
+.sticker-slot.gold .sticker-name {
+    color: #ffd700;
+    text-shadow: 0 0 15px rgba(255, 215, 0, 0.8), 0 2px 4px rgba(0, 0, 0, 0.8);
+    font-weight: 700;
+}
+
+/* --- HOLOGRAPHIC TIER (LEGENDARY) --- */
+.sticker-slot.holographic {
+    background: linear-gradient(145deg, #1a0a2e 0%, #0d0d1a 50%, #0a1a2e 100%);
+    border: 3px solid transparent;
+    border-image: linear-gradient(135deg, #ff00ff, #00ffff, #ff00ff, #00ff88, #ff00ff) 1;
+    box-shadow:
+        0 0 40px rgba(255, 0, 255, 0.4),
+        0 0 80px rgba(0, 255, 255, 0.3),
+        0 0 120px rgba(0, 255, 136, 0.2),
+        inset 0 0 60px rgba(255, 0, 255, 0.1);
+    animation: holoGlow 4s ease-in-out infinite, holoBorderShift 6s linear infinite;
+}
+
+@keyframes holoGlow {
+
+    0%,
+    100% {
+        box-shadow: 0 0 40px rgba(255, 0, 255, 0.4), 0 0 80px rgba(0, 255, 255, 0.3), 0 0 120px rgba(0, 255, 136, 0.2), inset 0 0 60px rgba(255, 0, 255, 0.1);
+    }
+
+    25% {
+        box-shadow: 0 0 50px rgba(0, 255, 255, 0.5), 0 0 100px rgba(255, 0, 255, 0.3), 0 0 140px rgba(255, 215, 0, 0.2), inset 0 0 70px rgba(0, 255, 255, 0.1);
+    }
+
+    50% {
+        box-shadow: 0 0 60px rgba(0, 255, 136, 0.5), 0 0 120px rgba(255, 0, 255, 0.4), 0 0 160px rgba(0, 255, 255, 0.2), inset 0 0 80px rgba(0, 255, 136, 0.1);
+    }
+
+    75% {
+        box-shadow: 0 0 50px rgba(255, 215, 0, 0.4), 0 0 100px rgba(0, 255, 136, 0.3), 0 0 140px rgba(255, 0, 255, 0.2), inset 0 0 70px rgba(255, 215, 0, 0.1);
+    }
+}
+
+@keyframes holoBorderShift {
+    0% {
+        border-image: linear-gradient(135deg, #ff00ff, #00ffff, #ff00ff, #00ff88, #ff00ff) 1;
+    }
+
+    25% {
+        border-image: linear-gradient(135deg, #00ffff, #ff00ff, #00ff88, #ff00ff, #00ffff) 1;
+    }
+
+    50% {
+        border-image: linear-gradient(135deg, #00ff88, #00ffff, #ff00ff, #00ffff, #00ff88) 1;
+    }
+
+    75% {
+        border-image: linear-gradient(135deg, #ff00ff, #00ff88, #00ffff, #00ff88, #ff00ff) 1;
+    }
+
+    100% {
+        border-image: linear-gradient(135deg, #ff00ff, #00ffff, #ff00ff, #00ff88, #ff00ff) 1;
+    }
+}
+
+.sticker-slot.holographic::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 6px;
+    background: linear-gradient(90deg, #ff00ff, #00ffff, #00ff88, #ffd700, #ff00ff);
+    background-size: 200% 100%;
+    z-index: 5;
+    animation: rainbowBar 2s linear infinite;
+}
+
+@keyframes rainbowBar {
+    0% {
+        background-position: 0% 0%;
+    }
+
+    100% {
+        background-position: 200% 0%;
+    }
+}
+
+.sticker-slot.holographic::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(135deg,
+            rgba(255, 0, 255, 0) 0%,
+            rgba(255, 0, 255, 0.15) 25%,
+            rgba(0, 255, 255, 0.2) 50%,
+            rgba(0, 255, 136, 0.15) 75%,
+            rgba(255, 215, 0, 0) 100%);
+    background-size: 300% 300%;
+    z-index: 4;
+    pointer-events: none;
+    mix-blend-mode: overlay;
+    animation: holoSheen 4s ease-in-out infinite;
+}
+
+@keyframes holoSheen {
+    0% {
+        background-position: 0% 0%;
+    }
+
+    50% {
+        background-position: 100% 100%;
+    }
+
+    100% {
+        background-position: 0% 0%;
+    }
+}
+
+.sticker-slot.holographic .sticker-info {
+    background: linear-gradient(to top, rgba(26, 10, 46, 0.98), transparent);
+    border-top: 1px solid rgba(0, 255, 255, 0.5);
+}
+
+.sticker-slot.holographic .sticker-name {
+    background: linear-gradient(90deg, #ff00ff, #00ffff, #00ff88);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: holoText 3s linear infinite;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+@keyframes holoText {
+    0% {
+        background-position: 0% 50%;
+    }
+
+    100% {
+        background-position: 200% 50%;
+    }
+}
+
+/* Hover Effects per Rarity */
+.sticker-slot.bronze:hover {
+    transform: translateY(-5px) scale(1.02);
+    box-shadow: 0 10px 30px rgba(205, 127, 50, 0.5);
+}
+
+.sticker-slot.silver:hover {
+    transform: translateY(-8px) scale(1.03);
+    box-shadow: 0 15px 40px rgba(192, 192, 192, 0.5);
+}
+
+.sticker-slot.gold:hover {
+    transform: translateY(-10px) scale(1.05);
+    box-shadow: 0 20px 50px rgba(255, 215, 0, 0.6), 0 0 100px rgba(255, 170, 0, 0.4);
+}
+
+.sticker-slot.holographic:hover {
+    transform: translateY(-12px) scale(1.08) rotateY(5deg);
+    box-shadow:
+        0 25px 60px rgba(255, 0, 255, 0.5),
+        0 0 150px rgba(0, 255, 255, 0.4),
+        0 0 200px rgba(0, 255, 136, 0.3);
+}
+
+/* Pack Opening Animation */
+.pack-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.95);
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(15px);
+}
+
+.pack-container {
+    perspective: 1000px;
+    cursor: pointer;
+    transition: transform 0.3s;
+}
+
+.pack-container:hover {
+    transform: scale(1.05) rotate(2deg);
+}
+
+.pack-envelope {
+    width: 200px;
+    height: 300px;
+    background: radial-gradient(circle at center, #ffd700, #b8860b);
+    border: 2px solid #fff;
+    border-radius: 10px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 50px rgba(255, 215, 0, 0.5);
+    overflow: hidden;
+}
+
+.pack-envelope::before {
+    content: "REAL SPORT";
+    font-weight: 900;
+    font-size: 1.5rem;
+    color: rgba(0, 0, 0, 0.2);
+    transform: rotate(-45deg);
+}
+
+.pack-envelope.opening {
+    animation: packShake 0.5s ease-in-out forwards, packBurst 0.5s 0.5s forwards;
+}
+
+@keyframes packShake {
+
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+
+    25% {
+        transform: translateX(-10px) rotate(-5deg);
+    }
+
+    75% {
+        transform: translateX(10px) rotate(5deg);
+    }
+}
+
+@keyframes packBurst {
+    to {
+        transform: scale(3) opacity(0);
+    }
+}
+
+.opened-stickers {
+    display: flex;
+    gap: 20px;
+    opacity: 0;
+    transform: scale(0.8);
+    transition: opacity 0.5s, transform 0.5s;
+}
+
+.opened-stickers.visible {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.new-sticker-anim {
+    width: 200px;
+    height: 280px;
+    transform-style: preserve-3d;
+    animation: cardFlip 1s ease-out forwards;
+}
+
+/* Badge for pack button */
+.badge-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #ff0055;
+    color: white;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    font-size: 0.7rem;
+    position: absolute;
+    top: -5px;
+    right: -5px;
+}
+
+/* ========================================
+   MOBILE OPTIMIZATION (max-width: 768px)
+   ======================================== */
+@media (max-width: 768px) {
+
+    /* Compact Header */
+    .album-header {
+        flex-direction: column;
+        gap: 15px;
+        padding: 12px;
+        top: 50px;
+    }
+
+    .album-stats {
+        width: 100%;
+        justify-content: space-around;
+        gap: 5px;
+    }
+
+    .album-stat-item {
+        align-items: center;
+        padding: 8px 12px;
+        background: rgba(0, 0, 0, 0.3);
+        border-radius: 10px;
+        min-width: 60px;
+    }
+
+    .album-stat-value {
+        font-size: 1.1rem;
+    }
+
+    .album-stat-label {
+        font-size: 0.6rem;
+    }
+
+    .album-actions {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .album-actions .action-btn {
+        flex: 1;
+        padding: 10px 8px;
+        font-size: 0.8rem;
+    }
+
+    /* Grid Optimization */
+    .album-grid-container {
+        padding: 10px;
+    }
+
+    .album-page-title {
+        font-size: 1rem;
+        margin-bottom: 10px;
+    }
+
+    .stickers-grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+    }
+
+    /* FIXED Card Dimensions for Mobile */
+    .sticker-slot {
+        border-radius: 6px;
+        aspect-ratio: 3/4;
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .sticker-slot .sticker-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        position: absolute;
+        top: 0;
+        left: 0;
+    }
+
+    .sticker-slot .sticker-name {
+        font-size: 0.6rem;
+        padding: 2px 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+    }
+
+    .sticker-slot .sticker-info {
+        padding: 4px 2px 2px;
+        background: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.7) 50%, transparent 100%);
+    }
+
+    .sticker-count {
+        font-size: 0.55rem;
+        padding: 1px 3px;
+        top: 2px;
+        right: 2px;
+        border-radius: 3px;
+    }
+
+    /* Empty slot number */
+    .sticker-slot.empty::before {
+        font-size: 1.2rem;
+    }
+
+    .sticker-slot.empty .sticker-silhouette {
+        width: 40% !important;
+    }
+
+    /* Admin buttons smaller on mobile */
+    .sticker-slot .action-btn.small {
+        width: 16px !important;
+        height: 16px !important;
+        font-size: 8px !important;
+        padding: 0 !important;
+        min-width: unset !important;
+    }
+
+    /* Pack Opening Mobile */
+    .pack-envelope {
+        width: 150px;
+        height: 220px;
+    }
+
+    .opened-stickers {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        padding: 10px;
+    }
+
+    .new-sticker-anim {
+        width: 100px;
+        height: 140px;
+    }
+
+    /* Rarity effects smaller */
+    .sticker-slot.gold::before,
+    .sticker-slot.silver::before,
+    .sticker-slot.bronze::before,
+    .sticker-slot.holographic::before {
+        height: 3px;
+    }
+
+    .sticker-slot.holographic::before {
+        height: 4px;
+    }
+}
+
+/* Extra small devices */
+@media (max-width: 400px) {
+    .stickers-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 6px;
+    }
+
+    .album-stat-item {
+        padding: 6px 8px;
+        min-width: 50px;
+    }
+
+    .album-stat-value {
+        font-size: 0.95rem;
+    }
+
+    .album-actions .action-btn {
+        font-size: 0.7rem;
+        padding: 8px 6px;
+    }
+}

@@ -1,0 +1,7 @@
+node_modules
+.git
+backup
+*.sh
+*.ps1
+*.md
+!README.md
