@@ -96,15 +96,12 @@
                     class="ph ph-traffic-cone"></i> <span class="nav-label">Entrenos</span></button>
             <button class="sub-nav-btn" data-view="scouting" title="Scouting"><i class="ph ph-binoculars"></i> <span
                     class="nav-label">Scouting</span></button>
-            <button class="sub-nav-btn admin-only hidden" data-view="usersAdmin" title="Usuarios"><i
-                    class="ph ph-users"></i> <span class="nav-label">Usuarios</span></button>
 
 
             <button class="sub-nav-btn auth-only hidden" data-view="tacticas" title="Tácticas"><i
                     class="ph-bold ph-strategy"></i> <span class="nav-label">Tácticas</span></button>
             <button class="sub-nav-btn auth-only hidden" data-view="perfil" title="Mi Perfil"><i
-                    class="ph ph-user-circle-gear"></i> <span class="nav-label">Mi
-                    Perfil</span></button>
+                    class="ph ph-user-circle-gear"></i> <span class="nav-label">Mi Perfil</span></button>
 
         </div>
 
@@ -479,7 +476,7 @@
                                     <div class="player-photo" id="profPhotoDisplay">
                                         <i class="ph ph-user"></i>
                                     </div>
-                                    <label for="profPhotoInput" class="photo-edit-btn owner-only">
+                                    <label for="profPhotoInput" class="photo-edit-btn">
                                         <i class="ph ph-camera"></i>
                                     </label>
                                     <input type="file" id="profPhotoInput" class="hidden" accept="image/*"
@@ -491,11 +488,6 @@
                                         <span class="prof-pos" id="profPos">POS</span>
                                         <span class="prof-num" id="profNum">#00</span>
                                     </div>
-
-                                    <button onclick="window.viewUserAlbum()" class="action-btn small"
-                                        style="margin-top:10px; background:linear-gradient(45deg, #ffd700, #b8860b); color:black; border:none; font-weight:bold;">
-                                        <i class="ph-fill ph-cards"></i> Ver Álbum
-                                    </button>
                                 </div>
                             </div>
 
@@ -530,7 +522,7 @@
                         <!-- Side Panels Grid -->
                         <div class="profile-side-panels auth-only">
                             <!-- Personalization options -->
-                            <div class="personalization-panel glass-panel owner-only">
+                            <div class="personalization-panel glass-panel">
                                 <h3><i class="ph-bold ph-palette"></i> Personalización</h3>
                                 <div class="option-group" style="margin-top:15px;">
                                     <label style="font-size:12px; color:var(--text-muted);">Color de Acento</label>
@@ -555,7 +547,7 @@
                             </div>
 
                             <!-- Security Quick Access -->
-                            <div class="security-panel glass-panel auth-only owner-only" style="margin-top:20px;">
+                            <div class="security-panel glass-panel auth-only" style="margin-top:20px;">
                                 <h3><i class="ph-bold ph-shield-check"></i> Seguridad</h3>
                                 <div class="security-actions" style="margin-top:15px;">
                                     <button class="action-btn secondary small" style="width:100%;"
@@ -565,21 +557,7 @@
                                 </div>
                             </div>
                         </div>
-
-                        <!-- Admin Panel -->
-                        <div id="adminPanel" class="glass-panel admin-only hidden"
-                            style="margin-top:20px; border-color: #ffd700;">
-                            <h3 style="color:#ffd700"><i class="ph-bold ph-crown"></i> Administración</h3>
-                            <div style="margin-top:15px;">
-                                <button class="action-btn primary small"
-                                    style="width:100%; background:#ffd700; color:#000; border:none;"
-                                    onclick="window.switchView('usersAdmin')">
-                                    <i class="ph-bold ph-users"></i> Gestión Usuarios
-                                </button>
-                            </div>
-                        </div>
                     </div>
-                </div>
             </section>
         </div>
 
@@ -607,39 +585,11 @@
 
         <!-- Simulation View -->
 
-        <!-- Users Admin View -->
-        <div id="usersAdminView" class="view-container hidden">
-            <section class="users-admin-section">
-                <div class="section-header" style="justify-content: center;">
-                    <h2><i class="ph-bold ph-users"></i> Gestión de Usuarios</h2>
-                </div>
-                <div class="glass-panel" style="max-width: 900px; margin: 0 auto; padding: 20px;">
-                    <table class="stats-table" id="usersAdminTable">
-                        <thead>
-                            <tr>
-                                <th>Usuario</th>
-                                <th>Equipo</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody id="usersAdminList">
-                            <!-- JS Generated -->
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-        </div>
 
         <!-- ALBUM VIEW -->
         <div id="albumView" class="view-container hidden">
             <!-- Header with Stats -->
             <div class="album-header">
-                <div style="display:flex; align-items:center; gap:15px; width:100%;">
-                    <button id="backToMyAlbumBtn" class="action-btn secondary small hidden" style="flex-shrink:0;">
-                        <i class="ph-bold ph-arrow-left"></i>
-                    </button>
-                    <h2 id="albumOwnerTitle" style="margin:0; font-size:1.2rem; flex-shrink:0;">Mi Álbum</h2>
-                </div>
                 <div class="album-stats">
                     <div class="album-stat-item">
                         <span class="album-stat-value" id="albumTotalCount">0</span>
@@ -653,12 +603,6 @@
                         <span class="album-stat-value" id="albumDuplicates" style="color:#ffae00">0</span>
                         <span class="album-stat-label">Repetidos</span>
                     </div>
-                    <div class="album-stat-item" id="coinDisplayContainer"
-                        style="background:linear-gradient(135deg, #ffd700, #b8860b); border-radius:10px; padding:8px 15px;">
-                        <span class="album-stat-value" id="coinBalanceDisplay" style="color:#000; font-weight:bold;">0
-                            SC</span>
-                        <span class="album-stat-label" style="color:#333;">Sport Coins</span>
-                    </div>
                 </div>
                 <div class="album-actions">
                     <button id="addStickerBtn" class="action-btn admin-only hidden" style="border-style:dashed;">
@@ -666,7 +610,7 @@
                     </button>
                     <button id="openPackBtn" class="action-btn"
                         style="background: linear-gradient(135deg, #ffd700, #b8860b); color: #000; border:none; position:relative;">
-                        <i class="ph-fill ph-package"></i> Abrir Sobre (500 SC)
+                        <i class="ph-fill ph-package"></i> Abrir Sobre
                         <span id="packBadge" class="badge-count hidden">1</span>
                     </button>
                     <button id="swapDuplicatesBtn" class="action-btn secondary small" title="Intercambiar Repetidos">
@@ -701,28 +645,6 @@
                 <button id="closePackBtn" class="action-btn secondary hidden" style="margin-top: 30px;">
                     Continuar
                 </button>
-            </div>
-
-            <!-- Zoom Sticker Modal -->
-            <div id="stickerZoomModal" class="modal-overlay hidden" style="backdrop-filter: blur(8px); z-index: 2000;">
-                <div class="zoom-content"
-                    style="position:relative; transform:scale(0.8); transition:transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.27);">
-                    <img id="zoomedStickerImg" src="" onerror="this.src='https://placehold.co/600x800?text=Sin+Imagen'"
-                        style="max-height:80vh; max-width:90vw; border-radius:15px; box-shadow: 0 0 50px rgba(255, 215, 0, 0.5);">
-                    <div id="zoomedStickerInfo"
-                        style="text-align:center; color:white; margin-top:15px; font-family:'Outfit', sans-serif;">
-                        <h2 id="zoomedStickerName" style="font-size:2rem; text-shadow:0 2px 10px black;">Nombre
-                            Cromo
-                        </h2>
-                        <p id="zoomedStickerRarity" style="opacity:0.8; text-transform:uppercase; letter-spacing:2px;">
-                            Rareza</p>
-                    </div>
-                    <button class="close-btn"
-                        onclick="document.getElementById('stickerZoomModal').classList.add('hidden')"
-                        style="position:absolute; top:-40px; right:-20px; background:white; color:black; border-radius:50%; width:40px; height:40px; font-size:20px;">
-                        <i class="ph-bold ph-x"></i>
-                    </button>
-                </div>
             </div>
 
             <!-- Sticker Admin Modal -->
@@ -775,13 +697,9 @@
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>Imagen URL (o Subir)</label>
+                            <label>Imagen URL</label>
                             <div style="display:flex; gap:10px;">
                                 <input type="text" id="stkImage" class="glass-input" placeholder="https://...">
-                                <input type="file" id="stkImageUpload" accept="image/*" class="hidden">
-                                <button type="button" class="action-btn secondary small"
-                                    onclick="document.getElementById('stkImageUpload').click()" title="Subir Imagen"><i
-                                        class="ph-bold ph-upload-simple"></i></button>
                                 <button type="button" class="action-btn secondary small"
                                     onclick="window.previewStickerImg()"><i class="ph-bold ph-eye"></i></button>
                             </div>
@@ -822,11 +740,10 @@
                     <!-- Moved Actions Inside Hero to hide them together -->
                     <div class="hero-actions"
                         style="position: absolute; bottom: 20px; right: 30px; display: flex; gap: 10px; z-index: 50;">
-                        <button class="action-btn"
-                            onclick="document.getElementById('uploadPhotoModal').classList.remove('hidden')">
+                        <button class="action-btn" onclick="document.getElementById('photoUpload').click()">
                             <i class="ph-bold ph-upload-simple"></i> SUBIR FOTO
+                            <input type="file" id="photoUpload" accept="image/*" hidden>
                         </button>
-                        <input type="file" id="photoUpload" accept="image/*" hidden>
                         <button class="action-btn secondary" onclick="window.switchPhotocallSubView('tools')">
                             <i class="ph-bold ph-wrench"></i> HERRAMIENTAS
                         </button>
@@ -1268,75 +1185,6 @@
         </div>
     </div>
 
-    <!-- Player Detail Modal (Popup for Squad Clicks) -->
-    <div id="playerDetailModal" class="modal-overlay hidden" style="z-index: 3000;">
-        <div class="modal-content glass-panel modal-large"
-            style="max-width: 1000px; width: 95%; height: 90vh; overflow-y: auto;">
-            <div class="modal-header">
-                <h3>Detalle de Jugador</h3>
-                <button onclick="document.getElementById('playerDetailModal').classList.add('hidden')"
-                    class="close-btn"><i class="ph ph-x"></i></button>
-            </div>
-
-            <section class="profile-section" style="padding-top: 0;">
-                <div class="profile-layout">
-                    <!-- Player Card Area -->
-                    <div class="player-profile-card glass-panel shadow-glow" id="modal_playerProfileCard">
-                        <div class="card-inner">
-                            <div class="card-header">
-                                <div class="player-photo-container">
-                                    <div class="player-photo" id="modal_profPhotoDisplay">
-                                        <i class="ph ph-user"></i>
-                                    </div>
-                                </div>
-                                <div class="player-main-info">
-                                    <h1 id="modal_profName">Nombre Jugador</h1>
-                                    <div class="player-meta">
-                                        <span class="prof-pos" id="modal_profPos">POS</span>
-                                        <span class="prof-num" id="modal_profNum">#00</span>
-                                    </div>
-
-                                    <button onclick="window.viewUserAlbum(window.viewingProfile)"
-                                        class="action-btn small"
-                                        style="margin-top:10px; background:linear-gradient(45deg, #ffd700, #b8860b); color:black; border:none; font-weight:bold;">
-                                        <i class="ph-fill ph-cards"></i> Ver Álbum
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="card-stats-grid">
-                                <div class="prof-stat">
-                                    <span class="prof-val" id="modal_profGoles">0</span>
-                                    <span class="prof-lab">GOLES</span>
-                                </div>
-                                <div class="prof-stat">
-                                    <span class="prof-val" id="modal_profAsists">0</span>
-                                    <span class="prof-lab">ASIST.</span>
-                                </div>
-                                <div class="prof-stat">
-                                    <span class="prof-val" id="modal_profCS">0</span>
-                                    <span class="prof-lab">CS</span>
-                                </div>
-                                <div class="card-footer-info" style="margin-top:20px;">
-                                    <div class="prof-performance-bar">
-                                        <div class="bar-label">Rendimiento General <span id="modal_perfVal">0%</span>
-                                        </div>
-                                        <div class="bar-bg"
-                                            style="height:8px; background:rgba(255,255,255,0.05); border-radius:10px; overflow:hidden;">
-                                            <div class="bar-fill" id="modal_perfBar"
-                                                style="height:100%; width:0%; background:var(--primary-accent); transition:width 1s;">
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        </div>
-    </div>
-
     <!-- Player Selection Modal -->
     <div id="playerSelectModal" class="modal-overlay hidden" style="z-index: 2000;">
         <div class="modal-content glass-panel auth-modal">
@@ -1402,11 +1250,8 @@
                     </select>
                 </div>
                 <div class="form-group">
+                    <label>Dorsal</label>
                     <input type="number" id="playerNumberInput" min="1" max="99" value="10">
-                </div>
-                <div class="form-group">
-                    <label>Foto de Perfil (Opcional)</label>
-                    <input type="file" id="playerPhotoInput" accept="image/*" style="font-size:14px;">
                 </div>
                 <div class="form-actions">
                     <button type="submit" class="submit-btn">Guardar Jugador</button>
@@ -1416,36 +1261,6 @@
             </form>
         </div>
     </div>
-    <!-- Upload Photo Modal -->
-    <div id="uploadPhotoModal" class="modal-overlay hidden">
-        <div class="modal-content glass-panel" style="max-width:400px;">
-            <div class="modal-header">
-                <h3>Subir Recuerdo</h3>
-                <button onclick="document.getElementById('uploadPhotoModal').classList.add('hidden')"
-                    class="close-btn"><i class="ph-x"></i></button>
-            </div>
-            <div style="padding:20px; text-align:center;">
-                <div class="form-group" style="text-align:left;">
-                    <label>Categoría</label>
-                    <select id="modalCategorySelect"
-                        style="width:100%; padding:10px; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); color:white; border-radius:8px;">
-                        <option value="MOMENTO">Momento</option>
-                        <option value="PARTIDOS">Partido</option>
-                        <option value="FESTEJOS">Festejo</option>
-                    </select>
-                </div>
-                <div style="margin-top:20px; padding:30px; border:2px dashed rgba(255,255,255,0.2); border-radius:12px; cursor:pointer;"
-                    onclick="document.getElementById('photoUpload').click()">
-                    <i class="ph-duotone ph-image"
-                        style="font-size:48px; color:var(--primary-accent); margin-bottom:10px;"></i>
-                    <p>Toca para seleccionar foto</p>
-                </div>
-                <button type="button" class="action-btn secondary modal-volver" style="width:100%; margin-top:20px;"
-                    onclick="document.getElementById('uploadPhotoModal').classList.add('hidden')">Cancelar</button>
-            </div>
-        </div>
-    </div>
-
     <!-- Media Modal -->
     <div id="mediaModal" class="modal-overlay hidden">
         <div class="modal-content glass-panel" style="max-width:400px;">
@@ -1557,190 +1372,162 @@
             <div class="share-result-tag" id="shareResultTag">VICTORIA</div>
             <div class="share-brand">CD REAL SPORT APP</div>
         </div>
-    </div>
-
-    <!-- Scouting Navigation Button (Add to sub-nav) -->
-    <!-- Note: This snippet implies adding to the existing sub-nav block, but for a single replace operation, I'll insert the whole view here and handle the button separately if needed, or if the user instruction implied "generate code", I will insert the view logic. 
+        <!-- Scouting Navigation Button (Add to sub-nav) -->
+        <!-- Note: This snippet implies adding to the existing sub-nav block, but for a single replace operation, I'll insert the whole view here and handle the button separately if needed, or if the user instruction implied "generate code", I will insert the view logic. 
     Wait, I should insert the button in the sub-nav and the view in the main body independently if they are far apart. 
     The 'index.html' file is large. I'll do two edits if possible, or use multi_replace.
     Let's use multi_replace for index.html to do both inserts.
     -->
 
-    <!-- Calendar Event Modal -->
-    <div id="calendarModal" class="modal-overlay hidden">
-        <div class="modal-content glass-panel">
-            <div class="modal-header">
-                <h3>Añadir al Calendario</h3>
-                <button id="closeCalendarModalBtn" class="close-btn"><i class="ph-x"></i></button>
+        <!-- Calendar Event Modal -->
+        <div id="calendarModal" class="modal-overlay hidden">
+            <div class="modal-content glass-panel">
+                <div class="modal-header">
+                    <h3>Añadir al Calendario</h3>
+                    <button id="closeCalendarModalBtn" class="close-btn"><i class="ph-x"></i></button>
+                </div>
+                <form id="calendarForm">
+                    <div class="form-group">
+                        <label>Fecha</label>
+                        <input type="date" id="calDateInput" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Hora</label>
+                        <input type="time" id="calTimeInput" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Rival</label>
+                        <input type="text" id="calOpponentInput" required placeholder="Ej. CF Villareal">
+                    </div>
+                    <div class="form-group">
+                        <label>Teléfono (Opcional)</label>
+                        <input type="tel" id="calPhoneInput" placeholder="Ej. 600 123 456">
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="action-btn primary" style="width:100%;">
+                            <i class="ph-bold ph-calendar-plus"></i> Guardar Partido
+                        </button>
+                        <button type="button" class="action-btn secondary small modal-volver"
+                            style="width:100%; margin-top:10px;">Volver</button>
+                    </div>
+                </form>
             </div>
-            <form id="calendarForm">
-                <div class="form-group">
-                    <label>Fecha</label>
-                    <input type="date" id="calDateInput" required>
+        </div>
+
+        <!-- Event Detail Modal (Magnifying Glass Expansion) -->
+        <div id="calendarDetailModal" class="modal-overlay hidden">
+            <div class="modal-content glass-panel auth-modal">
+                <div class="modal-header">
+                    <h3 id="eventDetailTitle">Detalle del Partido</h3>
+                    <button id="closeCalendarDetailBtn" class="close-btn"><i class="ph ph-x"></i></button>
                 </div>
-                <div class="form-group">
-                    <label>Hora</label>
-                    <input type="time" id="calTimeInput" required>
+                <div id="eventDetailBody" class="modal-body-classic" style="padding: 20px;">
+                    <!-- Content injected by JS -->
                 </div>
-                <div class="form-group">
-                    <label>Rival</label>
-                    <input type="text" id="calOpponentInput" required placeholder="Ej. CF Villareal">
+            </div>
+        </div>
+
+        <!-- Password Change Modal -->
+        <div id="passwordModal" class="modal-overlay hidden">
+            <div class="modal-content glass-panel auth-modal" style="max-width:350px;">
+                <div class="modal-header">
+                    <h3>Seguridad</h3>
+                    <button class="close-btn"><i class="ph-bold ph-x"></i></button>
                 </div>
-                <div class="form-group">
-                    <label>Teléfono (Opcional)</label>
-                    <input type="tel" id="calPhoneInput" placeholder="Ej. 600 123 456">
-                </div>
-                <div class="form-actions">
+                <form id="changePassForm" class="modal-form" style="display:grid; gap:15px; padding:10px;">
+                    <p style="font-size:12px; color:var(--text-muted); text-align:center;">Introduce tu nueva contraseña
+                        de acceso.</p>
+                    <div class="form-group">
+                        <input type="password" id="pNewPass" placeholder="Nueva contraseña" required class="glass-input"
+                            style="background:rgba(255,255,255,0.1); border:1px solid var(--card-border); color:#fff; padding:12px; border-radius:12px; width: 100%; font-size: 16px;">
+                    </div>
                     <button type="submit" class="action-btn primary" style="width:100%;">
-                        <i class="ph-bold ph-calendar-plus"></i> Guardar Partido
+                        <i class="ph-bold ph-check"></i> Actualizar
                     </button>
-                    <button type="button" class="action-btn secondary small modal-volver"
-                        style="width:100%; margin-top:10px;">Volver</button>
+                </form>
+            </div>
+        </div>
+
+        <script src="script.js"></script>
+
+        <!-- Live Stream Modal -->
+        <div id="liveModal" class="modal-overlay hidden" style="z-index: 2000;">
+            <div class="modal-content glass-panel"
+                style="max-width:900px; width:95%; height:auto; max-height:90vh; display:flex; flex-direction:column;">
+                <div class="modal-header">
+                    <h3><i class="ph-fill ph-broadcast" style="color:#a855f7;"></i> Streamings</h3>
+                    <button id="closeLiveModalBtn" class="close-btn"><i class="ph-bold ph-x"></i></button>
                 </div>
-            </form>
-        </div>
-    </div>
 
-    <!-- Event Detail Modal (Magnifying Glass Expansion) -->
-    <div id="calendarDetailModal" class="modal-overlay hidden">
-        <div class="modal-content glass-panel auth-modal">
-            <div class="modal-header">
-                <h3 id="eventDetailTitle">Detalle del Partido</h3>
-                <button id="closeCalendarDetailBtn" class="close-btn"><i class="ph ph-x"></i></button>
-            </div>
-            <div id="eventDetailBody" class="modal-body-classic" style="padding: 20px;">
-                <!-- Content injected by JS -->
-            </div>
-        </div>
-    </div>
+                <div class="modal-body-classic" style="flex:1; overflow-y:auto; padding:20px;">
+                    <!-- Live Embed Container (Moved here) -->
+                    <section id="liveHubSection" class="live-hub-section hidden"
+                        style="border:none; background:transparent; box-shadow:none; margin-bottom:20px;">
+                        <div class="live-embed-container" id="liveEmbedContainer"
+                            style="border-radius: 12px; overflow:hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.5); aspect-ratio: 16/9;">
+                            <!-- Iframe injected by JS -->
+                        </div>
+                        <div id="liveOfflineMessage" class="hidden"
+                            style="text-align:center; padding:40px; color:#aaa;">
+                            <i class="ph-duotone ph-television-simple" style="font-size:48px; margin-bottom:10px;"></i>
+                            <p>No hay transmisiones en directo en este momento.</p>
+                        </div>
+                    </section>
 
-    <!-- Password Change Modal -->
-    <div id="passwordModal" class="modal-overlay hidden">
-        <div class="modal-content glass-panel auth-modal" style="max-width:350px;">
-            <div class="modal-header">
-                <h3>Seguridad</h3>
-                <button class="close-btn"><i class="ph-bold ph-x"></i></button>
-            </div>
-            <form id="changePassForm" class="modal-form" style="display:grid; gap:15px; padding:10px;">
-                <p style="font-size:12px; color:var(--text-muted); text-align:center;">Introduce tu nueva contraseña
-                    de acceso.</p>
-                <div class="form-group">
-                    <input type="password" id="pNewPass" placeholder="Nueva contraseña" required class="glass-input"
-                        style="background:rgba(255,255,255,0.1); border:1px solid var(--card-border); color:#fff; padding:12px; border-radius:12px; width: 100%; font-size: 16px;">
-                </div>
-                <button type="submit" class="action-btn primary" style="width:100%;">
-                    <i class="ph-bold ph-check"></i> Actualizar
-                </button>
-            </form>
-        </div>
-    </div>
-
-
-
-    <!-- Live Stream Modal -->
-    <div id="liveModal" class="modal-overlay hidden" style="z-index: 2000;">
-        <div class="modal-content glass-panel"
-            style="max-width:900px; width:95%; height:auto; max-height:90vh; display:flex; flex-direction:column;">
-            <div class="modal-header">
-                <h3><i class="ph-fill ph-broadcast" style="color:#a855f7;"></i> Streamings</h3>
-                <button id="closeLiveModalBtn" class="close-btn"><i class="ph-bold ph-x"></i></button>
-            </div>
-
-            <div class="modal-body-classic" style="flex:1; overflow-y:auto; padding:20px;">
-                <!-- Live Embed Container (Moved here) -->
-                <section id="liveHubSection" class="live-hub-section hidden"
-                    style="border:none; background:transparent; box-shadow:none; margin-bottom:20px;">
-                    <div class="live-embed-container" id="liveEmbedContainer"
-                        style="border-radius: 12px; overflow:hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.5); aspect-ratio: 16/9;">
-                        <!-- Iframe injected by JS -->
-                    </div>
-                    <div id="liveOfflineMessage" class="hidden" style="text-align:center; padding:40px; color:#aaa;">
-                        <i class="ph-duotone ph-television-simple" style="font-size:48px; margin-bottom:10px;"></i>
-                        <p>No hay transmisiones en directo en este momento.</p>
-                    </div>
-                </section>
-
-                <!-- ADMIN CONTROLS (Moved here) -->
-                <div id="adminLiveControls" class="admin-only hidden glass-panel" style="border-color: #a855f7;">
-                    <h3 style="color:#a855f7; margin-bottom:10px; font-size:16px;">Configuración (Admin)</h3>
-                    <div class="form-row-split" style="gap:10px;">
-                        <select id="livePlatformInput" class="control-input" style="background:rgba(0,0,0,0.3);">
-                            <option value="twitch">Twitch</option>
-                            <option value="youtube">YouTube</option>
-                        </select>
-                        <input type="text" id="liveChannelInput" class="control-input" placeholder="ID Canal / Usuario"
-                            style="background:rgba(0,0,0,0.3);">
-                    </div>
-                    <div class="form-actions" style="margin-top:10px; display:flex; gap:10px;">
-                        <button id="startLiveBtn" class="action-btn success small" style="flex:1;">
-                            <i class="ph-bold ph-play"></i> EMITIR
-                        </button>
-                        <button id="stopLiveBtn" class="action-btn secondary small" style="flex:1;">
-                            <i class="ph-bold ph-stop"></i> DETENER
-                        </button>
+                    <!-- ADMIN CONTROLS (Moved here) -->
+                    <div id="adminLiveControls" class="admin-only hidden glass-panel" style="border-color: #a855f7;">
+                        <h3 style="color:#a855f7; margin-bottom:10px; font-size:16px;">Configuración (Admin)</h3>
+                        <div class="form-row-split" style="gap:10px;">
+                            <select id="livePlatformInput" class="control-input" style="background:rgba(0,0,0,0.3);">
+                                <option value="twitch">Twitch</option>
+                                <option value="youtube">YouTube</option>
+                            </select>
+                            <input type="text" id="liveChannelInput" class="control-input"
+                                placeholder="ID Canal / Usuario" style="background:rgba(0,0,0,0.3);">
+                        </div>
+                        <div class="form-actions" style="margin-top:10px; display:flex; gap:10px;">
+                            <button id="startLiveBtn" class="action-btn success small" style="flex:1;">
+                                <i class="ph-bold ph-play"></i> EMITIR
+                            </button>
+                            <button id="stopLiveBtn" class="action-btn secondary small" style="flex:1;">
+                                <i class="ph-bold ph-stop"></i> DETENER
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
 
-    <!-- News Modal -->
-    <div id="uploadPhotoModal" class="modal-overlay hidden">
-        <div class="modal-content glass-panel auth-modal">
-            <div class="modal-header">
-                <h3>Subir Recuerdo</h3>
-                <button class="close-btn"
-                    onclick="document.getElementById('uploadPhotoModal').classList.add('hidden')"><i
-                        class="ph-bold ph-x"></i></button>
-            </div>
-            <div class="modal-form" style="display:grid; gap:15px; padding:10px;">
-                <p style="font-size:14px; color:var(--text-muted); text-align:center;">Elige una categoría para tu foto.
-                </p>
-                <div class="form-group">
-                    <label>Categoría</label>
-                    <select id="modalCategorySelect" class="glass-input">
-                        <option value="MOMENTO">Momentos</option>
-                        <option value="PARTIDOS">Partidos</option>
-                        <option value="FESTEJOS">Festejos</option>
-                    </select>
+        <!-- News Modal -->
+        <div id="newsModal" class="modal-overlay hidden">
+            <div class="modal-content glass-panel auth-modal">
+                <div class="modal-header">
+                    <h3>Nueva Noticia</h3>
+                    <button class="close-btn"><i class="ph-bold ph-x"></i></button>
                 </div>
-                <button class="action-btn primary" onclick="document.getElementById('photoUpload').click()"
-                    style="width:100%; justify-content:center;">
-                    <i class="ph-bold ph-image"></i> Seleccionar Imagen...
-                </button>
+                <form id="newsForm" class="modal-form" style="display:grid; gap:15px; padding:10px;">
+                    <div class="form-group">
+                        <label>Título</label>
+                        <input type="text" id="newsTitle" class="glass-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Imagen (URL)</label>
+                        <input type="url" id="newsImage" class="glass-input" placeholder="https://...">
+                    </div>
+                    <div class="form-group">
+                        <label>Contenido</label>
+                        <textarea id="newsContent" class="glass-input" rows="5" required></textarea>
+                    </div>
+                    <button type="submit" class="action-btn primary" style="width:100%;">
+                        <i class="ph-bold ph-paper-plane-right"></i> Publicar
+                    </button>
+                </form>
             </div>
         </div>
-    </div>
 
-    <div id="newsModal" class="modal-overlay hidden">
-        <div class="modal-content glass-panel auth-modal">
-            <div class="modal-header">
-                <h3>Nueva Noticia</h3>
-                <button class="close-btn"><i class="ph-bold ph-x"></i></button>
-            </div>
-            <form id="newsForm" class="modal-form" style="display:grid; gap:15px; padding:10px;">
-                <div class="form-group">
-                    <label>Título</label>
-                    <input type="text" id="newsTitle" class="glass-input" required>
-                </div>
-                <div class="form-group">
-                    <label>Imagen (URL)</label>
-                    <input type="url" id="newsImage" class="glass-input" placeholder="https://...">
-                </div>
-                <div class="form-group">
-                    <label>Contenido</label>
-                    <textarea id="newsContent" class="glass-input" rows="5" required></textarea>
-                </div>
-                <button type="submit" class="action-btn primary" style="width:100%;">
-                    <i class="ph-bold ph-paper-plane-right"></i> Publicar
-                </button>
-            </form>
-        </div>
-    </div>
-
-    <datalist id="savedPlayers">
-        <!-- Will be populated via JS -->
-    </datalist>
+        <datalist id="savedPlayers">
+            <!-- Will be populated via JS -->
+        </datalist>
     </div>
     <!-- Lightbox Modal -->
     <div id="lightboxModal" class="hidden"
@@ -1752,8 +1539,42 @@
         </div>
     </div>
 
-    <!-- Main Application Script -->
-    <script src="script.js"></script>
+    <!-- Super Admin Panel (SaaS Management) -->
+    <div id="superAdminPanel" class="modal-overlay hidden" style="z-index: 5000;">
+        <div class="modal-content glass-panel auth-modal">
+            <div class="modal-header">
+                <h3><i class="ph-fill ph-crown" style="color:#ffd700;"></i> Super Admin (SaaS)</h3>
+                <button class="close-btn"
+                    onclick="document.getElementById('superAdminPanel').classList.add('hidden')"><i
+                        class="ph-bold ph-x"></i></button>
+            </div>
+            <form id="createTeamForm" class="modal-form" style="display:grid; gap:15px; padding:10px;">
+                <div class="form-group">
+                    <label>Nombre del Equipo</label>
+                    <input type="text" id="sa_teamName" class="glass-input" placeholder="Ej: Real Sport" required>
+                </div>
+                <div class="form-group">
+                    <label>Slug URL (ID único)</label>
+                    <input type="text" id="sa_teamSlug" class="glass-input" placeholder="Ej: real-sport" required
+                        pattern="[a-z0-9-]+" title="Solo minúsculas, números y guiones">
+                </div>
+                <div class="form-group">
+                    <label>Contraseña Admin</label>
+                    <input type="password" id="sa_adminPass" class="glass-input"
+                        placeholder="Contraseña Maestra del Equipo" required>
+                </div>
+                <div class="form-group">
+                    <label>Clave Maestra (Seguridad)</label>
+                    <input type="password" id="sa_superSecret" class="glass-input" placeholder="Clave secreta" required>
+                </div>
+                <button type="submit" class="action-btn success" style="width:100%;">
+                    <i class="ph-bold ph-plus-circle"></i> Crear Nuevo Equipo
+                </button>
+                <div id="sa_message" class="hidden" style="margin-top:10px; font-size:12px; text-align:center;"></div>
+            </form>
+        </div>
+    </div>
+
 </body>
 
 </html>

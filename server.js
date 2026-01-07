@@ -11,75 +11,186 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Middleware
-app.use(express.json({ limit: '50mb' })); // Aumentar límite para imágenes Base64
-app.use(express.static(__dirname)); // Servir archivos estáticos desde la raíz
+app.use(express.json({ limit: '50mb' }));
+app.use(express.static(__dirname));
 
-// Configuración de PostgreSQL con Railway
-const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
-});
+// Verificar DATABASE_URL
+const DATABASE_URL = process.env.DATABASE_URL;
+console.log('🔍 DATABASE_URL configurada:', DATABASE_URL ? 'SÍ ✅' : 'NO ❌');
 
-// Inicializar tabla si no existe
+if (!DATABASE_URL) {
+    console.error('⚠️ ADVERTENCIA: DATABASE_URL no está configurada.');
+    console.error('   Ve a Railway → Variables → Añade DATABASE_URL con la URL de tu base de datos PostgreSQL');
+}
+
+// Configuración de PostgreSQL
+const pool = DATABASE_URL ? new Pool({
+    connectionString: DATABASE_URL,
+    ssl: { rejectUnauthorized: false }
+}) : null;
+
+// Inicializar tabla Multi-tenant
 async function initDB() {
+    if (!pool) {
+        console.log('⏭️ Base de datos no configurada, usando modo sin persistencia');
+        return;
+    }
     try {
+        // Drop old table if needed for clean migration (Optional: careful with production data)
+        // await pool.query('DROP TABLE IF EXISTS app_data'); 
+
+        // Create new table schema
         await pool.query(`
             CREATE TABLE IF NOT EXISTS app_data (
-                id INTEGER PRIMARY KEY,
-                content JSONB NOT NULL
+                team_slug VARCHAR(255) PRIMARY KEY,
+                content JSONB NOT NULL,
+                admin_password TEXT
             )
         `);
-        console.log('✅ Tabla app_data verificada/creada');
+        console.log('✅ Tabla app_data verificada (Multi-tenant schema)');
+
+        // Migration: If 'id=1' exists (old schema), migrate to 'demo'
+        // This check is a bit complex efficiently without checking conflicts, 
+        // assuming standard migration path:
+        try {
+            // Check if old numeric column exists (crude check)
+            const oldData = await pool.query(`SELECT content FROM app_data WHERE id::text = '1' LIMIT 1`);
+            if (oldData.rows.length > 0) {
+                const content = oldData.rows[0].content;
+                // Insert into 'demo' if not exists
+                await pool.query(`
+                    INSERT INTO app_data (team_slug, content, admin_password)
+                    VALUES ($1, $2, $3)
+                    ON CONFLICT (team_slug) DO NOTHING
+                 `, ['demo', content, '1234']); // Default password '1234'
+                console.log("🔄 Migrated ID=1 to team_slug='demo'");
+            }
+        } catch (e) {
+            // Likely schema already updated or 'id' column doesn't exist. Ignore.
+        }
+
     } catch (error) {
         console.error('❌ Error inicializando DB:', error.message);
     }
 }
 
-// GET /api/data - Leer datos
-app.get('/api/data', async (req, res) => {
-    try {
-        const result = await pool.query('SELECT content FROM app_data WHERE id = 1');
+// GET /api/data/:slug - Leer datos de un equipo
+app.get('/api/data/:slug', async (req, res) => {
+    if (!pool) return res.status(503).json({ error: 'DB not configured' });
 
+    const { slug } = req.params;
+    try {
+        const result = await pool.query('SELECT content FROM app_data WHERE team_slug = $1', [slug]);
         if (result.rows.length > 0) {
             res.json(result.rows[0].content);
         } else {
-            res.json(null);
+            res.json(null); // Team not found or empty
         }
     } catch (error) {
-        console.error('❌ Error GET /api/data:', error.message);
+        console.error(`❌ Error GET /api/data/${slug}:`, error.message);
         res.status(500).json({ error: error.message });
     }
 });
 
-// POST /api/data - Guardar datos
-app.post('/api/data', async (req, res) => {
+// POST /api/data/:slug - Guardar datos
+app.post('/api/data/:slug', async (req, res) => {
+    if (!pool) return res.status(503).json({ error: 'DB not configured' });
+
+    const { slug } = req.params;
+    const data = req.body;
+    const jsonData = JSON.stringify(data);
+
     try {
-        const data = req.body;
-        const jsonData = JSON.stringify(data);
+        // Upsert: Create if missing (auto-onboarding) or update
+        // Note: In a strict system, we might block creating teams here, but for flexibility we can allow it
+        // Or strictly require 'create-team' first. Let's assume auto-create for now if strictly data saving.
+        // But the user requested a specific create endpoint.
 
-        // Upsert: Insertar o actualizar
-        const result = await pool.query(`
-            INSERT INTO app_data (id, content) 
-            VALUES (1, $1::jsonb)
-            ON CONFLICT (id) 
-            DO UPDATE SET content = $1::jsonb
-        `, [jsonData]);
+        // Check if team exists first to enforce creation via Admin panel? 
+        // For simplicity allow updates to existing teams. 
+        // To support "Auto Demo" we can use UPSERT.
 
-        console.log('💾 Datos guardados correctamente');
+        await pool.query(`
+            INSERT INTO app_data (team_slug, content) 
+            VALUES ($1, $2::jsonb)
+            ON CONFLICT (team_slug) 
+            DO UPDATE SET content = $2::jsonb
+        `, [slug, jsonData]);
+
+        // console.log(`💾 Datos guardados para: ${slug}`);
         res.json({ message: 'Success', saved: true });
     } catch (error) {
-        console.error('❌ Error POST /api/data:', error.message);
+        console.error(`❌ Error POST /api/data/${slug}:`, error.message);
         res.status(500).json({ error: error.message });
     }
 });
 
-// Ruta principal - Servir index.html
+// POST /api/admin/create-team - Crear nuevo equipo
+app.post('/api/admin/create-team', async (req, res) => {
+    if (!pool) return res.status(503).json({ error: 'DB not configured' });
+
+    const { name, slug, password, superSecret } = req.body;
+
+    // Simple Super Admin protection
+    if (superSecret !== 'VIKE_ADMIN_MASTER') { // Hardcoded for simplicity as requested
+        return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    try {
+        const initialContent = { appName: name }; // Minimal init
+        await pool.query(`
+            INSERT INTO app_data (team_slug, content, admin_password)
+            VALUES ($1, $2::jsonb, $3)
+        `, [slug, JSON.stringify(initialContent), password]);
+
+        console.log(`✨ Nuevo equipo creado: ${slug}`);
+        res.json({ success: true, slug });
+    } catch (e) {
+        console.error('❌ Create Team Error:', e.message);
+        res.status(400).json({ error: 'Error creating team (Slug might exist)' });
+    }
+});
+
+// POST /api/auth/login - Verificar contraseña de Admin del equipo (Optional helper)
+app.post('/api/auth/login', async (req, res) => {
+    if (!pool) return res.status(503).json({ error: 'DB not configured' });
+    const { slug, password } = req.body;
+
+    try {
+        const result = await pool.query('SELECT admin_password FROM app_data WHERE team_slug = $1', [slug]);
+        if (result.rows.length > 0) {
+            const dbPass = result.rows[0].admin_password;
+            // If no password set, assume default or allow
+            if (!dbPass || dbPass === password) {
+                return res.json({ success: true });
+            }
+        }
+        res.status(401).json({ success: false });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+
+// Ruta principal
 app.get('/', (req, res) => {
     res.sendFile(join(__dirname, 'index.html'));
+});
+
+// Health check para Railway
+app.get('/health', (req, res) => {
+    res.json({
+        status: 'ok',
+        database: pool ? 'configured' : 'not configured',
+        timestamp: new Date().toISOString()
+    });
 });
 
 // Iniciar servidor
 app.listen(PORT, async () => {
     console.log(`🚀 Servidor corriendo en puerto ${PORT}`);
+    console.log(`📦 Variables de entorno detectadas:`);
+    console.log(`   - PORT: ${process.env.PORT || '3000 (default)'}`);
+    console.log(`   - DATABASE_URL: ${DATABASE_URL ? '***configurada***' : '❌ NO CONFIGURADA'}`);
     await initDB();
 });

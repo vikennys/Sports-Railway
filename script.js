@@ -1,9 +1,12 @@
-const API_URL = '/api/data';
-window.getEl = id => document.getElementById(id); // Force Global on Window
-const getEl = window.getEl; // Local const for readability
+// --- MULTI-TENANT SaaS ---
+const urlParams = new URLSearchParams(window.location.search);
+const TEAM_SLUG = urlParams.get('equipo') || 'demo';
+const API_URL = `/api/data/${TEAM_SLUG}`;
+
+window.getEl = id => document.getElementById(id);
+const getEl = window.getEl;
 
 // Note: Using Neon database with polling for live tactics sync
-// (Supabase Realtime disabled - using API polling at 1 second intervals)
 
 document.addEventListener('DOMContentLoaded', async () => {
     // console.log("Script initializing..."); 
@@ -96,18 +99,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let calendarData = { main: [], academy: [] };
     let registeredUsers = [];
 
-    // Expose key data to window for global access
-    window.getRegisteredUsers = () => registeredUsers;
-    window.getSavedSquadData = () => savedSquadData;
-    window.getPlayerStatsManual = () => playerStatsManual;
-
-    // Sync globals immediately
-    window.registeredUsers = registeredUsers;
-    window.savedSquadData = savedSquadData;
-    window.playerStatsManual = playerStatsManual;
-
     let currentTeam = 'main';
-    let currentView = null; // Start null to force initial render in switchView
+    let currentView = 'home';
     let matchLimit = 5;
     let currentLineup = [];
     let currentUser = JSON.parse(localStorage.getItem('proClubsUser')) || null;
@@ -128,16 +121,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- Sync ---
     // --- Sync ---
-    // --- Sync ---
-    let lastSyncTime = 0;
     async function syncData() {
-        const now = Date.now();
-        if (now - lastSyncTime < 2000) {
-            console.warn("Sync throttled - skipping rapid call");
-            return;
-        }
-        lastSyncTime = now;
-
         try {
             const res = await fetch(API_URL);
             if (!res.ok) throw new Error('Sync failed'); // Restored error check
@@ -156,7 +140,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function loadState(data) {
         if (data) {
-            window.savedData = data; // Persist global data reference
             matches = data.matches || [];
             savedSquadData = data.squad || { main: [], academy: [] };
             playerStatsManual = data.stats || {};
@@ -167,20 +150,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             calendarData = data.calendar || { main: [], academy: [] };
             tacticsData = data.tactics || { main: [], academy: [] };
             tacticsData = data.tactics || { main: [], academy: [] };
-            tacticsData = data.tactics || { main: [], academy: [] };
             tacticsLibrary = data.tacticsLib || []; // Init Library
             stickersDB = data.stickers || stickersDB || []; // Update Stickers from DB -- NEW
-
-            // Multi-user Collections Init
-            if (!data.collections) data.collections = {};
-            // Migration: Check if local collection exists and currentUser has none
-            if (currentUser && !data.collections[currentUser]) {
-                const localCol = JSON.parse(localStorage.getItem('userCollection'));
-                if (localCol) {
-                    data.collections[currentUser] = localCol;
-                    console.log("Migrated local collection to user:", currentUser);
-                }
-            }
 
             // Force defaults if completely empty or missing tokens
             const checkAndInitTactic = (team) => {
@@ -193,25 +164,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             checkAndInitTactic('academy');
 
             rivalsData = data.rivals || { main: [], academy: [] };
-            // --- CLEANUP: Standardize user objects and remove corruptions ---
-            const initialUserCount = registeredUsers.length;
-            registeredUsers = (data.users || []).filter(u => {
-                const name = u.user || u.username || u.name;
-                return name && name !== 'undefined' && name !== 'null';
-            }).map(u => {
-                // Ensure every user has .user and .pass (standard)
-                return {
-                    user: u.user || u.username || u.name,
-                    pass: u.pass || u.password || '123'
-                };
-            });
-            window.registeredUsers = registeredUsers; // Sync global
-
-            if (registeredUsers.length < initialUserCount) {
-                console.log("Cleanup: Standardized users and removed corrupt entries.");
-                saveData();
-            }
-
+            registeredUsers = data.users || [];
             onlineUsersMap = data.onlineUsers || {};
             userProfiles = data.profiles || {};
             // --- MIGRATION: Live Stream to Team-Based ---
@@ -228,25 +181,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     main: { active: false, platform: 'twitch', channelId: '' },
                     academy: { active: false, platform: 'twitch', channelId: '' }
                 };
-            }
-
-            // --- MIGRATION: Ensure all registered users have a profile ---
-            if (registeredUsers && registeredUsers.length > 0) {
-                let profilesUpdated = false;
-                registeredUsers.forEach(u => {
-                    if (!userProfiles[u.user]) {
-                        console.log(`Creating default profile for existing user: ${u.user}`);
-                        userProfiles[u.user] = {
-                            photo: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
-                            color: '#DBFF00', // Default Neon
-                            name: u.user // Store name reference
-                        };
-                        profilesUpdated = true;
-                    }
-                });
-                if (profilesUpdated) {
-                    saveData(); // Save back immediately
-                }
             }
 
             window.newsData = data.news || []; // Added News Data
@@ -304,15 +238,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             tactics: tacticsData,
             tacticsLib: tacticsLibrary, // Save Library
             stickers: stickersDB, // Save Stickers -- NEW
-            collections: (window.savedData && window.savedData.collections) ? window.savedData.collections : {}, // Save Collections
             rivals: rivalsData,
             users: registeredUsers,
             onlineUsers: onlineUsersMap,
             profiles: userProfiles,
             liveStream: window.liveStream,
-            liveStream: window.liveStream,
-            news: window.newsData, // Added News Save
-            coins: (window.savedData && window.savedData.coins) ? window.savedData.coins : {} // Added Coins Persistence
+            news: window.newsData // Added News Save
         };
 
         try {
@@ -635,7 +566,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         const section = getEl('liveHubSection');
         const container = getEl('liveEmbedContainer');
         const offlineMsg = getEl('liveOfflineMessage');
-        const adminPanel = getEl('adminLiveControls');
 
         // Ensure structure exists
         if (!window.liveStream) {
@@ -654,22 +584,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (offlineMsg) offlineMsg.classList.add('hidden');
             if (container) {
                 container.classList.remove('hidden');
-
-                // Smart Render: Avoid reloading iframe if already correct
-                const currentSrc = container.querySelector('iframe') ? container.querySelector('iframe').src : '';
-                // Relaxed check to avoid protocol/param mismatches causing loop
-                if (!currentSrc.includes(state.channelId)) {
-                    let embedHTML = '';
-                    const hostname = window.location.hostname || 'localhost';
-                    if (state.platform === 'twitch') {
-                        // Twitch Embed
-                        embedHTML = `<iframe src="https://player.twitch.tv/?channel=${state.channelId}&parent=${hostname}&muted=false" height="100%" width="100%" allowfullscreen></iframe>`;
-                    } else if (state.platform === 'youtube') {
-                        // YouTube Embed
-                        embedHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${state.channelId}?autoplay=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
-                    }
-                    container.innerHTML = embedHTML;
+                let embedHTML = '';
+                const hostname = window.location.hostname || 'localhost'; // Handle local file opening
+                if (state.platform === 'twitch') {
+                    // Twitch Embed
+                    embedHTML = `<iframe src="https://player.twitch.tv/?channel=${state.channelId}&parent=${hostname}&muted=false" height="100%" width="100%" allowfullscreen></iframe>`;
+                } else if (state.platform === 'youtube') {
+                    // YouTube Embed
+                    embedHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${state.channelId}?autoplay=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
                 }
+                container.innerHTML = embedHTML;
             }
         } else {
             if (container) {
@@ -677,12 +601,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 container.classList.add('hidden');
             }
             if (offlineMsg) offlineMsg.classList.remove('hidden');
-        }
-
-        // Admin Visibility Check
-        if (adminPanel) {
-            if (window.isAdminCheck()) adminPanel.classList.remove('hidden');
-            else adminPanel.classList.add('hidden');
         }
 
         // --- Bind Controls (Always re-bind to ensure updates) ---
@@ -766,15 +684,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
         }
 
-        // Profile Tab Logic - Ensure visible for all logged in users (Admins included)
+        // Hide Profile for Admins - STRICT CHECK
         const profTab = document.querySelector('button[data-view="perfil"]');
         if (profTab) {
-            if (currentUser) {
+            // Strictly hide if user string contains 'admin' regardless of case
+            if (currentUser && !currentUser.toLowerCase().includes('admin')) {
                 profTab.classList.remove('hidden');
-                profTab.onclick = () => {
-                    window.viewingProfile = null;
-                    switchView('perfil');
-                };
             } else {
                 profTab.classList.add('hidden');
             }
@@ -804,9 +719,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (mode === 'admin') {
                 user = userSelect.value;
-                if (pass === 'admin123') { // Simple pass for demo
-                    currentUser = user;
-                } else { loginError.classList.remove('hidden'); return; }
+                // Multi-tenant: Verify password against server
+                try {
+                    const res = await fetch('/api/auth/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ slug: TEAM_SLUG, password: pass })
+                    });
+                    const authData = await res.json();
+                    if (authData.success) {
+                        currentUser = user;
+                    } else {
+                        loginError.textContent = "Contraseña incorrecta";
+                        loginError.classList.remove('hidden');
+                        return;
+                    }
+                } catch (err) {
+                    loginError.textContent = "Error de conexión";
+                    loginError.classList.remove('hidden');
+                    return;
+                }
             } else {
                 user = loginUserInput.value.trim();
                 const found = registeredUsers.find(u => u.user === user && u.pass === pass);
@@ -821,6 +753,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
+    if (logoutBtn) logoutBtn.onclick = () => {
+        currentUser = null;
+        localStorage.removeItem('proClubsUser');
+        renderApp();
+    };
 
     const authTabs = document.querySelectorAll('.auth-tab');
     authTabs.forEach(tab => {
@@ -853,9 +790,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!p.name) return;
             const card = document.createElement('div');
             card.className = 'lineup-player-card';
-            // Robust escaping for both single and double quotes
-            const pNameEscaped = p.name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
-            card.innerHTML = `<div class="player-name clickable-player" onclick="window.navigateToProfile('${pNameEscaped}')" style="cursor:pointer; text-decoration:underline;">${p.name}</div><div class="player-position">${p.pos}</div>`;
+            card.innerHTML = `<div class="player-name">${p.name}</div><div class="player-position">${p.pos}</div>`;
             detailLineup.appendChild(card);
         });
 
@@ -868,8 +803,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (s.g > 0 || s.a > 0 || s.cs > 0) {
                     const div = document.createElement('div');
                     div.className = 'stat-summary-item';
-                    const nameEscaped = name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                    div.innerHTML = `<strong class="clickable-player" onclick="window.navigateToProfile('${nameEscaped}')" style="cursor:pointer; text-decoration:underline;">${name}</strong>: ${s.g} G / ${s.a} A ${s.cs ? '/ CS' : ''}`;
+                    div.innerHTML = `<strong>${name}</strong>: ${s.g} G / ${s.a} A ${s.cs ? '/ CS' : ''}`;
                     detailStats.appendChild(div);
                 }
             }
@@ -1156,27 +1090,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const user = getEl('regUserInput').value.trim();
             const pass = getEl('regPassInput').value;
             if (!user || !pass) return;
-
-            // Normalize check (check both .user and .username for legacy)
-            const exists = registeredUsers.find(u => (u.user || u.username) === user);
-            if (exists) {
-                getEl('signupError').textContent = 'Usuario ya existe';
-                getEl('signupError').classList.remove('hidden');
-                return;
-            }
-
+            if (registeredUsers.find(u => u.user === user)) { getEl('signupError').textContent = 'Usuario ya existe'; getEl('signupError').classList.remove('hidden'); return; }
             registeredUsers.push({ user, pass });
-            window.registeredUsers = registeredUsers; // Sync
-
-            // Auto-create Profile
-            if (!userProfiles[user]) {
-                userProfiles[user] = {
-                    photo: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
-                    color: '#00d2ff',
-                    name: user
-                };
-            }
-
             await saveData();
             signupModal.classList.add('hidden');
             signupForm.reset();
@@ -1253,65 +1168,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function saveSquadPlayer(e) {
         e.preventDefault();
         const squad = savedSquadData[currentTeam] || [];
-        const n = getEl('playerNameInput').value.trim();
-        const p = getEl('playerPosInput').value;
-        const num = getEl('playerNumberInput').value;
-        const file = getEl('playerPhotoInput').files[0];
+        const n = getEl('playerNameInput').value.trim(), p = getEl('playerPosInput').value, num = getEl('playerNumberInput').value;
 
-        if (!n) return alert("El nombre es obligatorio");
-
-        let oldName = null;
         if (editingPlayerId) {
-            const existing = squad.find(x => x.id === editingPlayerId);
-            if (existing) oldName = existing.name;
-        }
-
-        const finalizeSave = async (photoUrl) => {
-            if (editingPlayerId) {
-                const idx = squad.findIndex(x => x.id === editingPlayerId);
-                if (idx !== -1) squad[idx] = { ...squad[idx], name: n, pos: p, number: num };
-            } else {
-                squad.push({ id: Date.now(), name: n, pos: p, number: num });
-            }
-
-            // Migration if name changed
-            if (oldName && oldName !== n) {
-                if (userProfiles[oldName]) {
-                    userProfiles[n] = userProfiles[oldName];
-                    delete userProfiles[oldName];
-                }
-                if (playerStatsManual[oldName]) {
-                    playerStatsManual[n] = playerStatsManual[oldName];
-                    delete playerStatsManual[oldName];
-                }
-                if (attendance[currentTeam] && attendance[currentTeam][oldName]) {
-                    attendance[currentTeam][n] = attendance[currentTeam][oldName];
-                    delete attendance[currentTeam][oldName];
-                }
-            }
-
-            // Save Photo if Provided
-            if (photoUrl) {
-                if (!userProfiles[n]) userProfiles[n] = {};
-                userProfiles[n].photo = photoUrl;
-            }
-
-            savedSquadData[currentTeam] = squad;
-            await saveData();
-            getEl('playerModal').classList.add('hidden');
-            renderApp();
-            // Clear input
-            getEl('playerPhotoInput').value = '';
-        };
-
-        if (file) {
-            if (file.size > 2 * 1024 * 1024) return alert("Imagen muy grande (Max 2MB)");
-            const reader = new FileReader();
-            reader.onload = (re) => finalizeSave(re.target.result);
-            reader.readAsDataURL(file);
+            const idx = squad.findIndex(x => x.id === editingPlayerId);
+            if (idx !== -1) squad[idx] = { ...squad[idx], name: n, pos: p, number: num };
         } else {
-            finalizeSave(null);
+            squad.push({ id: Date.now(), name: n, pos: p, number: num });
         }
+        savedSquadData[currentTeam] = squad;
+        await saveData(); getEl('playerModal').classList.add('hidden'); renderApp();
     }
     if (playerForm) playerForm.onsubmit = saveSquadPlayer; // Changed to use playerForm element
 
@@ -1323,9 +1189,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         (savedSquadData[currentTeam] || []).forEach(p => {
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${p.number}</td>
-                <td><strong class="clickable-player" onclick="window.navigateToProfile('${p.name.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')" style="cursor:pointer; text-decoration:underline; text-decoration-style:dotted;">${p.name}</strong></td>
-                <td>${p.pos}</td>
+                <td>${p.number}</td><td><strong>${p.name}</strong></td><td>${p.pos}</td>
                 <td class="${isAdmin ? '' : 'hidden'}">
                     <button onclick="editSquadPlayer(${p.id})" class="circle-btn edit"><i class="ph-bold ph-pencil"></i></button>
                     <button onclick="deleteSquadPlayer(${p.id})" class="circle-btn delete"><i class="ph-bold ph-trash"></i></button>
@@ -1336,7 +1200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Attendance ---
-    window.toggleAttendance = function (name, day) {
+    window.toggleAttendance = async function (name, day) {
         const isAdmin = window.isAdminCheck();
         if (!isAdmin && currentUser !== name) return;
 
@@ -1345,12 +1209,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const curr = attendance[currentTeam][name][day];
         attendance[currentTeam][name][day] = (curr === true) ? false : (curr === false ? null : true);
-
-        // OPTIMISTIC UPDATE: Render immediately for instant feedback
-        renderAttendance();
-
-        // Save in background (non-blocking)
-        saveData().catch(err => console.warn('Attendance save error:', err));
+        await saveData(); renderAttendance();
     };
 
     function renderStats() {
@@ -1467,7 +1326,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <td class="player-cell">
                     <div class="flex-align">
                        <!-- Removed Avatar to make it cleaner table, or keep small? Let's keep small avatar if possible, or just name -->
-                       <strong class="clickable-player" onclick="window.navigateToProfile('${p.name.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')" style="cursor:pointer; text-decoration:underline; text-decoration-style:dotted;">${p.name}</strong>
+                       <strong>${p.name}</strong>
                     </div>
                 </td>
                 <td><span class="team-badge ${p._team}">${p._teamLabel}</span></td>
@@ -1507,91 +1366,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Profile Module ---
-    window.renderPerfil = function (targetUser = null) {
-        // Allow viewing other profiles
-        const profileUser = targetUser || window.viewingProfile || currentUser;
-
-        if (!profileUser) {
-            // FALLBACK: Show empty state instead of redirecting (avoids infinite loop)
-            const profName = getEl('profName');
-            if (profName) profName.textContent = "Usuario Desconocido";
+    window.renderPerfil = function () {
+        if (!currentUser || currentUser.includes('admin')) {
+            switchView('matches');
             return;
         }
 
         const profName = getEl('profName');
         if (!profName) return;
 
-        profName.textContent = profileUser;
-
-        // Show "back to my profile" button if viewing someone else
-        const backBtn = getEl('backToMyProfileBtn');
-        if (backBtn) {
-            if (targetUser && targetUser !== currentUser) {
-                backBtn.classList.remove('hidden');
-                backBtn.onclick = () => {
-                    window.renderPerfil(currentUser);
-                    backBtn.classList.add('hidden');
-                };
-            } else {
-                backBtn.classList.add('hidden');
-            }
-        }
+        profName.textContent = currentUser;
 
         // Find player in squad
         const squad = (savedSquadData['main'] || []).concat(savedSquadData['academy'] || []);
-        const player = squad.find(p => p.name === profileUser);
+        const player = squad.find(p => p.name === currentUser);
 
         if (player) {
             getEl('profPos').textContent = player.pos || 'ST';
             getEl('profNum').textContent = '#' + (player.number || '00');
-        } else {
-            getEl('profPos').textContent = '-';
-            getEl('profNum').textContent = '#-';
         }
 
-        // --- VISIBILITY CHECK: Only Owner can edit ---
-        const isOwner = (profileUser === currentUser);
-        const ownerOnlyEls = document.querySelectorAll('.owner-only');
-        ownerOnlyEls.forEach(el => {
-            if (isOwner) el.classList.remove('hidden');
-            else el.classList.add('hidden');
+        // Stats
+        let totals = { g: 0, a: 0, cs: 0 };
+        matches.forEach(m => {
+            if (m.playerStats && m.playerStats[currentUser]) {
+                totals.g += m.playerStats[currentUser].g || 0;
+                totals.a += m.playerStats[currentUser].a || 0;
+                totals.cs += m.playerStats[currentUser].cs || 0;
+            }
         });
-
-        // Stats - Use playerStatsManual to sync with Stats view
-        const pid = player ? (player.id || player.name) : profileUser;
-        const manualStats = playerStatsManual[pid] || { goals: 0, assists: 0, cs: 0 };
-
-        const totals = {
-            g: manualStats.goals || 0,
-            a: manualStats.assists || 0,
-            cs: manualStats.cs || 0
-        };
 
         getEl('profGoles').textContent = totals.g;
         getEl('profAsists').textContent = totals.a;
         getEl('profCS').textContent = totals.cs;
-
-        // --- NEW: Load Registered User Data (Photo & Color) ---
-        const userProfileData = userProfiles[profileUser] || {};
-        const profileImg = getEl('profPhotoDisplay');
-        const profileCard = getEl('playerProfileCard');
-
-        if (profileImg) {
-            // Use custom photo if available, otherwise default standard image
-            if (userProfileData.photo) {
-                profileImg.innerHTML = `<img src="${userProfileData.photo}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">`;
-            } else {
-                profileImg.innerHTML = `<i class="ph ph-user"></i>`;
-            }
-        }
-
-        if (profileCard) {
-            const color = userProfileData.color || '#DBFF00'; // Default Neon
-            profileCard.style.borderColor = color.includes('--') ? `var(${color})` : color;
-            profileCard.style.boxShadow = `0 10px 40px ${color}30`;
-            const highlightColor = color.includes('--') ? `var(${color})` : color;
-            getEl('profName').style.color = highlightColor;
-        }
 
         // Visual Updates
         const updateCircle = (id, val, max = 10) => {
@@ -1612,89 +1419,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (perfBar) perfBar.style.width = performance + '%';
             if (getEl('perfVal')) getEl('perfVal').textContent = Math.round(performance) + '%';
         }, 100);
-
-        // Store current profile being viewed
-        window.viewingProfile = profileUser;
     }
-
-    // Universal Profile Linker (Professional Alias) - NOW OPENS MODAL
-    window.navigateToProfile = function (username) {
-        window.viewingProfile = username;
-        window.openPlayerModal(username);
-    };
-
-    window.openPlayerModal = function (username) {
-        const modal = document.getElementById('playerDetailModal');
-        if (!modal) return;
-
-        // Find player data (reusing renderPerfil logic but targeting modal IDs)
-        const squad = (savedSquadData['main'] || []).concat(savedSquadData['academy'] || []);
-        const player = squad.find(p => p.name === username);
-
-        // Populate Modal Fields (Prefix 'modal_')
-        const getModalEl = (id) => document.getElementById('modal_' + id);
-
-        if (getModalEl('profName')) getModalEl('profName').textContent = username;
-        if (getModalEl('profPos')) getModalEl('profPos').textContent = player ? (player.pos || 'ST') : '-';
-        if (getModalEl('profNum')) getModalEl('profNum').textContent = '#' + (player ? (player.number || '00') : '-');
-
-        // Stats - Use playerStatsManual to sync with Stats view
-        const pid = player ? (player.id || player.name) : username;
-        const manualStats = playerStatsManual[pid] || { goals: 0, assists: 0, cs: 0 };
-        const totals = {
-            g: manualStats.goals || 0,
-            a: manualStats.assists || 0,
-            cs: manualStats.cs || 0
-        };
-
-        if (getModalEl('profGoles')) getModalEl('profGoles').textContent = totals.g;
-        if (getModalEl('profAsists')) getModalEl('profAsists').textContent = totals.a;
-        if (getModalEl('profCS')) getModalEl('profCS').textContent = totals.cs;
-
-        // Photo
-        const userProfileData = userProfiles[username] || {};
-        const profileImg = getModalEl('profPhotoDisplay');
-        const profileCard = getModalEl('playerProfileCard');
-
-        if (profileImg) {
-            profileImg.innerHTML = userProfileData.photo ?
-                `<img src="${userProfileData.photo}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">` :
-                `<i class="ph ph-user"></i>`;
-        }
-
-        if (profileCard) {
-            const color = userProfileData.color || '#DBFF00';
-            profileCard.style.borderColor = color.includes('--') ? `var(${color})` : color;
-            profileCard.style.boxShadow = `0 10px 40px ${color}30`;
-            const highlightColor = color.includes('--') ? `var(${color})` : color;
-            if (getModalEl('profName')) getModalEl('profName').style.color = highlightColor;
-        }
-
-        // Performance Bar
-        const performance = Math.min(100, ((totals.g * 2 + totals.a * 1.5 + totals.cs * 3) / 50) * 100);
-        if (getModalEl('perfBar')) getModalEl('perfBar').style.width = performance + '%';
-        if (getModalEl('perfVal')) getModalEl('perfVal').textContent = Math.round(performance) + '%';
-
-        modal.classList.remove('hidden');
-    };
-
-    // Helper to navigate to another user's profile (Legacy support pointing to new linker)
-    window.viewUserProfile = window.navigateToProfile;
-
-    // Helper to navigate to another user's album
-    window.viewUserAlbum = function (username) {
-        const target = username || window.viewingProfile || currentUser;
-        window.viewingAlbumUser = target; // Set BEFORE switching view
-
-        // Close profile modals if open (Both types)
-        const profModal = document.getElementById('profileOverviewModal'); // Legacy/Auth Check
-        if (profModal) profModal.classList.add('hidden');
-
-        const detailModal = document.getElementById('playerDetailModal');
-        if (detailModal) detailModal.classList.add('hidden');
-
-        switchView('album');
-    };
 
     window.updateProfileColor = function (color) {
         const card = getEl('playerProfileCard');
@@ -2471,32 +2196,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             const file = e.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = async (re) => {
-                const categorySelect = getEl('modalCategorySelect');
-                const selectedTag = categorySelect ? categorySelect.value : 'MOMENTO';
-
+            reader.onload = (re) => {
                 const newPhoto = {
                     url: re.target.result,
                     title: 'Nuevo Recuerdo',
                     date: new Date().toLocaleDateString(),
-                    tag: selectedTag
+                    tag: 'MOMENTO' // Default tag
                 };
-                if (!photocallData[currentTeam]) photocallData[currentTeam] = [];
                 photocallData[currentTeam].push(newPhoto);
-
-                console.log("📸 Nueva foto añadida:", newPhoto.title);
-                console.log("📁 photocallData actual:", JSON.stringify(photocallData).substring(0, 200));
-
-                const saveResult = await saveData();
-                console.log("💾 Resultado de saveData:", saveResult);
-
+                saveData();
                 renderPhotocall();
-
-                // Close the upload modal
-                const modal = getEl('uploadPhotoModal');
-                if (modal) modal.classList.add('hidden');
-
-                alert("✅ Foto guardada correctamente");
             };
             reader.readAsDataURL(file);
         };
@@ -2658,77 +2367,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-
+    window.deleteUser = async function (username) {
+        if (confirm(`¿Eliminar permanentemente a ${username}?`)) {
+            registeredUsers = registeredUsers.filter(u => u.user !== username);
+            await saveData();
+            renderSettings();
+        }
+    }
 
     // --- Navigation ---
-    // --- Navigation ---
-    let viewTransitionTimer = null;
-
     window.switchView = function (id) {
-        if (currentView === id) return; // Ignore if same view
-
-        const oldViewId = currentView;
-        const oldViewEl = getEl(oldViewId + 'View');
-        const newViewEl = getEl(id + 'View');
-
-        // Cancel pending transition if any
-        if (viewTransitionTimer) {
-            clearTimeout(viewTransitionTimer);
-            viewTransitionTimer = null;
-            // Force cleanup of any exiting views
-            views.forEach(v => {
-                v.classList.remove('view-exit');
-                if (!v.id.includes(id)) v.classList.add('hidden');
-            });
-        }
-
         currentView = id;
-        localStorage.setItem('fifaCurrentView', id); // Persistence (Standardized)
-
-        // Update Nav Buttons immediately for responsiveness
+        localStorage.setItem('lastView', id); // Persistence
+        views.forEach(v => v.classList.add('hidden'));
+        const targetView = getEl(id + 'View');
+        if (targetView) targetView.classList.remove('hidden');
         subNavBtns.forEach(b => b.classList.toggle('active', b.dataset.view === id));
-
-        const performSwitch = () => {
-            views.forEach(v => {
-                v.classList.add('hidden');
-                v.classList.remove('view-exit');
-            });
-
-            if (newViewEl) newViewEl.classList.remove('hidden');
-
-            // --- View Specific Init ---
-            if (id === 'calendar' || id === 'calendario') window.renderCalendar();
-            if (id === 'simulacion') window.renderSimulacion();
-            if (id !== 'perfil' && id !== 'album') {
-                window.viewingProfile = null;
-                window.viewingAlbumUser = null;
-            }
-            if (id === 'tacticas') {
-                window.renderTacticsBoard();
-                window.startLiveTacticsPolling();
-            } else {
-                window.stopLiveTacticsPolling();
-            }
-            if (id === 'perfil') window.renderPerfil(currentUser);
-            if (id === 'album') window.initAlbum();
-            if (id === 'usersAdmin') window.renderUsersAdmin();
-
-            // Ensure global app render (updates auth UI, matches list if needed, etc)
-            window.renderApp();
-        };
-
-        if (oldViewEl && !oldViewEl.classList.contains('hidden')) {
-            // Animate Exit
-            oldViewEl.classList.add('view-exit');
-            viewTransitionTimer = setTimeout(() => {
-                performSwitch();
-                viewTransitionTimer = null;
-            }, 180); // Slightly less than 200ms CSS to avoid flickers
+        if (id === 'calendar' || id === 'calendario') window.renderCalendar();
+        if (id === 'simulacion') window.renderSimulacion(); // Create logic if missing
+        if (id === 'tacticas') {
+            window.renderTacticsBoard(); // Initialize players on field
+            window.startLiveTacticsPolling(); // Start live sync for players
         } else {
-            // Immediate (First load)
-            performSwitch();
+            window.stopLiveTacticsPolling(); // Stop polling when leaving tactics
         }
-    };
+        window.renderApp();
+    }
     subNavBtns.forEach(b => b.onclick = () => switchView(b.dataset.view));
     tabBtns.forEach(b => b.onclick = () => {
         tabBtns.forEach(x => x.classList.remove('active')); b.classList.add('active');
@@ -2745,146 +2409,73 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
+    window.renderPerfil = function () {
+        if (!currentUser) return;
 
+        // Fix: Use Real Name
+        if (getEl('profName')) getEl('profName').textContent = currentUser;
 
-    // --- Users Admin Module ---
-    window.renderUsersAdmin = function () {
-        console.log('=== renderUsersAdmin called ===');
-        const list = getEl('usersAdminList');
-        if (!list) return;
+        // Sync Stats from Main Stats Tab
+        let userStats = { g: 0, a: 0, mvp: 0, cs: 0 };
+        const seasonStats = playerStatsManual[currentTeam] || [];
+        const foundStat = seasonStats.find(p => p.name === currentUser);
 
-        list.innerHTML = '';
-        const allUsers = new Map();
-
-        // 1. Registered users
-        if (registeredUsers && Array.isArray(registeredUsers)) {
-            registeredUsers.forEach(u => {
-                const username = u.user || u.username || u.name;
-                if (username && username !== 'undefined') {
-                    allUsers.set(username, {
-                        name: username,
-                        team: u.team || 'main',
-                        registered: true,
-                        role: u.role || (username.includes('admin') ? 'admin' : 'user')
-                    });
-                }
-            });
+        if (foundStat) {
+            userStats.g = foundStat.g || 0;
+            userStats.a = foundStat.a || 0;
+            userStats.mvp = foundStat.mvp || 0;
+            // CS calculation if available, otherwise 0
+            userStats.cs = foundStat.cs || 0;
         }
 
-        // 2. Squad players
-        if (savedSquadData) {
-            ['main', 'academy'].forEach(team => {
-                const teamSquad = savedSquadData[team] || [];
-                teamSquad.forEach(p => {
-                    if (p.name && !allUsers.has(p.name)) {
-                        allUsers.set(p.name, {
-                            name: p.name,
-                            team: team,
-                            registered: false,
-                            position: p.pos
-                        });
-                    } else if (p.name && allUsers.has(p.name)) {
-                        allUsers.get(p.name).position = p.pos;
+        if (getEl('profGoles')) getEl('profGoles').textContent = userStats.g;
+        if (getEl('profAsists')) getEl('profAsists').textContent = userStats.a;
+        if (getEl('profCS')) getEl('profCS').textContent = userStats.mvp; // Using CS slot for MVP or CS as per UI
+
+        // Load profile data
+        const profile = userProfiles[currentUser] || {};
+        const photoContainer = getEl('profPhotoDisplay');
+        // Fix: Select the label that acts as button
+        const changeBtn = document.querySelector('label[for="profPhotoInput"]');
+
+        // Image Handling
+        if (profile.photo) {
+            photoContainer.innerHTML = `<img src="${profile.photo}" style="width:100%; height:100%; border-radius:22px; object-fit:cover;">`;
+            // Add Delete Button if not exists
+            if (!getEl('profDeletePhotoBtn') && changeBtn && changeBtn.parentNode) {
+                const delBtn = document.createElement('button');
+                delBtn.id = 'profDeletePhotoBtn';
+                delBtn.className = 'prof-delete-btn'; // New CSS Class
+                delBtn.innerHTML = '<i class="ph-bold ph-trash"></i>';
+                // Remove inline styles, handled by CSS
+                delBtn.onclick = async (e) => {
+                    e.preventDefault();
+                    if (confirm('¿Eliminar foto de perfil?')) {
+                        delete userProfiles[currentUser].photo;
+                        await saveData();
+                        window.renderPerfil();
                     }
-                });
-            });
-        }
-
-        if (allUsers.size === 0) {
-            list.innerHTML = '<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">No hay usuarios</td></tr>';
-            return;
-        }
-
-        allUsers.forEach((user, name) => {
-            const row = document.createElement('tr');
-            const statusBadge = user.registered
-                ? '<span style="color:#2ed573; font-size:0.8em;">✓ Registrado</span>'
-                : '<span style="color:#ffa502; font-size:0.8em;">Solo Plantilla</span>';
-
-            const userCoins = window.getUserCoins ? window.getUserCoins(name) : 0;
-
-            row.innerHTML = `
-                <td>
-                    <div style="font-weight:bold;">${name}</div>
-                    ${statusBadge}
-                </td>
-                <td style="font-size:0.9em;">
-                    ${user.team === 'academy' ? 'Cantera' : 'Principal'}${user.position ? ` (${user.position})` : ''}
-                    <br><span style="color:#ffd700; font-weight:bold;">${userCoins} SC</span>
-                </td>
-                <td>
-                    <div style="display:flex; gap:5px; align-items:center;">
-                        ${user.registered ? `
-                            <button class="action-btn secondary small" onclick="window.editUser('${name}')" title="Editar">
-                                <i class="ph-bold ph-pencil-simple"></i>
-                            </button>
-                            <button class="action-btn small" style="background:#ffd700; color:#000;" onclick="const amt = prompt('SC:'); if(amt) window.adminAddCoins('${name}', parseInt(amt));" title="Añadir Coins">
-                                <i class="ph-bold ph-coins"></i>
-                            </button>
-                            <button class="action-btn secondary small" onclick="window.deleteUser('${name}')" style="color:#ff4757; border-color:rgba(255,71,87,0.3);" title="Eliminar">
-                                <i class="ph-bold ph-trash"></i>
-                            </button>
-                        ` : '<span style="opacity:0.5;">—</span>'}
-                    </div>
-                </td>
-            `;
-            list.appendChild(row);
-        });
-    };
-
-    window.editUser = (username) => {
-        const modal = getEl('userEditModal');
-        const inputName = getEl('editUsername');
-        const inputPass = getEl('editPassword');
-        const original = getEl('editOriginalUsername');
-        const deleteBtn = getEl('deleteUserBtn');
-
-        const u = registeredUsers.find(x => (x.user || x.username || x.name) === username);
-        if (!u) return;
-
-        inputName.value = username;
-        original.value = username;
-        inputPass.value = '';
-        modal.classList.remove('hidden');
-
-        deleteBtn.onclick = () => window.deleteUser(username);
-        getEl('userEditForm').onsubmit = (e) => {
-            e.preventDefault();
-            window.saveUserChanges();
-        };
-    };
-
-    window.adminAddCoins = async (username, amount) => {
-        if (!amount || isNaN(amount)) return;
-        const current = window.getUserCoins ? window.getUserCoins(username) : 0;
-        if (window.setUserCoins) window.setUserCoins(username, current + amount);
-        await saveData();
-        window.renderUsersAdmin();
-        alert(`Añadidos ${amount} SC a ${username}.`);
-    };
-
-    window.deleteUser = async function (username) {
-        if (!confirm(`¿Eliminar usuario "${username}" permanentemente?`)) return;
-
-        // 1. Usuarios registrados - Filtrar agresivamente
-        registeredUsers = registeredUsers.filter(u => (u.user || u.username || u.name || u) !== username);
-        window.registeredUsers = registeredUsers;
-
-        // 2. Plantilla
-        ['main', 'academy'].forEach(t => {
-            if (savedSquadData[t]) {
-                savedSquadData[t] = savedSquadData[t].filter(p => p.name !== username);
+                };
+                // Append next to label
+                changeBtn.parentNode.appendChild(delBtn);
             }
-        });
-        window.savedSquadData = savedSquadData;
+        } else {
+            photoContainer.innerHTML = `<i class="ph ph-user"></i>`;
+            const dBtn = getEl('profDeletePhotoBtn');
+            if (dBtn) dBtn.remove();
+        }
 
-        // 3. Perfiles y Stats
-        if (userProfiles[username]) delete userProfiles[username];
-        if (playerStatsManual[username]) delete playerStatsManual[username];
+        if (profile.color) {
+            window.updateProfileColor(profile.color, false);
+        }
 
-        await saveData();
-        alert(`Usuario "${username}" eliminado.`);
-        location.reload();
+        setTimeout(() => {
+            // Calculate pseudo-rating based on real stats
+            const performance = Math.min(100, Math.max(50, (userStats.g * 5 + userStats.a * 3 + userStats.mvp * 10)));
+            const perfBar = getEl('perfBar');
+            if (perfBar) perfBar.style.width = performance + '%';
+            if (getEl('perfVal')) getEl('perfVal').textContent = Math.round(performance);
+        }, 100);
     };
 
     window.deleteProfilePhoto = async function () {
@@ -2900,9 +2491,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         const file = e.target.files[0];
         if (!file) return;
 
-        const targetUser = window.viewingProfile || currentUser;
-        if (!targetUser) return;
-
         // Validate Size (Max 2MB)
         if (file.size > 2 * 1024 * 1024) {
             alert("La imagen es demasiado grande. Máximo 2MB.");
@@ -2911,8 +2499,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const reader = new FileReader();
         reader.onload = async (re) => {
-            if (!userProfiles[targetUser]) userProfiles[targetUser] = {};
-            userProfiles[targetUser].photo = re.target.result;
+            if (!userProfiles[currentUser]) userProfiles[currentUser] = {};
+            userProfiles[currentUser].photo = re.target.result;
             await saveData();
             window.renderPerfil();
             alert("Foto actualizada correctamente.");
@@ -2944,20 +2532,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // --- LIVE HUB RENDERER (Merged into top definition) ---
-    // Duplicate removed to prevent event listener overwrite.
-
-
-    // --- App Render (Debounced) ---
-    let renderDebounceTimer = null;
+    // --- App Render ---
     window.renderApp = function () {
-        if (renderDebounceTimer) clearTimeout(renderDebounceTimer);
-        renderDebounceTimer = setTimeout(() => {
-            _renderAppInternal();
-        }, 50);
-    };
-
-    function _renderAppInternal() {
         const tm = matches.filter(m => (m.teamId || 'main') === currentTeam);
 
         // Stop live tactics polling when leaving tacticas view
@@ -2974,7 +2550,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (currentView === 'photocall') renderPhotocall();
         else if (currentView === 'training') renderTraining();
         else if (currentView === 'scouting') renderScouting();
-        else if (currentView === 'perfil') renderPerfil(window.viewingProfile || null); // Preserve viewed profile
+        else if (currentView === 'perfil') renderPerfil();
         else if (currentView === 'ajustes') renderSettings();
         else if (currentView === 'simulacion') renderSimulacion(); // Added
         else if (currentView === 'tacticas') {
@@ -2996,16 +2572,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Modal Listeners
     if (loginBtn) loginBtn.onclick = () => loginModal.classList.remove('hidden');
     if (signupBtn) signupBtn.onclick = () => signupModal.classList.remove('hidden');
-
-    // Secure Logout with Reload
-    if (logoutBtn) logoutBtn.onclick = () => {
-        if (confirm('¿Cerrar sesión?')) {
-            currentUser = null;
-            localStorage.removeItem('proClubsUser');
-            localStorage.setItem('fifaCurrentView', 'home'); // Force redirect to Home on reload
-            window.location.reload();
-        }
-    };
     if (addSquadPlayerBtn) addSquadPlayerBtn.onclick = () => { editingPlayerId = null; playerForm.reset(); playerModal.classList.remove('hidden'); };
     if (addCalendarEventBtn) addCalendarEventBtn.onclick = () => calendarModal.classList.remove('hidden');
 
@@ -3237,8 +2803,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (tacticsPollingInterval) clearInterval(tacticsPollingInterval);
         if (!window.isAdminCheck()) {
-            // Polling managed safely
-            tacticsPollingInterval = setInterval(window.refreshTacticsPositions, 2000); // Increased to 2s
+            tacticsPollingInterval = setInterval(window.refreshTacticsPositions, 1000);
         }
     };
 
@@ -3644,7 +3209,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         liveTacticsInterval = setInterval(async () => {
             try {
-                if (document.hidden) return; // Don't poll if tab hidden
                 const res = await fetch(`/api/live-tactics?team=${currentTeam}`);
                 const data = await res.json();
 
@@ -3653,9 +3217,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     window.renderTacticsBoard();
                 }
             } catch (err) {
-                // Silent fail
+                // Silent fail - network issues should not spam console
             }
-        }, 2000); // Increased to 2s
+        }, 1000); // Poll every 1 second
 
         console.log('📡 Live tactics polling started');
     };
@@ -3935,68 +3499,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     // --- STICKER ALBUM LOGIC ---
     // If empty (first load), init with defaults
     let defaultStickers = [
-        { id: "s_001", name: "Escudo Club", type: "Special", rarity: "holographic", image: "https://placehold.co/300x400/FFD700/000000?text=ESCUDO", number: 1, section: "CD Real Sport" },
-        { id: "s_002", name: "Estadio", type: "Special", rarity: "gold", image: "https://placehold.co/300x400/008000/FFFFFF?text=ESTADIO", number: 2, section: "CD Real Sport" },
+        { id: "s_001", name: "Escudo Club", type: "Special", rarity: "holographic", image: "https://via.placeholder.com/150/FFD700/000000?text=ESCUDO", number: 1, section: "CD Real Sport" },
+        { id: "s_002", name: "Estadio", type: "Special", rarity: "gold", image: "https://via.placeholder.com/150/008000/FFFFFF?text=ESTADIO", number: 2, section: "CD Real Sport" },
         // Dynamic Player Stickers will be generated from squad if needed, for now placeholders
-        { id: "p_001", name: "Capitán", type: "Player", rarity: "gold", image: "https://placehold.co/300x400/0000FF/FFFFFF?text=CAPITAN", number: 3, section: "CD Real Sport" },
-        { id: "p_002", name: "Portero Top", type: "Player", rarity: "silver", image: "https://placehold.co/300x400/808080/FFFFFF?text=GK", number: 4, section: "CD Real Sport" },
-        { id: "p_003", name: "Goleador", type: "Player", rarity: "holographic", image: "https://placehold.co/300x400/FF00FF/FFFFFF?text=GOLEADOR", number: 5, section: "CD Real Sport" },
-        { id: "p_004", name: "Defensa Muro", type: "Player", rarity: "bronze", image: "https://placehold.co/300x400/A52A2A/FFFFFF?text=DEF", number: 6, section: "CD Real Sport" },
-        { id: "m_001", name: "Gol del Ascenso", type: "Moment", rarity: "holographic", image: "https://placehold.co/300x400/000/fff?text=MOMENTO", number: 7, section: "Momentos" },
-        { id: "m_002", name: "Paradón Final", type: "Moment", rarity: "gold", image: "https://placehold.co/300x400/000/fff?text=PARADON", number: 8, section: "Momentos" }
+        { id: "p_001", name: "Capitán", type: "Player", rarity: "gold", image: "https://via.placeholder.com/150/0000FF/FFFFFF?text=CAPITAN", number: 3, section: "CD Real Sport" },
+        { id: "p_002", name: "Portero Top", type: "Player", rarity: "silver", image: "https://via.placeholder.com/150/808080/FFFFFF?text=GK", number: 4, section: "CD Real Sport" },
+        { id: "p_003", name: "Goleador", type: "Player", rarity: "holographic", image: "https://via.placeholder.com/150/FF00FF/FFFFFF?text=GOLEADOR", number: 5, section: "CD Real Sport" },
+        { id: "p_004", name: "Defensa Muro", type: "Player", rarity: "bronze", image: "https://via.placeholder.com/150/A52A2A/FFFFFF?text=DEF", number: 6, section: "CD Real Sport" },
+        { id: "m_001", name: "Gol del Ascenso", type: "Moment", rarity: "holographic", image: "https://via.placeholder.com/150/000/fff?text=MOMENTO", number: 7, section: "Momentos" },
+        { id: "m_002", name: "Paradón Final", type: "Moment", rarity: "gold", image: "https://via.placeholder.com/150/000/fff?text=PARADON", number: 8, section: "Momentos" }
     ];
 
     let stickersDB = defaultStickers; // Will be overwritten by loadState if saved data exists
 
+    // User Collection State (In-Memory for now, sync with localStorage)
+    let userCollection = JSON.parse(localStorage.getItem('userCollection')) || {};
+    let lastDailyPack = localStorage.getItem('lastDailyPack') || null;
+
     // -- Functions --
-    window.initAlbum = (targetUser = null) => {
+    window.initAlbum = () => {
         const albumGrid = getEl('mainTeamGrid');
         const momentsGrid = getEl('momentsGrid');
         if (!albumGrid || !momentsGrid) return;
-
-        // Determine which user's album to show
-        const albumOwner = targetUser || window.viewingAlbumUser || currentUser;
-        window.viewingAlbumUser = albumOwner; // Store for persistence
-
-        // Show "back to my album" button if viewing someone else's
-        const backBtn = getEl('backToMyAlbumBtn');
-        if (backBtn) {
-            if (albumOwner && albumOwner !== currentUser) {
-                backBtn.classList.remove('hidden');
-                backBtn.onclick = () => {
-                    window.viewingAlbumUser = null;
-                    window.initAlbum();
-                };
-                // Update header to show whose album
-                const albumTitle = getEl('albumOwnerTitle');
-                if (albumTitle) albumTitle.textContent = `Álbum de ${albumOwner}`;
-
-                // Hide personal actions for visitors
-                if (getEl('openPackBtn')) getEl('openPackBtn').style.display = 'none';
-                if (getEl('coinDisplayContainer')) getEl('coinDisplayContainer').style.display = 'none';
-            } else {
-                backBtn.classList.add('hidden');
-                const albumTitle = getEl('albumOwnerTitle');
-                if (albumTitle) albumTitle.textContent = 'Mi Álbum';
-
-                // Restore personal actions
-                if (getEl('openPackBtn')) getEl('openPackBtn').style.display = '';
-                if (getEl('coinDisplayContainer')) getEl('coinDisplayContainer').style.display = '';
-                window.updateCoinDisplay(); // Ensure count is refreshed
-            }
-        }
-
-        // Ensure collections object exists in global data
-        if (!window.savedData) window.savedData = {};
-        if (!window.savedData.collections) window.savedData.collections = {};
-
-        const albumUser = albumOwner;
-        let myCollection = window.savedData.collections[albumUser] || {};
-
-        // Admin Override: If admin, they virtually "own" everything for distribution purposes or viewing?
-        // "Administradores tienen todos los cromos y pueden repartir"
-        // Let's make Admins see quantity 1 for all if not in their collection, or just special UI
-        const isAdmin = window.isAdminCheck();
 
         albumGrid.innerHTML = '';
         momentsGrid.innerHTML = '';
@@ -4006,35 +3530,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         let duplicatesCount = 0;
 
         stickersDB.forEach(sticker => {
-            let count = myCollection[sticker.id] || 0;
-
-            // Admin "God Mode": Visually possess all for interface consistency, but track real count for stats?
-            // Actually, better to just let Admin see everything unlocked.
-            const isUnlocked = count > 0 || isAdmin;
-
+            const count = userCollection[sticker.id] || 0;
             if (count > 0) ownedCount++;
             if (count > 1) duplicatesCount += (count - 1);
 
             const slot = document.createElement('div');
-            // If Admin, show as 'holographic' or base rarity to look nice, even if count 0
-            const rarityClass = isUnlocked ? sticker.rarity : 'empty';
-            slot.className = `sticker-slot ${rarityClass} ${sticker.rarity}`;
+            slot.className = `sticker-slot ${count > 0 ? sticker.rarity : 'empty'} ${sticker.rarity}`;
             slot.dataset.number = sticker.number;
 
-            if (isUnlocked) {
+            if (count > 0) {
                 // Render Sticker
                 slot.innerHTML = `
-                    <img src="${sticker.image}" class="sticker-img" alt="${sticker.name}" onerror="this.src='https://placehold.co/300x400?text=Error'">
+                    <img src="${sticker.image}" class="sticker-img" alt="${sticker.name}">
                     <div class="sticker-info">
                         <span class="sticker-name">${sticker.name}</span>
                     </div>
                     ${count > 1 ? `<div class="sticker-count">+${count - 1}</div>` : ''}
                 `;
-
-                // Add Click-to-Zoom
-                slot.style.cursor = 'pointer';
-                slot.onclick = () => window.openZoomModal(sticker);
-
             } else {
                 // Render Silhouette
                 slot.innerHTML = `
@@ -4054,18 +3566,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     window.editSticker(sticker.id);
                 };
                 slot.appendChild(editBtn);
-
-                // Admin GIFT Button
-                const giftBtn = document.createElement('button');
-                giftBtn.className = 'action-btn primary small';
-                giftBtn.innerHTML = '<i class="ph-bold ph-gift"></i>';
-                giftBtn.style.cssText = 'position:absolute; bottom:2px; right:2px; z-index:10; padding:2px; width:20px; height:20px; min-width:unset; font-size:12px;';
-                giftBtn.title = "Regalar cromo a jugador";
-                giftBtn.onclick = (e) => {
-                    e.stopPropagation(); // prevent modal opening
-                    window.openGiftModal(sticker);
-                };
-                slot.appendChild(giftBtn);
             }
 
             if (sticker.section === "Momentos") {
@@ -4075,150 +3575,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
 
-        // Update Stats (If Admin, show "Visual Total"?)
-        // If Admin, they see 100% unlocked, so count should reflect that? Or show 0/0?
-        // Let's show real stats for Admin's personal collection, even if they see all unlocked.
-
+        // Update Stats
         getEl('albumTotalCount').innerText = `${ownedCount}/${totalStickers}`;
         getEl('albumProgress').innerText = Math.floor((ownedCount / totalStickers) * 100) + '%';
         getEl('albumDuplicates').innerText = duplicatesCount;
 
-        // Update Sport Coins Display
-        window.updateCoinDisplay();
-
         // Check Daily Pack Availability
         checkDailyPack();
     };
-
-    // --- GIFTING LOGIC ---
-    window.openGiftModal = (sticker) => {
-        // Create dynamic modal for user selection if not exists
-        let modal = getEl('giftStickerModal');
-        if (!modal) {
-            modal = document.createElement('div');
-            modal.id = 'giftStickerModal';
-            modal.className = 'modal-overlay hidden';
-            modal.innerHTML = `
-                <div class="modal-content glass-panel" style="max-width:400px;">
-                    <div class="modal-header">
-                        <h3><i class="ph-bold ph-gift"></i> Regalar Cromo</h3>
-                        <button onclick="document.getElementById('giftStickerModal').classList.add('hidden')" class="close-btn"><i class="ph-bold ph-x"></i></button>
-                    </div>
-                    <div style="margin-top:20px; text-align:center;">
-                        <img id="giftStickerImg" src="" style="width:100px; height:auto; margin-bottom:10px;">
-                        <h4 id="giftStickerName"></h4>
-                        <p style="opacity:0.7; font-size:12px; margin-bottom:20px;">Selecciona el jugador que recibirá este cromo:</p>
-                        
-                        <div id="giftUserList" style="text-align:left; max-height:200px; overflow-y:auto; display:flex; flex-direction:column; gap:5px;">
-                            <!-- Users injected here -->
-                        </div>
-                    </div>
-                </div>
-            `;
-            document.body.appendChild(modal);
-        }
-
-        getEl('giftStickerImg').src = sticker.image;
-        getEl('giftStickerName').innerText = sticker.name;
-
-        const list = getEl('giftUserList');
-        list.innerHTML = '';
-
-        // Populate with Registered Users
-        // Use local scope 'registeredUsers' if available, or window.savedData.users
-        const users = (typeof registeredUsers !== 'undefined' && registeredUsers.length > 0) ? registeredUsers : (window.savedData && window.savedData.users ? window.savedData.users : []);
-
-        if (users.length === 0) {
-            // Fallback: Try to build from collections keys if users list missing
-            if (window.savedData && window.savedData.collections) {
-                const keys = Object.keys(window.savedData.collections);
-                keys.forEach(k => users.findIndex(u => u.username === k) === -1 && users.push({ username: k }));
-            }
-
-            // Populate from Squad Data (Main & Academy) as requested
-            if (savedSquadData) {
-                ['main', 'academy'].forEach(team => {
-                    if (savedSquadData[team]) {
-                        savedSquadData[team].forEach(p => {
-                            if (p.name && users.findIndex(u => u.username === p.name) === -1) {
-                                users.push({ username: p.name });
-                            }
-                        });
-                    }
-                });
-            }
-        }
-
-        if (users.length === 0) {
-            list.innerHTML = '<p style="text-align:center; opacity:0.5;">No hay usuarios registrados</p>';
-        }
-
-        users.forEach(u => {
-            const row = document.createElement('button');
-            row.className = 'library-item'; // reuse style
-            row.style.justifyContent = 'space-between';
-            row.innerHTML = `
-                <span>${u.username}</span>
-                <i class="ph-bold ph-paper-plane-right"></i>
-            `;
-            row.onclick = () => window.sendGift(sticker, u.username);
-            list.appendChild(row);
-        });
-
-        modal.classList.remove('hidden');
-    };
-
-    window.sendGift = async (sticker, targetUsername) => {
-        if (!confirm(`¿Enviar "${sticker.name}" a ${targetUsername}?`)) return;
-
-        if (!window.savedData.collections[targetUsername]) {
-            window.savedData.collections[targetUsername] = {};
-        }
-
-        const userCol = window.savedData.collections[targetUsername];
-        userCol[sticker.id] = (userCol[sticker.id] || 0) + 1;
-
-        await saveData();
-        alert(`¡Cromo enviado exitosamente a ${targetUsername}!`);
-        getEl('giftStickerModal').classList.add('hidden');
-    };
-
-    // --- ZOOM LOGIC ---
-    window.openZoomModal = (sticker) => {
-        const modal = getEl('stickerZoomModal');
-        const img = getEl('zoomedStickerImg');
-        const name = getEl('zoomedStickerName');
-        const rarity = getEl('zoomedStickerRarity');
-
-        if (!modal || !img) return;
-
-        img.src = sticker.image;
-        name.innerText = sticker.name;
-        rarity.innerText = sticker.rarity.toUpperCase();
-
-        // Rarity Colors
-        let color = '#fff';
-        if (sticker.rarity === 'bronze') color = '#cd7f32';
-        if (sticker.rarity === 'silver') color = '#c0c0c0';
-        if (sticker.rarity === 'gold') color = '#ffd700';
-        if (sticker.rarity === 'holographic') color = '#00ffff';
-
-        name.style.color = color;
-        img.style.boxShadow = `0 0 50px ${color}80`; // 50% opacity hex
-
-        modal.classList.remove('hidden');
-        setTimeout(() => modal.firstElementChild.style.transform = 'scale(1)', 10);
-    };
-
-    // Close Zoom on background click
-    if (getEl('stickerZoomModal')) {
-        getEl('stickerZoomModal').onclick = (e) => {
-            if (e.target === getEl('stickerZoomModal')) {
-                getEl('stickerZoomModal').firstElementChild.style.transform = 'scale(0.8)';
-                setTimeout(() => getEl('stickerZoomModal').classList.add('hidden'), 200);
-            }
-        };
-    }
 
 
     // --- ADMIN STICKER LOGIC ---
@@ -4235,29 +3599,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-
-
-    // Image Upload Handler -- NEW
-    if (getEl('stkImageUpload')) {
-        getEl('stkImageUpload').onchange = (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-
-            if (file.size > 2 * 1024 * 1024) {
-                alert("La imagen es demasiado grande. Máximo 2MB.");
-                return;
-            }
-
-            const reader = new FileReader();
-            reader.onload = (re) => {
-                getEl('stkImage').value = re.target.result; // Set Base64 to Input
-                window.previewStickerImg(); // Update Preview
-            };
-            reader.onerror = (err) => alert("Error al leer archivo.");
-            reader.readAsDataURL(file);
-        };
-    }
-
     window.editSticker = (id) => {
         const s = stickersDB.find(st => st.id === id);
         if (!s) return;
@@ -4270,130 +3611,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('stkImage').value = s.image;
 
         getEl('deleteStickerBtn').classList.remove('hidden');
-        getEl('deleteStickerBtn').onclick = () => window.deleteSticker(s.id); // Bind delete action
         getEl('stickerAdminModal').classList.remove('hidden');
         window.previewStickerImg();
-    };
-
-    window.deleteSticker = async (id) => {
-        if (!confirm("¿Seguro que quieres eliminar este cromo? Esto lo borrará de TODOS los usuarios.")) return;
-
-        // 1. Remove from DB
-        stickersDB = stickersDB.filter(s => s.id !== id);
-
-        // 2. Remove from ALL collections (Expensive operation but necessary)
-        if (window.savedData && window.savedData.collections) {
-            Object.keys(window.savedData.collections).forEach(uid => {
-                if (window.savedData.collections[uid][id]) {
-                    delete window.savedData.collections[uid][id];
-                }
-            });
-        }
-
-        // 3. Save & Re-render
-        await saveData();
-        window.initAlbum();
-        getEl('stickerAdminModal').classList.add('hidden');
-        alert("Cromo eliminado.");
     };
 
     window.previewStickerImg = () => {
         const url = getEl('stkImage').value;
         const div = getEl('stkPreview');
         if (url) {
-            div.innerHTML = `<img src="${url}" style="height:100px; width:auto;">`;
+            div.innerHTML = `<img src="${url}" style="width:100%; height:100%; object-fit:cover;">`;
         } else {
             div.innerHTML = '<span style="opacity:0.5; font-size:12px;">Vista Previa</span>';
         }
     };
-
-    // --- SPORT COINS HELPERS ---
-    window.getUserCoins = (username) => {
-        if (!username) return 0;
-        if (!window.savedData) window.savedData = {};
-        if (!window.savedData.coins) window.savedData.coins = {};
-        return window.savedData.coins[username] || 0;
-    };
-
-    window.setUserCoins = (username, amount) => {
-        if (!username) return;
-        if (!window.savedData) window.savedData = {};
-        if (!window.savedData.coins) window.savedData.coins = {};
-        window.savedData.coins[username] = Math.max(0, amount); // Never negative
-    };
-
-    window.updateCoinDisplay = () => {
-        const display = getEl('coinBalanceDisplay');
-        const container = getEl('coinDisplayContainer');
-
-        if (container) {
-            // Hide for admins OR if viewing someone else's album
-            const isVisitor = window.viewingAlbumUser && window.viewingAlbumUser !== currentUser;
-
-            if (window.isAdminCheck() || isVisitor) {
-                container.style.display = 'none';
-            } else {
-                container.style.display = ''; // Restore default (CSS handles it)
-            }
-        }
-
-        if (display) {
-            display.innerText = `${window.getUserCoins(currentUser)} SC`;
-        }
-    };
-
-    window.adminAddCoins = async (username, amount) => {
-        const current = window.getUserCoins(username);
-        window.setUserCoins(username, current + amount);
-        await saveData();
-        window.renderUsersAdmin();
-        alert(`Se han añadido ${amount} Sport Coins a ${username}. Total: ${current + amount} SC`);
-    };
-
-
-    window.saveUserChanges = async () => {
-        const newName = getEl('editUsername').value.trim();
-        const newPass = getEl('editPassword').value.trim();
-        const originalName = getEl('editOriginalUsername').value;
-
-        if (!newName) return alert("El nombre es obligatorio");
-
-        // Use the closure variable to ensure consistency
-        const idx = registeredUsers.findIndex(u => (u.user || u.username) === originalName);
-        if (idx === -1) return;
-
-        // Check duplication if name changed
-        if (newName !== originalName && registeredUsers.find(u => (u.user || u.username) === newName)) {
-            return alert("Este nombre de usuario ya existe.");
-        }
-
-        // Update User Object - Standardizing on .user
-        registeredUsers[idx].user = newName;
-        if (registeredUsers[idx].username) delete registeredUsers[idx].username;
-        if (newPass) registeredUsers[idx].pass = newPass;
-
-        // Sync globals
-        window.registeredUsers = registeredUsers;
-
-        // MIGRATE DATA IF NAME CHANGED
-        if (newName !== originalName) {
-            if (window.savedData && window.savedData.collections && window.savedData.collections[originalName]) {
-                window.savedData.collections[newName] = window.savedData.collections[originalName];
-                delete window.savedData.collections[originalName];
-            }
-            if (userProfiles[originalName]) {
-                userProfiles[newName] = userProfiles[originalName];
-                delete userProfiles[originalName];
-            }
-        }
-
-        await saveData();
-        getEl('userEditModal').classList.add('hidden');
-        window.renderUsersAdmin();
-        alert("Usuario actualizado correctamente.");
-    };
-
-
 
     if (getEl('stickerForm')) {
         getEl('stickerForm').onsubmit = async (e) => {
@@ -4458,19 +3688,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.openPack = () => {
-        const PACK_COST = 500; // Sport Coins
-        const isAdmin = window.isAdminCheck();
-
-        // Admins have INFINITE coins - skip check
-        if (!isAdmin) {
-            const userCoins = window.getUserCoins(currentUser);
-            if (userCoins < PACK_COST) {
-                return alert(`No tienes suficientes Sport Coins. Necesitas ${PACK_COST} SC (tienes ${userCoins} SC).`);
-            }
-            // Deduct coins (only for non-admins)
-            window.setUserCoins(currentUser, userCoins - PACK_COST);
-            window.updateCoinDisplay();
-        }
+        const today = new Date().toLocaleDateString();
+        // if (lastDailyPack === today) return alert("¡Ya has abierto tu sobre diario!");
 
         const modal = getEl('packOpeningModal');
         const envelope = getEl('packEnvelope');
@@ -4498,17 +3717,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Save Drops
             drops.forEach(s => {
-                // Ensure collection exists
-                if (!window.savedData.collections[currentUser]) window.savedData.collections[currentUser] = {};
-                const userCol = window.savedData.collections[currentUser];
-                userCol[s.id] = (userCol[s.id] || 0) + 1;
+                userCollection[s.id] = (userCollection[s.id] || 0) + 1;
             });
-
-            // Persist
-            const today = new Date().toLocaleDateString();
+            localStorage.setItem('userCollection', JSON.stringify(userCollection));
             lastDailyPack = today;
             localStorage.setItem('lastDailyPack', lastDailyPack);
-            saveData().then(() => window.initAlbum()); // Save to DB and refresh UI
 
             // Audio Effect (Optional)
             // const audio = new Audio('open_pack.mp3'); audio.play();
@@ -4525,11 +3738,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     function pickRandomSticker() {
         const rand = Math.random() * 100;
         let rarity = 'bronze';
-        // LOWERED PROBABILITIES
-        if (rand > 99.5) rarity = 'holographic'; // 0.5%
-        else if (rand > 97) rarity = 'gold'; // 2.5%
-        else if (rand > 85) rarity = 'silver'; // 12%
-        // else bronze 85%
+        if (rand > 99) rarity = 'holographic';
+        else if (rand > 90) rarity = 'gold';
+        else if (rand > 70) rarity = 'silver';
 
         // Filter DB by rarity
         const pool = stickersDB.filter(s => s.rarity === rarity) || stickersDB;
@@ -4537,6 +3748,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const finalPool = pool.length > 0 ? pool : stickersDB;
         return finalPool[Math.floor(Math.random() * finalPool.length)];
     }
+
     function renderDrops(drops) {
         const container = getEl('openedStickers');
         container.innerHTML = '';
@@ -4599,19 +3811,57 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Init Logic
     console.log("Attaching listeners...");
     await syncData();
-
-    // Check for forced view from logout (fifaCurrentView) or fallback to lastView logic if needed
-    // Actually, let's standardize on 'fifaCurrentView' throughout since we set it on logout
-    const last = localStorage.getItem('fifaCurrentView') || localStorage.getItem('lastView');
-
-    if (last && getEl(last + 'View')) {
-        switchView(last);
-    } else {
-        renderApp();
-    }
+    const last = localStorage.getItem('lastView');
+    if (last && getEl(last + 'View')) switchView(last);
+    else renderApp();
 });
 
+// --- Super Admin Logic (SaaS) ---
+document.addEventListener('DOMContentLoaded', () => {
+    const saForm = document.getElementById('createTeamForm');
+    if (saForm) {
+        saForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('sa_teamName').value;
+            const slug = document.getElementById('sa_teamSlug').value.toLowerCase();
+            const password = document.getElementById('sa_adminPass').value;
+            const superSecret = document.getElementById('sa_superSecret').value;
+            const msg = document.getElementById('sa_message');
 
+            try {
+                const res = await fetch('/api/admin/create-team', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, slug, password, superSecret })
+                });
+                const data = await res.json();
 
+                if (data.success) {
+                    msg.innerHTML = `<span style="color:#2ecc71">✅ Equipo creado! Url: <a href="/?equipo=${slug}" style="color:white; text-decoration:underline;">/?equipo=${slug}</a></span>`;
+                    msg.classList.remove('hidden');
+                    saForm.reset();
+                } else {
+                    msg.textContent = `❌ Error: ${data.error}`;
+                    msg.style.color = '#ff4757';
+                    msg.classList.remove('hidden');
+                }
+            } catch (err) {
+                msg.textContent = `❌ Error de conexión`;
+                msg.style.color = '#ff4757';
+                msg.classList.remove('hidden');
+            }
+        };
+    }
 
+    // Shortcut: Ctrl + Alt + S opens Super Admin
+    document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 's') {
+            const panel = document.getElementById('superAdminPanel');
+            if (panel) panel.classList.remove('hidden');
+        }
+    });
+});
+
+// Expose for console usage
+window.openSuperAdmin = () => document.getElementById('superAdminPanel')?.classList.remove('hidden');
 
