@@ -29,46 +29,62 @@ const pool = DATABASE_URL ? new Pool({
     ssl: { rejectUnauthorized: false }
 }) : null;
 
-// Inicializar tabla Multi-tenant
+// Inicializar tabla Multi-tenant con migración
 async function initDB() {
     if (!pool) {
         console.log('⏭️ Base de datos no configurada, usando modo sin persistencia');
         return;
     }
     try {
-        // Drop old table if needed for clean migration (Optional: careful with production data)
-        // await pool.query('DROP TABLE IF EXISTS app_data'); 
-
-        // Create new table schema
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS app_data (
-                team_slug VARCHAR(255) PRIMARY KEY,
-                content JSONB NOT NULL,
-                admin_password TEXT
-            )
+        // Check if we need to migrate from old schema
+        const tableCheck = await pool.query(`
+            SELECT column_name FROM information_schema.columns 
+            WHERE table_name = 'app_data' AND column_name = 'id'
         `);
-        console.log('✅ Tabla app_data verificada (Multi-tenant schema)');
 
-        // Migration: If 'id=1' exists (old schema), migrate to 'demo'
-        // This check is a bit complex efficiently without checking conflicts, 
-        // assuming standard migration path:
-        try {
-            // Check if old numeric column exists (crude check)
-            const oldData = await pool.query(`SELECT content FROM app_data WHERE id::text = '1' LIMIT 1`);
-            if (oldData.rows.length > 0) {
-                const content = oldData.rows[0].content;
-                // Insert into 'demo' if not exists
+        if (tableCheck.rows.length > 0) {
+            // Old schema detected - migrate!
+            console.log('🔄 Detectado esquema antiguo, migrando...');
+
+            // 1. Get old data
+            const oldData = await pool.query('SELECT id, content FROM app_data WHERE id = 1');
+            const oldContent = oldData.rows.length > 0 ? oldData.rows[0].content : null;
+
+            // 2. Drop old table
+            await pool.query('DROP TABLE app_data');
+            console.log('   - Tabla antigua eliminada');
+
+            // 3. Create new table
+            await pool.query(`
+                CREATE TABLE app_data (
+                    team_slug VARCHAR(255) PRIMARY KEY,
+                    content JSONB NOT NULL,
+                    admin_password TEXT
+                )
+            `);
+            console.log('   - Nueva tabla creada');
+
+            // 4. Insert old data as 'demo' team
+            if (oldContent) {
                 await pool.query(`
                     INSERT INTO app_data (team_slug, content, admin_password)
-                    VALUES ($1, $2, $3)
-                    ON CONFLICT (team_slug) DO NOTHING
-                 `, ['demo', content, '1234']); // Default password '1234'
-                console.log("🔄 Migrated ID=1 to team_slug='demo'");
+                    VALUES ('demo', $1, '1234')
+                `, [oldContent]);
+                console.log('   - Datos migrados a equipo "demo" con contraseña "1234"');
             }
-        } catch (e) {
-            // Likely schema already updated or 'id' column doesn't exist. Ignore.
-        }
 
+            console.log('✅ Migración completada!');
+        } else {
+            // New schema already exists or fresh install
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS app_data (
+                    team_slug VARCHAR(255) PRIMARY KEY,
+                    content JSONB NOT NULL,
+                    admin_password TEXT
+                )
+            `);
+            console.log('✅ Tabla app_data verificada (Multi-tenant schema)');
+        }
     } catch (error) {
         console.error('❌ Error inicializando DB:', error.message);
     }
