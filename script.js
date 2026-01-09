@@ -135,6 +135,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('brandingSloganInput').value = branding.slogan || '';
         getEl('brandingNameInput').value = branding.name || '';
 
+        // Initialize logo upload handler
+        window.initLogoUpload();
+
         // Show modal
         getEl('brandingModal').classList.remove('hidden');
     };
@@ -165,9 +168,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         alert('¡Personalización guardada!');
     };
 
-    // Handle logo file upload
-    document.addEventListener('DOMContentLoaded', () => {
-        const logoUpload = document.getElementById('brandingLogoUpload');
+    // Handle logo file upload - attach handler when needed
+    window.initLogoUpload = function () {
+        const logoUpload = getEl('brandingLogoUpload');
         if (logoUpload) {
             logoUpload.onchange = function (e) {
                 const file = e.target.files[0];
@@ -184,11 +187,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 reader.onload = function (event) {
                     const base64 = event.target.result;
                     getEl('brandingLogoImg').src = base64;
+                    console.log('Logo uploaded, preview updated');
                 };
                 reader.readAsDataURL(file);
             };
         }
-    });
+    };
 
     let currentTeam = 'main';
     let currentView = 'home';
