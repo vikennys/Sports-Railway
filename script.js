@@ -123,6 +123,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (logoEl) logoEl.src = branding.logo;
         if (nameEl) nameEl.textContent = branding.name;
         if (sloganEl) sloganEl.textContent = branding.slogan;
+
+        // Also update team name in Home and Gallery views
+        const homeNameEl = getEl('homeTeamName');
+        const galleryNameEl = getEl('galleryTeamName');
+        if (homeNameEl) homeNameEl.textContent = branding.name;
+        if (galleryNameEl) galleryNameEl.textContent = branding.name;
     }
 
     // --- Branding Editor Functions ---
@@ -3943,6 +3949,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 // --- Super Admin Logic (SaaS) ---
 document.addEventListener('DOMContentLoaded', () => {
     const saForm = document.getElementById('createTeamForm');
+
+    // Slug preview updater
+    const slugInput = document.getElementById('sa_teamSlug');
+    const slugPreview = document.getElementById('slugPreview');
+    if (slugInput && slugPreview) {
+        slugInput.oninput = () => {
+            slugPreview.textContent = slugInput.value.toLowerCase() || 'tu-slug';
+        };
+    }
+
     if (saForm) {
         saForm.onsubmit = async (e) => {
             e.preventDefault();
@@ -3964,6 +3980,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     msg.innerHTML = `<span style="color:#2ecc71">✅ Equipo creado! Url: <a href="/?equipo=${slug}" style="color:white; text-decoration:underline;">/?equipo=${slug}</a></span>`;
                     msg.classList.remove('hidden');
                     saForm.reset();
+                    window.renderSATeamList(); // Refresh team list
                 } else {
                     msg.textContent = `❌ Error: ${data.error}`;
                     msg.style.color = '#ff4757';
@@ -3980,12 +3997,133 @@ document.addEventListener('DOMContentLoaded', () => {
     // Shortcut: Ctrl + Alt + S opens Super Admin
     document.addEventListener('keydown', (e) => {
         if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 's') {
-            const panel = document.getElementById('superAdminPanel');
-            if (panel) panel.classList.remove('hidden');
+            window.openSuperAdmin();
         }
     });
 });
 
-// Expose for console usage
-window.openSuperAdmin = () => document.getElementById('superAdminPanel')?.classList.remove('hidden');
+// Tab switching for Super Admin
+window.switchSATab = function (tab) {
+    const teamsTab = document.getElementById('saTeamsTab');
+    const createTab = document.getElementById('saCreateTab');
+    const tabs = document.querySelectorAll('.sa-tab');
 
+    tabs.forEach(t => {
+        t.style.color = 'rgba(255,255,255,0.5)';
+        t.style.borderBottomColor = 'transparent';
+    });
+
+    const activeTab = document.querySelector(`.sa-tab[data-tab="${tab}"]`);
+    if (activeTab) {
+        activeTab.style.color = 'white';
+        activeTab.style.borderBottomColor = 'var(--primary-accent)';
+    }
+
+    if (tab === 'teams') {
+        teamsTab.classList.remove('hidden');
+        createTab.classList.add('hidden');
+        window.renderSATeamList();
+    } else {
+        teamsTab.classList.add('hidden');
+        createTab.classList.remove('hidden');
+    }
+};
+
+// Render team list for Super Admin
+window.renderSATeamList = function () {
+    const list = document.getElementById('saTeamsList');
+    const noTeams = document.getElementById('saNoTeams');
+    if (!list) return;
+
+    // Get teams from local tabs (main and academy are built-in)
+    const teams = [
+        { slug: 'main', name: 'CD Real Sport (Principal)', isBuiltIn: true },
+        { slug: 'academy', name: 'Real Sport Academy', isBuiltIn: true }
+    ];
+
+    list.innerHTML = '';
+
+    if (teams.length === 0) {
+        noTeams?.classList.remove('hidden');
+        return;
+    }
+
+    noTeams?.classList.add('hidden');
+
+    teams.forEach(team => {
+        const card = document.createElement('div');
+        card.style.cssText = 'display: flex; align-items: center; gap: 15px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);';
+
+        const isCurrentTeam = (typeof currentTeam !== 'undefined' && team.slug === currentTeam) ||
+            (typeof window.TEAM_SLUG !== 'undefined' && team.slug === window.TEAM_SLUG);
+
+        card.innerHTML = `
+            <div style="width: 45px; height: 45px; border-radius: 10px; background: linear-gradient(135deg, var(--primary-accent), #0066ff); display: flex; align-items: center; justify-content: center;">
+                <i class="ph-bold ph-shield" style="font-size: 20px; color: white;"></i>
+            </div>
+            <div style="flex: 1;">
+                <div style="font-weight: 600; color: white;">${team.name}</div>
+                <div style="font-size: 11px; color: var(--text-muted);">/?equipo=${team.slug}</div>
+            </div>
+            <div style="display: flex; gap: 8px;">
+                ${isCurrentTeam ?
+                '<span style="padding: 4px 10px; background: var(--primary-accent); border-radius: 12px; font-size: 11px; color: white;">Activo</span>' :
+                `<a href="/?equipo=${team.slug}" class="action-btn secondary small" style="padding: 6px 12px; text-decoration: none;">
+                        <i class="ph-bold ph-arrow-right"></i> Ir
+                    </a>`
+            }
+            </div>
+        `;
+        list.appendChild(card);
+    });
+};
+
+// Enhanced open Super Admin
+window.openSuperAdmin = function () {
+    const panel = document.getElementById('superAdminPanel');
+    if (panel) {
+        panel.classList.remove('hidden');
+        // Reset to login screen (security)
+        document.getElementById('saLoginScreen')?.classList.remove('hidden');
+        document.getElementById('saMainContent')?.classList.add('hidden');
+        document.getElementById('saPasswordInput').value = '';
+        document.getElementById('saLoginError')?.classList.add('hidden');
+    }
+};
+
+// Close Super Admin and reset state
+window.closeSuperAdmin = function () {
+    const panel = document.getElementById('superAdminPanel');
+    if (panel) {
+        panel.classList.add('hidden');
+        // Reset state for security
+        document.getElementById('saLoginScreen')?.classList.remove('hidden');
+        document.getElementById('saMainContent')?.classList.add('hidden');
+        document.getElementById('saPasswordInput').value = '';
+    }
+};
+
+// Super Admin Password Configuration
+// CAMBIAR ESTA CONTRASEÑA POR UNA SEGURA
+const SUPER_ADMIN_PASSWORD = 'viken2026';
+
+// Verify Super Admin Password
+window.verifySuperAdminPass = function (e) {
+    e.preventDefault();
+    const inputPass = document.getElementById('saPasswordInput').value;
+    const errorDiv = document.getElementById('saLoginError');
+
+    if (inputPass === SUPER_ADMIN_PASSWORD) {
+        // Authentication successful
+        document.getElementById('saLoginScreen')?.classList.add('hidden');
+        document.getElementById('saMainContent')?.classList.remove('hidden');
+        window.switchSATab('teams');
+        errorDiv?.classList.add('hidden');
+    } else {
+        // Wrong password
+        errorDiv?.classList.remove('hidden');
+        document.getElementById('saPasswordInput').value = '';
+        document.getElementById('saPasswordInput').focus();
+    }
+    return false;
+};

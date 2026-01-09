@@ -188,7 +188,7 @@
         <!-- NEW HOME VIEW -->
         <div id="homeView" class="view-container">
             <div class="home-hero glass-panel" style="padding:30px; text-align:center; margin-bottom:20px;">
-                <h2 style="font-size:2rem; margin-bottom:10px;">CD Real Sport</h2>
+                <h2 id="homeTeamName" style="font-size:2rem; margin-bottom:10px;">CD Real Sport</h2>
                 <p class="season-tag" style="font-size:14px; opacity:0.8;">Hub Oficial & Noticias</p>
 
                 <div class="home-actions"
@@ -731,7 +731,7 @@
                     <div class="hero-fc-content">
                         <div class="hero-text">
                             <h2>GALERÍA OFICIAL</h2>
-                            <h1 class="gradient-text-fc">CD Real Sport</h1>
+                            <h1 id="galleryTeamName" class="gradient-text-fc">CD Real Sport</h1>
                             <p>MOMENTOS LEGENDARIOS</p>
                         </div>
                         <div class="hero-logo-shield">
@@ -1547,37 +1547,106 @@
 
     <!-- Super Admin Panel (SaaS Management) -->
     <div id="superAdminPanel" class="modal-overlay hidden" style="z-index: 5000;">
-        <div class="modal-content glass-panel auth-modal">
+        <div class="modal-content glass-panel" style="max-width: 550px; max-height: 85vh; overflow-y: auto;">
             <div class="modal-header">
-                <h3><i class="ph-fill ph-crown" style="color:#ffd700;"></i> Super Admin (SaaS)</h3>
-                <button class="close-btn"
-                    onclick="document.getElementById('superAdminPanel').classList.add('hidden')"><i
-                        class="ph-bold ph-x"></i></button>
+                <h3><i class="ph-fill ph-crown" style="color:#ffd700;"></i> Panel Super Admin</h3>
+                <button class="close-btn" onclick="window.closeSuperAdmin()"><i class="ph-bold ph-x"></i></button>
             </div>
-            <form id="createTeamForm" class="modal-form" style="display:grid; gap:15px; padding:10px;">
-                <div class="form-group">
-                    <label>Nombre del Equipo</label>
-                    <input type="text" id="sa_teamName" class="glass-input" placeholder="Ej: Real Sport" required>
+
+            <!-- Login Screen (shown first) -->
+            <div id="saLoginScreen" style="padding: 30px; text-align: center;">
+                <div style="margin-bottom: 25px;">
+                    <i class="ph-duotone ph-shield-check"
+                        style="font-size: 4rem; color: var(--primary-accent); opacity: 0.8;"></i>
+                    <p style="margin-top: 15px; color: var(--text-muted);">Introduce tu contraseña de Super Admin</p>
                 </div>
-                <div class="form-group">
-                    <label>Slug URL (ID único)</label>
-                    <input type="text" id="sa_teamSlug" class="glass-input" placeholder="Ej: real-sport" required
-                        pattern="[a-z0-9-]+" title="Solo minúsculas, números y guiones">
+                <form id="saLoginForm" onsubmit="return window.verifySuperAdminPass(event)">
+                    <div class="form-group" style="margin-bottom: 15px;">
+                        <input type="password" id="saPasswordInput" class="glass-input" placeholder="Contraseña maestra"
+                            required style="width: 100%; text-align: center; font-size: 16px; padding: 15px;">
+                    </div>
+                    <div id="saLoginError" class="hidden" style="color: #ff4757; font-size: 13px; margin-bottom: 15px;">
+                        <i class="ph-bold ph-warning"></i> Contraseña incorrecta
+                    </div>
+                    <button type="submit" class="action-btn primary" style="width: 100%;">
+                        <i class="ph-bold ph-sign-in"></i> Acceder
+                    </button>
+                </form>
+            </div>
+
+            <!-- Main Content (hidden until authenticated) -->
+            <div id="saMainContent" class="hidden">
+                <!-- Tabs -->
+                <div class="sa-tabs"
+                    style="display: flex; border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 15px;">
+                    <button class="sa-tab active" data-tab="teams" onclick="window.switchSATab('teams')"
+                        style="flex:1; padding: 12px; background: none; border: none; color: white; cursor: pointer; border-bottom: 2px solid var(--primary-accent);">
+                        <i class="ph-bold ph-users-three"></i> Mis Equipos
+                    </button>
+                    <button class="sa-tab" data-tab="create" onclick="window.switchSATab('create')"
+                        style="flex:1; padding: 12px; background: none; border: none; color: rgba(255,255,255,0.5); cursor: pointer; border-bottom: 2px solid transparent;">
+                        <i class="ph-bold ph-plus-circle"></i> Crear Nuevo
+                    </button>
                 </div>
-                <div class="form-group">
-                    <label>Contraseña Admin</label>
-                    <input type="password" id="sa_adminPass" class="glass-input"
-                        placeholder="Contraseña Maestra del Equipo" required>
+
+                <!-- Teams List Tab -->
+                <div id="saTeamsTab" style="padding: 10px;">
+                    <div id="saTeamsList" style="display: grid; gap: 12px;">
+                        <!-- Team cards injected by JS -->
+                    </div>
+                    <div id="saNoTeams" class="hidden"
+                        style="text-align: center; padding: 30px; color: var(--text-muted);">
+                        <i class="ph-duotone ph-folder-open" style="font-size: 3rem; opacity: 0.3;"></i>
+                        <p style="margin-top: 10px;">No hay equipos registrados</p>
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label>Clave Maestra (Seguridad)</label>
-                    <input type="password" id="sa_superSecret" class="glass-input" placeholder="Clave secreta" required>
+
+                <!-- Create Team Tab -->
+                <div id="saCreateTab" class="hidden" style="padding: 10px;">
+                    <form id="createTeamForm" class="modal-form" style="display:grid; gap:15px;">
+                        <div class="form-group">
+                            <label>Nombre del Equipo</label>
+                            <input type="text" id="sa_teamName" class="glass-input" placeholder="Ej: Real Sport"
+                                required>
+                        </div>
+                        <div class="form-group">
+                            <label>Slug URL (ID único)</label>
+                            <input type="text" id="sa_teamSlug" class="glass-input" placeholder="Ej: real-sport"
+                                required pattern="[a-z0-9-]+" title="Solo minúsculas, números y guiones">
+                            <small style="color: var(--text-muted); font-size: 11px;">Este será el identificador en la
+                                URL:
+                                /?equipo=<span id="slugPreview">tu-slug</span></small>
+                        </div>
+                        <div class="form-group">
+                            <label>Contraseña Admin</label>
+                            <input type="password" id="sa_adminPass" class="glass-input"
+                                placeholder="Contraseña del equipo" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Clave Super Admin</label>
+                            <input type="password" id="sa_superSecret" class="glass-input"
+                                placeholder="Tu clave maestra" required>
+                        </div>
+                        <button type="submit" class="action-btn success" style="width:100%;">
+                            <i class="ph-bold ph-plus-circle"></i> Crear Equipo
+                        </button>
+                        <div id="sa_message" class="hidden" style="margin-top:10px; font-size:12px; text-align:center;">
+                        </div>
+                    </form>
                 </div>
-                <button type="submit" class="action-btn success" style="width:100%;">
-                    <i class="ph-bold ph-plus-circle"></i> Crear Nuevo Equipo
-                </button>
-                <div id="sa_message" class="hidden" style="margin-top:10px; font-size:12px; text-align:center;"></div>
-            </form>
+
+                <!-- Quick Info -->
+                <div style="padding: 15px; border-top: 1px solid rgba(255,255,255,0.1); margin-top: 15px;">
+                    <div
+                        style="display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 12px;">
+                        <i class="ph-duotone ph-info"></i>
+                        <span>Atajo: <kbd
+                                style="background: rgba(255,255,255,0.1); padding: 2px 6px; border-radius: 4px;">Ctrl +
+                                Alt
+                                + S</kbd></span>
+                    </div>
+                </div>
+            </div> <!-- Close saMainContent -->
         </div>
     </div>
 
@@ -1585,7 +1654,8 @@
     <div id="brandingModal" class="modal-overlay hidden" style="z-index: 4500;">
         <div class="modal-content glass-panel" style="max-width: 450px;">
             <div class="modal-header">
-                <h3><i class="ph-duotone ph-paint-brush" style="color: var(--primary-accent);"></i> Personalizar Equipo
+                <h3><i class="ph-duotone ph-paint-brush" style="color: var(--primary-accent);"></i> Personalizar
+                    Equipo
                 </h3>
                 <button class="close-btn" onclick="document.getElementById('brandingModal').classList.add('hidden')">
                     <i class="ph-bold ph-x"></i>
@@ -1595,7 +1665,8 @@
                 <!-- Team Name Display -->
                 <div style="text-align: center; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 12px;">
                     <span id="brandingTeamLabel"
-                        style="font-size: 1.2rem; font-weight: 600; color: var(--primary-accent);">CD Real Sport</span>
+                        style="font-size: 1.2rem; font-weight: 600; color: var(--primary-accent);">CD Real
+                        Sport</span>
                 </div>
 
                 <!-- Logo Upload -->
