@@ -99,6 +99,97 @@ document.addEventListener('DOMContentLoaded', async () => {
     let calendarData = { main: [], academy: [] };
     let registeredUsers = [];
 
+    // --- Team Branding Configuration ---
+    let teamBranding = {
+        main: {
+            name: 'CD Real Sport',
+            logo: 'uploaded_image_1766694311147.jpg',
+            slogan: 'Ningún jugador es tan bueno como todos juntos'
+        },
+        academy: {
+            name: 'Real Sport Academy',
+            logo: 'uploaded_image_1766694311147.jpg', // Can be changed to a different logo
+            slogan: 'Formando campeones del futuro'
+        }
+    };
+
+    // Update header branding when team changes
+    function updateTeamBranding() {
+        const branding = teamBranding[currentTeam] || teamBranding.main;
+        const logoEl = getEl('teamLogoImg');
+        const nameEl = getEl('teamNameDisplay');
+        const sloganEl = getEl('teamSloganDisplay');
+
+        if (logoEl) logoEl.src = branding.logo;
+        if (nameEl) nameEl.textContent = branding.name;
+        if (sloganEl) sloganEl.textContent = branding.slogan;
+    }
+
+    // --- Branding Editor Functions ---
+    window.openBrandingEditor = function () {
+        const branding = teamBranding[currentTeam] || teamBranding.main;
+
+        // Populate modal with current values
+        getEl('brandingTeamLabel').textContent = currentTeam === 'main' ? 'CD Real Sport' : 'Real Sport Academy';
+        getEl('brandingLogoImg').src = branding.logo;
+        getEl('brandingSloganInput').value = branding.slogan || '';
+        getEl('brandingNameInput').value = branding.name || '';
+
+        // Show modal
+        getEl('brandingModal').classList.remove('hidden');
+    };
+
+    window.saveBranding = async function () {
+        const newSlogan = getEl('brandingSloganInput').value.trim();
+        const newName = getEl('brandingNameInput').value.trim();
+        const logoImg = getEl('brandingLogoImg').src;
+
+        // Update branding data
+        if (!teamBranding[currentTeam]) {
+            teamBranding[currentTeam] = { name: '', logo: '', slogan: '' };
+        }
+
+        if (newSlogan) teamBranding[currentTeam].slogan = newSlogan;
+        if (newName) teamBranding[currentTeam].name = newName;
+        if (logoImg) teamBranding[currentTeam].logo = logoImg;
+
+        // Update header immediately
+        updateTeamBranding();
+
+        // Save to server
+        await saveData();
+
+        // Close modal
+        getEl('brandingModal').classList.add('hidden');
+
+        alert('¡Personalización guardada!');
+    };
+
+    // Handle logo file upload
+    document.addEventListener('DOMContentLoaded', () => {
+        const logoUpload = document.getElementById('brandingLogoUpload');
+        if (logoUpload) {
+            logoUpload.onchange = function (e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                // Check file size (max 2MB)
+                if (file.size > 2 * 1024 * 1024) {
+                    alert('El archivo es demasiado grande. Máximo 2MB.');
+                    return;
+                }
+
+                // Convert to base64 for preview and storage
+                const reader = new FileReader();
+                reader.onload = function (event) {
+                    const base64 = event.target.result;
+                    getEl('brandingLogoImg').src = base64;
+                };
+                reader.readAsDataURL(file);
+            };
+        }
+    });
+
     let currentTeam = 'main';
     let currentView = 'home';
     let matchLimit = 5;
@@ -185,6 +276,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             window.newsData = data.news || []; // Added News Data
 
+            // Load team branding (merge with defaults to preserve structure)
+            if (data.branding) {
+                if (data.branding.main) {
+                    teamBranding.main = { ...teamBranding.main, ...data.branding.main };
+                }
+                if (data.branding.academy) {
+                    teamBranding.academy = { ...teamBranding.academy, ...data.branding.academy };
+                }
+            }
+
             // --- CLEANUP: Remove "Capitán Demo" (cache) ---
             const cleanupDemo = (team) => {
                 if (!savedSquadData[team]) return;
@@ -235,15 +336,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             photocall: photocallData,
             calendar: calendarData,
             tactics: tacticsData,
-            tactics: tacticsData,
             tacticsLib: tacticsLibrary, // Save Library
-            stickers: stickersDB, // Save Stickers -- NEW
+            stickers: stickersDB, // Save Stickers
             rivals: rivalsData,
             users: registeredUsers,
             onlineUsers: onlineUsersMap,
             profiles: userProfiles,
             liveStream: window.liveStream,
-            news: window.newsData // Added News Save
+            news: window.newsData,
+            branding: teamBranding // Save team branding
         };
 
         try {
@@ -3795,6 +3896,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btn && btn.dataset.view === 'album') {
             window.initAlbum();
         }
+
+        // Team Tab Switch - Update branding when changing teams
+        const tabBtn = e.target.closest('.tab-btn');
+        if (tabBtn && tabBtn.dataset.team) {
+            const newTeam = tabBtn.dataset.team;
+            if (newTeam !== currentTeam) {
+                currentTeam = newTeam;
+
+                // Update tab active state
+                document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+                tabBtn.classList.add('active');
+
+                // Update header branding
+                updateTeamBranding();
+
+                // Re-render current view with new team data
+                renderApp();
+            }
+        }
     });
 
     // Auto-load if refresh on album
@@ -3810,6 +3930,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Init Logic
     console.log("Attaching listeners...");
     await syncData();
+    updateTeamBranding(); // Initialize header branding
     const last = localStorage.getItem('lastView');
     if (last && getEl(last + 'View')) switchView(last);
     else renderApp();
