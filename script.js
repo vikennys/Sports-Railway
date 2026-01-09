@@ -704,9 +704,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     window.isAdminCheck = function () {
-        if (currentUser === 'admin1' && currentTeam === 'main') return true;
-        if (currentUser === 'admin2' && currentTeam === 'academy') return true;
-        return false;
+        // Single admin user can manage both teams
+        return currentUser === 'admin';
     };
 
     // --- Auth Handlers ---

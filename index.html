@@ -1301,10 +1301,12 @@
                 <div id="adminLoginFormContent">
                     <div class="form-group">
                         <label>Administrador</label>
-                        <select id="userSelect" class="auth-input">
-                            <option value="admin1">Admin Real Sport (Principal)</option>
-                            <option value="admin2">Admin Academy (Academia)</option>
-                        </select>
+                        <div class="auth-input"
+                            style="background: rgba(255,255,255,0.05); display:flex; align-items:center; gap:10px;">
+                            <i class="ph-bold ph-shield-star" style="color: var(--primary-accent);"></i>
+                            <span>Administrador del Club</span>
+                        </div>
+                        <input type="hidden" id="userSelect" value="admin">
                     </div>
                 </div>
 
