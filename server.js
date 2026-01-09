@@ -146,9 +146,10 @@ app.post('/api/admin/create-team', async (req, res) => {
     if (!pool) return res.status(503).json({ error: 'DB not configured' });
 
     const { name, slug, password, superSecret } = req.body;
+    const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
 
-    // Simple Super Admin protection
-    if (superSecret !== 'VIKE_ADMIN_MASTER') { // Hardcoded for simplicity as requested
+    // Super Admin protection
+    if (superSecret !== SUPER_ADMIN_PASSWORD) {
         return res.status(403).json({ error: 'Unauthorized' });
     }
 
@@ -164,6 +165,95 @@ app.post('/api/admin/create-team', async (req, res) => {
     } catch (e) {
         console.error('❌ Create Team Error:', e.message);
         res.status(400).json({ error: 'Error creating team (Slug might exist)' });
+    }
+});
+
+// GET /api/admin/teams - Listar todos los equipos
+app.get('/api/admin/teams', async (req, res) => {
+    if (!pool) return res.status(503).json({ error: 'DB not configured' });
+
+    try {
+        const result = await pool.query(`
+            SELECT team_slug, content->>'appName' as name 
+            FROM app_data 
+            ORDER BY team_slug
+        `);
+
+        const teams = result.rows.map(row => ({
+            slug: row.team_slug,
+            name: row.name || row.team_slug
+        }));
+
+        res.json({ success: true, teams });
+    } catch (e) {
+        console.error('❌ List Teams Error:', e.message);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// PUT /api/admin/teams/:slug - Actualizar equipo
+app.put('/api/admin/teams/:slug', async (req, res) => {
+    if (!pool) return res.status(503).json({ error: 'DB not configured' });
+
+    const { slug } = req.params;
+    const { name, password, token } = req.body;
+
+    // Verify session token (basic check)
+    if (!token) {
+        return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    try {
+        // Update team name in content
+        if (name) {
+            await pool.query(`
+                UPDATE app_data 
+                SET content = content || $1::jsonb
+                WHERE team_slug = $2
+            `, [JSON.stringify({ appName: name }), slug]);
+        }
+
+        // Update password if provided
+        if (password) {
+            await pool.query(`
+                UPDATE app_data 
+                SET admin_password = $1
+                WHERE team_slug = $2
+            `, [password, slug]);
+        }
+
+        console.log(`📝 Equipo actualizado: ${slug}`);
+        res.json({ success: true });
+    } catch (e) {
+        console.error('❌ Update Team Error:', e.message);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// DELETE /api/admin/teams/:slug - Eliminar equipo
+app.delete('/api/admin/teams/:slug', async (req, res) => {
+    if (!pool) return res.status(503).json({ error: 'DB not configured' });
+
+    const { slug } = req.params;
+    const token = req.headers['x-sa-token'];
+
+    // Verify session token
+    if (!token) {
+        return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    // Prevent deleting built-in teams
+    if (slug === 'main' || slug === 'academy') {
+        return res.status(400).json({ error: 'Cannot delete built-in teams' });
+    }
+
+    try {
+        await pool.query('DELETE FROM app_data WHERE team_slug = $1', [slug]);
+        console.log(`🗑️ Equipo eliminado: ${slug}`);
+        res.json({ success: true });
+    } catch (e) {
+        console.error('❌ Delete Team Error:', e.message);
+        res.status(500).json({ error: e.message });
     }
 });
 

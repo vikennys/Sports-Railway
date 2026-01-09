@@ -4029,53 +4029,112 @@ window.switchSATab = function (tab) {
     }
 };
 
-// Render team list for Super Admin
-window.renderSATeamList = function () {
+// Render team list for Super Admin (fetches from server)
+window.renderSATeamList = async function () {
     const list = document.getElementById('saTeamsList');
     const noTeams = document.getElementById('saNoTeams');
     if (!list) return;
 
-    // Get teams from local tabs (main and academy are built-in)
-    const teams = [
-        { slug: 'main', name: 'CD Real Sport (Principal)', isBuiltIn: true },
-        { slug: 'academy', name: 'Real Sport Academy', isBuiltIn: true }
-    ];
+    // Show loading
+    list.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-muted);"><i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i> Cargando equipos...</div>';
 
-    list.innerHTML = '';
+    try {
+        const response = await fetch('/api/admin/teams');
+        const data = await response.json();
 
-    if (teams.length === 0) {
-        noTeams?.classList.remove('hidden');
-        return;
+        if (!data.success || !data.teams || data.teams.length === 0) {
+            list.innerHTML = '';
+            noTeams?.classList.remove('hidden');
+            return;
+        }
+
+        noTeams?.classList.add('hidden');
+        list.innerHTML = '';
+
+        data.teams.forEach(team => {
+            const card = document.createElement('div');
+            card.style.cssText = 'display: flex; align-items: center; gap: 15px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 10px;';
+
+            const isBuiltIn = team.slug === 'main' || team.slug === 'academy';
+
+            card.innerHTML = `
+                <div style="width: 45px; height: 45px; border-radius: 10px; background: linear-gradient(135deg, ${isBuiltIn ? 'var(--primary-accent)' : '#7c3aed'}, #0066ff); display: flex; align-items: center; justify-content: center;">
+                    <i class="ph-bold ph-${isBuiltIn ? 'shield' : 'users'}" style="font-size: 20px; color: white;"></i>
+                </div>
+                <div style="flex: 1; min-width: 0;">
+                    <div style="font-weight: 600; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${team.name || team.slug}</div>
+                    <div style="font-size: 11px; color: var(--text-muted);">/?equipo=${team.slug}</div>
+                </div>
+                <div style="display: flex; gap: 6px; flex-shrink: 0;">
+                    <button onclick="window.editTeam('${team.slug}', '${team.name || team.slug}')" class="icon-btn" title="Editar" style="width: 32px; height: 32px; background: rgba(255,255,255,0.1); border: none; border-radius: 8px; color: white; cursor: pointer;">
+                        <i class="ph-bold ph-pencil"></i>
+                    </button>
+                    ${!isBuiltIn ? `
+                    <button onclick="window.deleteTeam('${team.slug}')" class="icon-btn" title="Eliminar" style="width: 32px; height: 32px; background: rgba(255,71,87,0.2); border: none; border-radius: 8px; color: #ff4757; cursor: pointer;">
+                        <i class="ph-bold ph-trash"></i>
+                    </button>` : ''}
+                    <a href="/?equipo=${team.slug}" class="action-btn secondary small" style="padding: 6px 12px; text-decoration: none;">
+                        <i class="ph-bold ph-arrow-right"></i>
+                    </a>
+                </div>
+            `;
+            list.appendChild(card);
+        });
+    } catch (err) {
+        console.error('Error loading teams:', err);
+        list.innerHTML = '<div style="text-align: center; padding: 20px; color: #ff4757;"><i class="ph-bold ph-warning"></i> Error al cargar equipos</div>';
     }
+};
 
-    noTeams?.classList.add('hidden');
+// Edit team
+window.editTeam = function (slug, currentName) {
+    const newName = prompt('Nuevo nombre del equipo:', currentName);
+    if (!newName || newName === currentName) return;
 
-    teams.forEach(team => {
-        const card = document.createElement('div');
-        card.style.cssText = 'display: flex; align-items: center; gap: 15px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);';
+    const newPassword = prompt('Nueva contraseña (dejar vacío para mantener actual):');
 
-        const isCurrentTeam = (typeof currentTeam !== 'undefined' && team.slug === currentTeam) ||
-            (typeof window.TEAM_SLUG !== 'undefined' && team.slug === window.TEAM_SLUG);
+    const token = sessionStorage.getItem('saToken');
 
-        card.innerHTML = `
-            <div style="width: 45px; height: 45px; border-radius: 10px; background: linear-gradient(135deg, var(--primary-accent), #0066ff); display: flex; align-items: center; justify-content: center;">
-                <i class="ph-bold ph-shield" style="font-size: 20px; color: white;"></i>
-            </div>
-            <div style="flex: 1;">
-                <div style="font-weight: 600; color: white;">${team.name}</div>
-                <div style="font-size: 11px; color: var(--text-muted);">/?equipo=${team.slug}</div>
-            </div>
-            <div style="display: flex; gap: 8px;">
-                ${isCurrentTeam ?
-                '<span style="padding: 4px 10px; background: var(--primary-accent); border-radius: 12px; font-size: 11px; color: white;">Activo</span>' :
-                `<a href="/?equipo=${team.slug}" class="action-btn secondary small" style="padding: 6px 12px; text-decoration: none;">
-                        <i class="ph-bold ph-arrow-right"></i> Ir
-                    </a>`
+    fetch(`/api/admin/teams/${slug}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newName, password: newPassword || undefined, token })
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                alert('✅ Equipo actualizado');
+                window.renderSATeamList();
+            } else {
+                alert('❌ Error: ' + (data.error || 'No se pudo actualizar'));
             }
-            </div>
-        `;
-        list.appendChild(card);
-    });
+        })
+        .catch(err => alert('❌ Error de conexión'));
+};
+
+// Delete team
+window.deleteTeam = function (slug) {
+    if (!confirm(`¿Estás seguro de eliminar el equipo "${slug}"? Esta acción no se puede deshacer.`)) return;
+
+    const token = sessionStorage.getItem('saToken');
+
+    fetch(`/api/admin/teams/${slug}`, {
+        method: 'DELETE',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-sa-token': token
+        }
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                alert('✅ Equipo eliminado');
+                window.renderSATeamList();
+            } else {
+                alert('❌ Error: ' + (data.error || 'No se pudo eliminar'));
+            }
+        })
+        .catch(err => alert('❌ Error de conexión'));
 };
 
 // Enhanced open Super Admin
