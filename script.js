@@ -4103,27 +4103,52 @@ window.closeSuperAdmin = function () {
     }
 };
 
-// Super Admin Password Configuration
-// CAMBIAR ESTA CONTRASEÑA POR UNA SEGURA
-const SUPER_ADMIN_PASSWORD = 'viken2026';
-
-// Verify Super Admin Password
-window.verifySuperAdminPass = function (e) {
+// Verify Super Admin Password (Server-Side)
+window.verifySuperAdminPass = async function (e) {
     e.preventDefault();
     const inputPass = document.getElementById('saPasswordInput').value;
     const errorDiv = document.getElementById('saLoginError');
+    const submitBtn = document.querySelector('#saLoginForm button[type="submit"]');
 
-    if (inputPass === SUPER_ADMIN_PASSWORD) {
-        // Authentication successful
-        document.getElementById('saLoginScreen')?.classList.add('hidden');
-        document.getElementById('saMainContent')?.classList.remove('hidden');
-        window.switchSATab('teams');
-        errorDiv?.classList.add('hidden');
-    } else {
-        // Wrong password
+    // Show loading state
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="ph-bold ph-spinner"></i> Verificando...';
+    }
+
+    try {
+        const response = await fetch('/api/auth/super-admin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: inputPass })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            // Authentication successful
+            document.getElementById('saLoginScreen')?.classList.add('hidden');
+            document.getElementById('saMainContent')?.classList.remove('hidden');
+            window.switchSATab('teams');
+            errorDiv?.classList.add('hidden');
+            // Store token for session (optional for future API calls)
+            sessionStorage.setItem('saToken', data.token);
+        } else {
+            // Wrong password
+            errorDiv?.classList.remove('hidden');
+            document.getElementById('saPasswordInput').value = '';
+            document.getElementById('saPasswordInput').focus();
+        }
+    } catch (err) {
+        console.error('Super Admin auth error:', err);
+        errorDiv.innerHTML = '<i class="ph-bold ph-warning"></i> Error de conexión';
         errorDiv?.classList.remove('hidden');
-        document.getElementById('saPasswordInput').value = '';
-        document.getElementById('saPasswordInput').focus();
+    } finally {
+        // Reset button
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="ph-bold ph-sign-in"></i> Acceder';
+        }
     }
     return false;
 };

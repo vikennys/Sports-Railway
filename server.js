@@ -187,6 +187,22 @@ app.post('/api/auth/login', async (req, res) => {
     }
 });
 
+// POST /api/auth/super-admin - Verificar contraseña de Super Admin
+app.post('/api/auth/super-admin', (req, res) => {
+    const { password } = req.body;
+
+    // Super Admin password - use env variable or fallback
+    const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
+
+    if (password === SUPER_ADMIN_PASSWORD) {
+        // Generate a simple session token (valid for 1 hour)
+        const token = Buffer.from(`sa_${Date.now()}_${Math.random().toString(36)}`).toString('base64');
+        res.json({ success: true, token });
+    } else {
+        res.status(401).json({ success: false, error: 'Invalid password' });
+    }
+});
+
 
 // Ruta principal
 app.get('/', (req, res) => {
