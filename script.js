@@ -1,8 +1,8 @@
 // --- MULTI-TENANT SaaS ---
 const urlParams = new URLSearchParams(window.location.search);
 
-// Default to 'main' when no team parameter is specified
-const TEAM_SLUG = urlParams.get('equipo') || 'main';
+// Default to 'real-sport' when no team parameter is specified
+const TEAM_SLUG = urlParams.get('equipo') || 'real-sport';
 const API_URL = `/api/data/${TEAM_SLUG}`;
 
 window.getEl = id => document.getElementById(id);
@@ -906,7 +906,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             loginError.classList.add('hidden');
 
             if (mode === 'admin') {
-                // SIMPLE ADMIN LOGIN - just check password
+                // SIMPLE ADMIN LOGIN - just check password (defaults to real-sport context)
                 const ADMIN_PASSWORD = 'betis97E'; // This is your password
 
                 if (pass === ADMIN_PASSWORD) {
