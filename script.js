@@ -90,7 +90,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let savedSquadData = { main: [], academy: [] };
     let playerStatsManual = {};
     let attendance = {};
-    let setPieces = { main: [], academy: [] }; // Restored
+    let setPieces = { main: [], academy: [] };
     let photocallData = { main: [], academy: [] };
     let onlineUsersMap = {}; // New: { "user": timestamp }
     let tacticsData = { main: [], academy: [] };
@@ -108,7 +108,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         },
         academy: {
             name: 'Real Sport Academy',
-            logo: 'uploaded_image_1766694311147.jpg', // Can be changed to a different logo
+            logo: 'uploaded_image_1766694311147.jpg',
             slogan: 'Formando campeones del futuro'
         }
     };
@@ -248,8 +248,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             setPieces = data.setPieces || { main: [], academy: [] };
             photocallData = data.photocall || { main: [], academy: [] };
             calendarData = data.calendar || { main: [], academy: [] };
-            calendarData = data.calendar || { main: [], academy: [] };
-            tacticsData = data.tactics || { main: [], academy: [] };
             tacticsData = data.tactics || { main: [], academy: [] };
             tacticsLibrary = data.tacticsLib || []; // Init Library
             stickersDB = data.stickers || stickersDB || []; // Update Stickers from DB -- NEW
@@ -324,9 +322,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (tacticsData.main && Array.isArray(tacticsData.main) && !tacticsData.main[0]?.tokens) {
                 // Migration logic handled in defaults check or strict overwrite for dev
                 // tacticsData.main = window.getDefaultTactics(); 
-            }
-            if (tacticsData.academy && Array.isArray(tacticsData.academy) && !tacticsData.academy[0]?.tokens) {
-                // tacticsData.academy = window.getDefaultTactics();
             }
             renderApp();
             renderLiveHub(); // Init Live Stream Bindings
@@ -778,7 +773,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (signupBtn) signupBtn.classList.add('hidden');
             if (userProfile) userProfile.classList.remove('hidden');
             if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.remove('hidden');
-            if (userNameDisplay) userNameDisplay.textContent = currentUser.includes('admin') ? (currentUser === 'admin1' ? 'Sport Main' : 'Academy') : currentUser; // Restored original logic
+            if (userNameDisplay) userNameDisplay.textContent = currentUser.includes('admin') ? (currentUser === 'admin1' ? 'Sport Main' : 'Academy') : currentUser;
         } else {
             if (loginBtn) loginBtn.classList.remove('hidden');
             if (signupBtn) signupBtn.classList.remove('hidden');
@@ -1326,7 +1321,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!playerStatsList) return;
         playerStatsList.innerHTML = '';
 
-        // 1. Fetch & Merge Data
+        // 1. Fetch & Merge Data from BOTH teams for global club stats
         const mainSquad = savedSquadData['main'] || [];
         const academySquad = savedSquadData['academy'] || [];
 
@@ -1487,7 +1482,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         profName.textContent = currentUser;
 
-        // Find player in squad
+        // Find player in squad (search in both teams)
         const squad = (savedSquadData['main'] || []).concat(savedSquadData['academy'] || []);
         const player = squad.find(p => p.name === currentUser);
 
