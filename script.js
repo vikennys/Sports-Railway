@@ -1556,9 +1556,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.log("Viewing profile for:", name);
         currentProfileUser = name;
         // Manual switch view logic since direct call might be needed
-        const views = ['home', 'matches', 'squad', 'ranking', 'scouting', 'tacticas', 'perfil', 'calendar', 'photocall'];
-        views.forEach(v => {
-            const el = getEl(v + 'View');
+        // Comprehensive list of all top-level view IDs to hide
+        const viewIds = [
+            'homeView', 'matchesView', 'plantillaView',
+            'statsView', 'tacticasView', 'perfilView',
+            'ajustesView', 'scoutingView', 'rankingView', 'calendarView',
+            // Photocall & Tools
+            'photocallGallery', 'photocallTools', 'tool-matchday', 'tool-totw', 'tool-scouting'
+        ];
+
+        viewIds.forEach(id => {
+            const el = getEl(id);
             if (el) el.classList.add('hidden');
         });
         const target = getEl('perfilView');
@@ -2671,13 +2679,32 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- Navigation ---
     window.switchView = function (id) {
-        currentView = id;
-        localStorage.setItem('lastView', id); // Persistence
+        // Alias Mapping for robustness
+        const aliases = { 'squad': 'plantilla' };
+        const realId = aliases[id] || id;
+
+        currentView = realId; // Use real ID for logic
+        localStorage.setItem('lastView', realId); // Persistence
+
+        // Hide ALL view containers
         views.forEach(v => v.classList.add('hidden'));
-        const targetView = getEl(id + 'View');
+
+        // Ensure specific tool views are also closed if they are not the target
+        if (realId !== 'photocall') {
+            document.querySelectorAll('.media-tool-section').forEach(el => el.classList.add('hidden'));
+        }
+
+        const targetView = getEl(realId + 'View');
         if (targetView) targetView.classList.remove('hidden');
-        subNavBtns.forEach(b => b.classList.toggle('active', b.dataset.view === id));
-        if (id === 'calendar' || id === 'calendario') window.renderCalendar();
+
+        subNavBtns.forEach(b => {
+            // Handle alias in button state too
+            const view = b.dataset.view;
+            const isMatch = view === realId || aliases[view] === realId;
+            b.classList.toggle('active', isMatch);
+        });
+
+        if (realId === 'calendar' || realId === 'calendario') window.renderCalendar();
         if (id === 'simulacion') window.renderSimulacion(); // Create logic if missing
         if (id === 'tacticas') {
             window.renderTacticsBoard(); // Initialize players on field
