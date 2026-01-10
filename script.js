@@ -4765,19 +4765,53 @@ window.renderSAUsersList = function () {
 
     list.innerHTML = '';
     const users = registeredUsers || [];
+    const squad = savedSquadData.main || [];
+    const map = new Map();
 
-    const filtered = users.filter(u =>
-        (u.user || u.username || '').toLowerCase().includes(search)
+    // 1. Squad
+    squad.forEach(p => {
+        const key = p.name.toLowerCase();
+        if (!map.has(key)) map.set(key, { name: p.name, inSquad: true, isRegistered: false, userObj: null });
+        else map.get(key).inSquad = true;
+    });
+
+    // 2. Users
+    users.forEach(u => {
+        const name = u.user || u.username;
+        const key = name.toLowerCase();
+        if (!map.has(key)) map.set(key, { name: name, inSquad: false, isRegistered: true, userObj: u });
+        else {
+            const entry = map.get(key);
+            entry.isRegistered = true;
+            entry.userObj = u;
+        }
+    });
+
+    const filtered = Array.from(map.values()).filter(item =>
+        item.name.toLowerCase().includes(search)
     );
 
     if (filtered.length === 0) {
-        list.innerHTML = '<div style="text-align:center; color:#ccc; padding:20px;">No hay usuarios encontrados</div>';
+        list.innerHTML = '<div style="text-align:center; color:#ccc; padding:20px;">No hay resultados</div>';
         return;
     }
 
-    filtered.forEach(u => {
-        const name = u.user || u.username;
-        const pass = u.pass || '****';
+    filtered.forEach(item => {
+        const name = item.name;
+        const u = item.userObj;
+
+        let badge = '';
+        if (item.inSquad && item.isRegistered) {
+            badge = '<span style="background:rgba(0,255,128,0.2); color:#00ff80; padding:2px 8px; border-radius:10px; font-size:10px; border:1px solid rgba(0,255,128,0.3);">✅ Vinculado</span>';
+        } else if (item.isRegistered) {
+            badge = '<span style="background:rgba(0,210,255,0.2); color:#00d2ff; padding:2px 8px; border-radius:10px; font-size:10px; border:1px solid rgba(0,210,255,0.3);">👤 Solo Usuario</span>';
+        } else if (item.inSquad) {
+            badge = '<span style="background:rgba(255,159,67,0.2); color:#ff9f43; padding:2px 8px; border-radius:10px; font-size:10px; border:1px solid rgba(255,159,67,0.3);">⚽ Solo Plantilla</span>';
+        }
+
+        const pass = u ? (u.pass || '****') : '-';
+        const isAdmin = u && u.isAdmin;
+
         const card = document.createElement('div');
         card.className = 'sa-user-card glass-panel';
         card.style.display = 'flex';
@@ -4785,20 +4819,34 @@ window.renderSAUsersList = function () {
         card.style.justifyContent = 'space-between';
         card.style.padding = '10px';
 
+        let actions = '';
+        if (item.isRegistered) {
+            actions = `
+                <div style="display:flex; gap:5px;">
+                    <button onclick="window.editUser('${name}')" class="action-btn secondary small circle" style="color:#00d2ff; border-color:rgba(0,210,255,0.3);"><i class="ph-bold ph-pencil"></i></button>
+                    ${!isAdmin ? `<button onclick="window.deleteUser('${name}')" class="action-btn secondary small circle" style="color:#ff4757; border-color:rgba(255,71,87,0.3);"><i class="ph-bold ph-trash"></i></button>` : ''}
+                </div>
+             `;
+        } else {
+            actions = `<div style="opacity:0.5; font-size:10px; color:#aaa;">(No registrado)</div>`;
+        }
+
         card.innerHTML = `
             <div style="display:flex; align-items:center; gap:10px;">
-                <div class="user-avatar-sm" style="width:30px; height:30px; background:var(--primary-accent); border-radius:50%; display:flex; align-items:center; justify-content:center;">
-                    <i class="ph-bold ph-user" style="color:white;"></i>
+                <div class="user-avatar-sm" style="width:30px; height:30px; background:${item.inSquad ? 'var(--primary-accent)' : '#555'}; border-radius:50%; display:flex; align-items:center; justify-content:center;">
+                    <i class="ph-bold ${item.isRegistered ? 'ph-user' : 'ph-t-shirt'}" style="color:white;"></i>
                 </div>
                 <div>
-                    <div style="font-weight:bold; color:white;">${name}</div>
-                    <div style="font-size:11px; color:#aaa;">Pass: ${pass} ${u.isAdmin ? '<span style="color:#ffd700;">(Admin)</span>' : ''}</div>
+                    <div style="display:flex; align-items:center; gap:5px;">
+                        <span style="font-weight:bold; color:white;">${name}</span>
+                        ${badge}
+                    </div>
+                    <div style="font-size:11px; color:#aaa;">
+                        ${item.isRegistered ? `Pass: ${pass} ${isAdmin ? '<span style="color:#ffd700;">(Admin)</span>' : ''}` : 'Jugador en plantilla'}
+                    </div>
                 </div>
             </div>
-            <div style="display:flex; gap:5px;">
-                <button onclick="window.editUser('${name}')" class="action-btn secondary small circle" style="color:#00d2ff; border-color:rgba(0,210,255,0.3);"><i class="ph-bold ph-pencil"></i></button>
-                <button onclick="window.deleteUser('${name}')" class="action-btn secondary small circle" style="color:#ff4757; border-color:rgba(255,71,87,0.3);"><i class="ph-bold ph-trash"></i></button>
-            </div>
+            ${actions}
         `;
         list.appendChild(card);
     });
@@ -4882,9 +4930,9 @@ window.renderSATeamList = async function () {
             const isBuiltIn = team.slug === 'main' || team.slug === 'CDSports';
 
             card.innerHTML = `
-    < div style = "width: 45px; height: 45px; border-radius: 10px; background: linear-gradient(135deg, ${isBuiltIn ? 'var(--primary-accent)' : '#7c3aed'}, #0066ff); display: flex; align-items: center; justify-content: center;" >
-        <i class="ph-bold ph-${isBuiltIn ? 'shield' : 'users'}" style="font-size: 20px; color: white;"></i>
-                </div >
+                <div style="width: 45px; height: 45px; border-radius: 10px; background: linear-gradient(135deg, ${isBuiltIn ? 'var(--primary-accent)' : '#7c3aed'}, #0066ff); display: flex; align-items: center; justify-content: center;">
+                    <i class="ph-bold ph-${isBuiltIn ? 'shield' : 'users'}" style="font-size: 20px; color: white;"></i>
+                </div>
                 <div style="flex: 1; min-width: 0;">
                     <div style="font-weight: 600; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${team.name || team.slug}</div>
                     <div style="font-size: 11px; color: var(--text-muted);">/?equipo=${team.slug}</div>
