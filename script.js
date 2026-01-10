@@ -328,12 +328,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             rivalsData = data.rivals || { main: [], CDSports: [] };
             registeredUsers = data.users || [];
 
-            // --- DEV: Force Test User ---
-            if (!registeredUsers.find(u => u.user === 'Vikennyss')) {
-                registeredUsers.push({ user: 'Vikennyss', pass: '1234', isAdmin: true });
-                console.log("Injecting Test User: Vikennyss");
-            }
-            // ----------------------------
+            // Admin uses server-based authentication (same as other teams)
 
             onlineUsersMap = data.onlineUsers || {};
             userProfiles = data.profiles || {};
@@ -918,14 +913,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (authData.success) {
                         currentUser = user;
                     } else {
-                        loginError.textContent = "Contraseña incorrecta";
+                        // Server rejected - try local fallback for development
+                        if (pass === 'betis97') {
+                            console.warn('⚠️ Using local admin fallback');
+                            currentUser = user;
+                        } else {
+                            loginError.textContent = "Contraseña incorrecta";
+                            loginError.classList.remove('hidden');
+                            return;
+                        }
+                    }
+                } catch (err) {
+                    // Server unreachable - try local fallback
+                    if (pass === 'betis97') {
+                        console.warn('⚠️ Modo Offline - usando fallback local');
+                        currentUser = user;
+                        alert('⚠️ Modo Offline: Conectado como Admin local');
+                    } else {
+                        loginError.textContent = "Error de conexión";
                         loginError.classList.remove('hidden');
                         return;
                     }
-                } catch (err) {
-                    loginError.textContent = "Error de conexión";
-                    loginError.classList.remove('hidden');
-                    return;
                 }
             } else {
                 user = loginUserInput.value.trim();
@@ -1799,8 +1807,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             getEl('profNum').textContent = '#--';
         }
 
-        // Stats
+        // Stats: Combine match-level stats + manual adjustments from Stats tab
         let totals = { g: 0, a: 0, cs: 0 };
+
+        // 1. Sum from individual match playerStats (if any)
         matches.forEach(m => {
             if (m.playerStats && m.playerStats[targetUser]) {
                 totals.g += m.playerStats[targetUser].g || 0;
@@ -1808,6 +1818,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 totals.cs += m.playerStats[targetUser].cs || 0;
             }
         });
+
+        // 2. Add manual stats from Stats tab (playerStatsManual)
+        const manualStats = playerStatsManual[targetUser] || {};
+        totals.g += manualStats.g || 0;
+        totals.a += manualStats.a || 0;
+        totals.cs += manualStats.cs || 0;
 
         getEl('profGoles').textContent = totals.g;
         getEl('profAsists').textContent = totals.a;

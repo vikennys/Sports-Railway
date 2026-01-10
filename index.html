@@ -662,75 +662,7 @@
                 </button>
             </div>
 
-            <!-- Sticker Admin Modal -->
-            <div id="stickerAdminModal" class="modal-overlay hidden">
-                <div class="modal-content glass-panel" style="max-width:500px;">
-                    <div class="modal-header">
-                        <h3><i class="ph-duotone ph-cards"></i> Editor de Cromos</h3>
-                        <button onclick="document.getElementById('stickerAdminModal').classList.add('hidden')"
-                            class="close-btn"><i class="ph-bold ph-x"></i></button>
-                    </div>
-                    <form id="stickerForm" style="display:grid; gap:15px; margin-top:15px;">
-                        <input type="hidden" id="stkId">
-                        <div class="form-row-split">
-                            <div class="form-group">
-                                <label>Nombre</label>
-                                <input type="text" id="stkName" class="glass-input" required>
-                            </div>
-                            <div class="form-group">
-                                <label>Número</label>
-                                <input type="number" id="stkNumber" class="glass-input" required>
-                            </div>
-                        </div>
-                        <div class="form-row-split">
-                            <div class="form-group">
-                                <label>Tipo</label>
-                                <select id="stkType" class="glass-input">
-                                    <option value="Jugador">Jugador</option>
-                                    <option value="Accion">Acción</option>
-                                    <option value="Tactico">Táctico</option>
-                                    <option value="Special">Especial</option>
-                                    <option value="Moment">Momento</option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label>Rareza</label>
-                                <select id="stkRarity" class="glass-input">
-                                    <option value="bronze">Bronce</option>
-                                    <option value="silver">Plata</option>
-                                    <option value="gold">Oro</option>
-                                    <option value="holographic">Holográfico</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label>Sección</label>
-                            <select id="stkSection" class="glass-input">
-                                <option value="CD Real Sport">CD Real Sport</option>
-                                <option value="Momentos">Momentos</option>
-                                <option value="Leyendas">Leyendas</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label>Imagen URL</label>
-                            <div style="display:flex; gap:10px;">
-                                <input type="text" id="stkImage" class="glass-input" placeholder="https://...">
-                                <button type="button" class="action-btn secondary small"
-                                    onclick="window.previewStickerImg()"><i class="ph-bold ph-eye"></i></button>
-                            </div>
-                        </div>
-                        <div id="stkPreview"
-                            style="height:100px; background:rgba(0,0,0,0.3); border-radius:8px; display:flex; align-items:center; justify-content:center; overflow:hidden;">
-                            <span style="opacity:0.5; font-size:12px;">Vista Previa</span>
-                        </div>
-                        <div class="form-actions">
-                            <button type="submit" class="action-btn primary w-full">Guardar Cromo</button>
-                            <button type="button" id="deleteStickerBtn" class="action-btn secondary w-full hidden"
-                                style="border-color:red; color:red;">Eliminar</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
+            <!-- Sticker modal removed - using single instance at end of file -->
         </div>
 
         <!-- PHOTOCALL VIEW -->
