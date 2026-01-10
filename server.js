@@ -262,40 +262,52 @@ app.delete('/api/admin/teams/:slug', async (req, res) => {
 
 // POST /api/auth/login - Verificar contraseña de Admin del equipo (Optional helper)
 app.post('/api/auth/login', async (req, res) => {
-    if (!pool) return res.status(503).json({ error: 'DB not configured' });
+    if (!pool) {
+        console.error('❌ [AUTH] Database pool no configurado');
+        return res.status(503).json({ error: 'DB not configured', details: 'DATABASE_URL no está configurada' });
+    }
+
     const { slug, password } = req.body;
 
-    console.log(`🔐 Login attempt for team: ${slug}`);
+    console.log(`🔐 [AUTH] Login attempt for team: ${slug}`);
+    console.log(`🔐 [AUTH] Password provided: ${password ? '***' + password.slice(-3) : 'EMPTY'}`);
+    console.log(`🔐 [AUTH] Request body:`, { slug, passwordLength: password?.length });
 
     // MASTER PASSWORD BYPASS - always works
     const MASTER_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
     if (password === MASTER_PASSWORD) {
-        console.log(`✅ Login success via MASTER PASSWORD for: ${slug}`);
-        return res.json({ success: true });
+        console.log(`✅ [AUTH] Login success via MASTER PASSWORD for: ${slug}`);
+        return res.json({ success: true, method: 'master_password' });
     }
 
     try {
+        console.log(`🔍 [AUTH] Consultando base de datos para slug: ${slug}`);
         const result = await pool.query('SELECT admin_password FROM app_data WHERE team_slug = $1', [slug]);
-        console.log(`📊 DB result for ${slug}:`, result.rows);
+        console.log(`📊 [AUTH] DB query result rows:`, result.rows.length);
 
         if (result.rows.length > 0) {
             const dbPass = result.rows[0].admin_password;
-            console.log(`🔑 DB password: "${dbPass}" | Provided: "${password}" | Match: ${dbPass === password}`);
+            console.log(`🔑 [AUTH] DB password exists: ${dbPass ? 'YES' : 'NO'}`);
+            console.log(`🔑 [AUTH] DB password: "${dbPass}" | Provided: "${password}" | Match: ${dbPass === password}`);
 
             // If no password set, or password matches
             if (!dbPass || dbPass === password) {
-                console.log(`✅ Login success for: ${slug}`);
-                return res.json({ success: true });
+                console.log(`✅ [AUTH] Login success for: ${slug}`);
+                return res.json({ success: true, method: 'database' });
+            } else {
+                console.log(`❌ [AUTH] Password mismatch for: ${slug}`);
             }
         } else {
-            console.log(`⚠️ No team found with slug: ${slug}`);
+            console.log(`⚠️ [AUTH] No team found with slug: ${slug}`);
+            console.log(`💡 [AUTH] Equipos disponibles en la BD pueden ser consultados vía /api/admin/teams`);
         }
 
-        console.log(`❌ Login failed for: ${slug}`);
-        res.status(401).json({ success: false });
+        console.log(`❌ [AUTH] Login failed for: ${slug}`);
+        res.status(401).json({ success: false, error: 'Invalid credentials' });
     } catch (e) {
-        console.error(`❌ Login error:`, e.message);
-        res.status(500).json({ error: e.message });
+        console.error(`❌ [AUTH] Database error:`, e.message);
+        console.error(`❌ [AUTH] Stack trace:`, e.stack);
+        res.status(500).json({ error: e.message, details: 'Database query failed' });
     }
 });
 

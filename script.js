@@ -892,9 +892,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         return currentUser === 'admin';
     };
 
-    // --- Auth Handlers --- NEW SIMPLE VERSION
+    // --- Auth Handlers --- NEON DATABASE VERSION
     if (loginForm) {
-        loginForm.onsubmit = (e) => {
+        loginForm.onsubmit = async (e) => {
             e.preventDefault();
 
             // Get which mode is active (admin or jugador)
@@ -906,24 +906,54 @@ document.addEventListener('DOMContentLoaded', async () => {
             loginError.classList.add('hidden');
 
             if (mode === 'admin') {
-                // SIMPLE ADMIN LOGIN - just check password (defaults to real-sport context)
-                const ADMIN_PASSWORD = 'betis97E'; // This is your password
-
-                if (pass === ADMIN_PASSWORD) {
-                    currentUser = userSelect ? userSelect.value : 'admin';
-                    console.log('✅ Admin login successful');
-                } else {
-                    loginError.textContent = 'Contraseña incorrecta';
+                // ADMIN LOGIN - Validate against Neon Database
+                console.log(`🔐 [LOGIN] Intentando login de admin para team: ${TEAM_SLUG}`);
+                console.log(`🔐 [LOGIN] Password length: ${pass.length} caracteres`);
+                
+                try {
+                    const response = await fetch('/api/auth/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ 
+                            slug: TEAM_SLUG, 
+                            password: pass 
+                        })
+                    });
+                    
+                    console.log(`📡 [LOGIN] Respuesta del servidor: ${response.status} ${response.statusText}`);
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        console.log(`✅ [LOGIN] Login exitoso para ${TEAM_SLUG}:`, data);
+                        currentUser = 'admin';
+                    } else {
+                        const error = await response.json().catch(() => ({ error: 'Error desconocido' }));
+                        console.error(`❌ [LOGIN] Login fallido para ${TEAM_SLUG}:`, error);
+                        loginError.textContent = 'Contraseña incorrecta';
+                        loginError.classList.remove('hidden');
+                        return;
+                    }
+                } catch (error) {
+                    console.error(`❌ [LOGIN] Error de conexión con la base de datos:`, error);
+                    console.error(`❌ [LOGIN] Detalles del error:`, {
+                        message: error.message,
+                        stack: error.stack,
+                        type: error.name
+                    });
+                    loginError.textContent = 'Error de conexión. Verifica que la base de datos esté configurada.';
                     loginError.classList.remove('hidden');
                     return;
                 }
             } else {
-                // Player login
+                // Player login (local validation)
+                console.log(`👤 [LOGIN] Intentando login de jugador`);
                 const username = loginUserInput ? loginUserInput.value.trim() : '';
                 const found = registeredUsers.find(u => u.user === username && u.pass === pass);
                 if (found) {
+                    console.log(`✅ [LOGIN] Jugador autenticado: ${username}`);
                     currentUser = username;
                 } else {
+                    console.warn(`❌ [LOGIN] Credenciales incorrectas para jugador: ${username}`);
                     loginError.textContent = 'Usuario o contraseña incorrectos';
                     loginError.classList.remove('hidden');
                     return;
@@ -931,6 +961,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             // Success - save and close
+            console.log(`💾 [LOGIN] Guardando sesión en localStorage`);
             localStorage.setItem('proClubsUser', JSON.stringify(currentUser));
             loginModal.classList.add('hidden');
             loginForm.reset();
