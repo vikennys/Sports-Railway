@@ -1,12 +1,13 @@
 // --- MULTI-TENANT SaaS ---
 const urlParams = new URLSearchParams(window.location.search);
 
-// Redirect legacy 'academy' URLs to main page
+// Redirect ?equipo=academy to clean URL (both use the same data)
 if (urlParams.get('equipo') === 'academy') {
     window.location.replace(window.location.origin + window.location.pathname);
 }
 
-const TEAM_SLUG = urlParams.get('equipo') || 'demo';
+// Default to 'academy' when no team parameter is specified (main site data)
+const TEAM_SLUG = urlParams.get('equipo') || 'academy';
 const API_URL = `/api/data/${TEAM_SLUG}`;
 
 window.getEl = id => document.getElementById(id);
