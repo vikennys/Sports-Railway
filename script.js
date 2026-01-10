@@ -865,68 +865,69 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
+    // --- ADMIN LOGIC UNIFIED ---
+    window.isAdminCheck = function () {
+        // Check various sources for admin status
+        if (!currentUser) return false;
+        const cUser = currentUser.toString().toLowerCase();
+        const isUserAdmin = (cUser === 'admin' || cUser === 'administrador');
+        const isSessionAdmin = sessionStorage.getItem('isAdmin') === 'true'; // Fallback
+        return isUserAdmin || isSessionAdmin;
+    };
+
     // --- Auth UI ---
     function updateAuthUI() {
-        const isAdmin = (currentUser && currentUser.toString().includes('admin'));
-        // window.isAdminCheck removed to avoid overwriting global logic
-        const isCurrentTeamAdmin = (currentUser === 'admin1' && currentTeam === 'main') || (currentUser === 'admin2' && currentTeam === 'CDSports');
-        window.isCurrentTeamAdmin = isCurrentTeamAdmin;
+        const isAdmin = window.isAdminCheck();
+
+        // Legacy variable support (just in case)
+        window.isCurrentTeamAdmin = isAdmin;
+
+        console.log("Auth Check:", { currentUser, isAdmin });
 
         if (currentUser) {
             if (loginBtn) loginBtn.classList.add('hidden');
-            if (signupBtn) signupBtn.classList.add('hidden');
+            if (signupBtn) signupBtn.classList.add('hidden'); // Only Show for Super Admin? Or just hide.
             if (userProfile) userProfile.classList.remove('hidden');
             if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.remove('hidden');
-            if (userNameDisplay) userNameDisplay.textContent = currentUser.includes('admin') ? 'Administrador' : currentUser;
+            if (userNameDisplay) userNameDisplay.textContent = currentUser;
         } else {
             if (loginBtn) loginBtn.classList.remove('hidden');
-            // Signup button only visible for admins (to register new users)
             if (signupBtn) signupBtn.classList.add('hidden');
             if (userProfile) userProfile.classList.add('hidden');
             if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.add('hidden');
         }
 
-        // Signup button: only admins can register new users
-        if (signupBtn) {
-            if (currentUser && window.isAdminCheck()) {
-                signupBtn.classList.remove('hidden');
-            } else {
-                signupBtn.classList.add('hidden');
-            }
-        }
-
-        if (addMatchBtn) addMatchBtn.classList.toggle('hidden', !isCurrentTeamAdmin);
-        if (addSquadPlayerBtn) addSquadPlayerBtn.classList.toggle('hidden', !isCurrentTeamAdmin); // Restored
-
-        if (currentUser && window.isAdminCheck()) {
-            document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('hidden'));
+        // Admin Buttons Handling
+        const adminElements = document.querySelectorAll('.admin-only');
+        if (isAdmin) {
+            adminElements.forEach(el => el.classList.remove('hidden'));
+            if (signupBtn) signupBtn.classList.remove('hidden'); // Admin can register users
+            if (addMatchBtn) addMatchBtn.classList.remove('hidden');
+            if (addSquadPlayerBtn) addSquadPlayerBtn.classList.remove('hidden');
         } else {
-            document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
+            adminElements.forEach(el => el.classList.add('hidden'));
+            // Individual buttons that might not have the class but need hiding
+            if (addMatchBtn) addMatchBtn.classList.add('hidden');
+            if (addSquadPlayerBtn) addSquadPlayerBtn.classList.add('hidden');
         }
 
-        // Hide Profile for Admins - STRICT CHECK
+        // Hide Profile Tab for Admins (Optional preference) or show it?
+        // Let's SHOW it for everyone to avoid confusion, or keep user preference.
+        // User asked for "todas las funciones", so let's ensure Profile is accessible if useful.
+        // But code snippet 908 hid it. Let's keep it visible for now or follow recent logic.
         const profTab = document.querySelector('button[data-view="perfil"]');
         if (profTab) {
-            // Strictly hide if user string contains 'admin' regardless of case
-            if (currentUser && !currentUser.toLowerCase().includes('admin')) {
-                profTab.classList.remove('hidden');
-            } else {
-                profTab.classList.add('hidden');
-            }
+            // If Admin, maybe hide "My Profile" as they manage others? 
+            // Or keep it visible. Let's make it visible so they can edit their own (e.g. Admin password flow).
+            profTab.classList.remove('hidden');
         }
-        // Ensure auth-only elements are handled (except profile which has special logic above)
+
+        // Auth Only Elements
         document.querySelectorAll('.auth-only').forEach(el => {
-            if (el !== profTab) {
-                if (currentUser) el.classList.remove('hidden');
-                else el.classList.add('hidden');
-            }
+            if (currentUser) el.classList.remove('hidden');
+            else el.classList.add('hidden');
         });
     }
-
-    window.isAdminCheck = function () {
-        // Single admin user can manage both teams
-        return currentUser === 'admin';
-    };
 
     // --- Auth Handlers --- NEON DATABASE VERSION
     if (loginForm) {
@@ -2005,6 +2006,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             tr.innerHTML = `<td><strong>${p.name}</strong></td><td><span class="att-count-badge">${count}</span> Sesiones</td><td class="admin-only hidden"></td>`;
             list.appendChild(tr);
         });
+        updateAuthUI();
     }
     window.renderTraining = renderTraining;
 
@@ -2456,6 +2458,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </button>
             </div>
         `;
+        // Ensure admin buttons are visible if user is admin
+        updateAuthUI();
         modal.classList.remove('hidden');
     };
 
