@@ -268,7 +268,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (data) {
             window.savedData = data; // Init global data reference for Album
             matches = data.matches || [];
+
+            // --- CONSOLIDATION: MIGRATE ACADEMY TO MAIN ---
             savedSquadData = data.squad || { main: [], CDSports: [] };
+
+            // Check if there are players in the 'old' Academy list
+            if (savedSquadData.CDSports && savedSquadData.CDSports.length > 0) {
+                console.log("Consolidating Academy players into Main...");
+                // Merge arrays
+                savedSquadData.main = [...savedSquadData.main, ...savedSquadData.CDSports];
+                // Clear old array to prevent duplication on next save
+                savedSquadData.CDSports = [];
+                // Mark for save? 
+                // We'll rely on the user making an edit or auto-save event, 
+                // or we can force save if we want to be persistent immediately.
+            }
+
+            // Force Single Team Mode
+            currentTeam = 'main';
+
             playerStatsManual = data.stats || {};
             attendance = data.attendance || {};
             setPieces = data.setPieces || { main: [], CDSports: [] };
