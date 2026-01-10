@@ -12,6 +12,15 @@ const PORT = process.env.PORT || 3000;
 
 // Middleware
 app.use(express.json({ limit: '50mb' }));
+
+// Redirect root to main team (instant, no loading)
+app.get('/', (req, res, next) => {
+    if (!req.query.equipo) {
+        return res.redirect(301, '/?equipo=main');
+    }
+    next();
+});
+
 app.use(express.static(__dirname));
 
 // Verificar DATABASE_URL
