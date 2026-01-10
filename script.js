@@ -126,8 +126,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         const nameEl = getEl('teamNameDisplay');
         const sloganEl = getEl('teamSloganDisplay');
 
-        // DIRTY CHECK to prevent flicker
-        if (logoEl && logoEl.src !== branding.logo) logoEl.src = branding.logo;
+        // LOGO: Smooth fade transition
+        if (logoEl && logoEl.src !== branding.logo) {
+            // Add transition style if not present
+            logoEl.style.transition = 'opacity 0.3s ease';
+            // Fade out
+            logoEl.style.opacity = '0';
+            // After fade out, change src and fade in
+            setTimeout(() => {
+                logoEl.src = branding.logo;
+                logoEl.onload = () => {
+                    logoEl.style.opacity = '1';
+                };
+                // Fallback if onload doesn't fire (e.g., same image or SVG)
+                setTimeout(() => { logoEl.style.opacity = '1'; }, 100);
+            }, 300);
+        }
+
+        // Text updates (instant, no need for fade)
         if (nameEl && nameEl.textContent !== branding.name) nameEl.textContent = branding.name;
         if (sloganEl && sloganEl.textContent !== branding.slogan) sloganEl.textContent = branding.slogan;
 
