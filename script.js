@@ -1,7 +1,7 @@
 // --- MULTI-TENANT SaaS ---
 const urlParams = new URLSearchParams(window.location.search);
 
-// Default to 'academy' when no team parameter is specified (main site data)
+// Default to 'main' when no team parameter is specified
 const TEAM_SLUG = urlParams.get('equipo') || 'main';
 const API_URL = `/api/data/${TEAM_SLUG}`;
 
