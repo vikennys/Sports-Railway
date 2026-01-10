@@ -892,50 +892,45 @@ document.addEventListener('DOMContentLoaded', async () => {
         return currentUser === 'admin';
     };
 
-    // --- Auth Handlers ---
+    // --- Auth Handlers --- NEW SIMPLE VERSION
     if (loginForm) {
-        loginForm.onsubmit = async (e) => {
+        loginForm.onsubmit = (e) => {
             e.preventDefault();
-            const mode = loginModal.querySelector('.auth-tab.active').dataset.mode;
+
+            // Get which mode is active (admin or jugador)
+            const activeTab = loginModal.querySelector('.auth-tab.active');
+            const mode = activeTab ? activeTab.dataset.mode : 'admin';
             const pass = passwordInput.value;
-            let user = '';
+
+            // Hide previous errors
+            loginError.classList.add('hidden');
 
             if (mode === 'admin') {
-                user = userSelect.value;
+                // SIMPLE ADMIN LOGIN - just check password
+                const ADMIN_PASSWORD = 'betis97E'; // This is your password
 
-                // Get team slug - use global from HTML as backup
-                const loginSlug = TEAM_SLUG || window.DEBUG_TEAM_SLUG || 'main';
-                console.log('🔐 Login attempt for team:', loginSlug, 'with password length:', pass.length);
-
-                try {
-                    const res = await fetch('/api/auth/login', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ slug: loginSlug, password: pass })
-                    });
-                    const authData = await res.json();
-
-                    if (authData.success) {
-                        console.log('✅ Login successful via server');
-                        currentUser = user;
-                    } else {
-                        loginError.textContent = "Contraseña incorrecta";
-                        loginError.classList.remove('hidden');
-                        return;
-                    }
-                } catch (err) {
-                    console.error('Login error:', err);
-                    loginError.textContent = "Error de conexión";
+                if (pass === ADMIN_PASSWORD) {
+                    currentUser = userSelect ? userSelect.value : 'admin';
+                    console.log('✅ Admin login successful');
+                } else {
+                    loginError.textContent = 'Contraseña incorrecta';
                     loginError.classList.remove('hidden');
                     return;
                 }
             } else {
-                user = loginUserInput.value.trim();
-                const found = registeredUsers.find(u => u.user === user && u.pass === pass);
-                if (found) currentUser = user;
-                else { loginError.classList.remove('hidden'); return; }
+                // Player login
+                const username = loginUserInput ? loginUserInput.value.trim() : '';
+                const found = registeredUsers.find(u => u.user === username && u.pass === pass);
+                if (found) {
+                    currentUser = username;
+                } else {
+                    loginError.textContent = 'Usuario o contraseña incorrectos';
+                    loginError.classList.remove('hidden');
+                    return;
+                }
             }
 
+            // Success - save and close
             localStorage.setItem('proClubsUser', JSON.stringify(currentUser));
             loginModal.classList.add('hidden');
             loginForm.reset();
