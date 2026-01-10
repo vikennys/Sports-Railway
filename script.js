@@ -234,7 +234,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             loadState(data);
         } catch (e) {
             console.warn("API Offline or Sync Error. Trying LocalStorage fallback...", e);
-            const local = localStorage.getItem(`fifaAppData_${TEAM_SLUG}`);
+            let local = localStorage.getItem(`fifaAppData_${TEAM_SLUG}`);
+
+            // MIGRATION FIX: If 'main' is missing, check 'academy' (previous default) to recover data
+            if (!local && TEAM_SLUG === 'main') {
+                const legacy = localStorage.getItem('fifaAppData_academy');
+                if (legacy) {
+                    console.log("Migrating legacy data from 'academy' to 'main'...");
+                    local = legacy;
+                    // Optional: persist immediately to main?
+                    localStorage.setItem('fifaAppData_main', legacy);
+                }
+            }
+
             if (local) {
                 loadState(JSON.parse(local));
             } else {
