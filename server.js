@@ -265,17 +265,36 @@ app.post('/api/auth/login', async (req, res) => {
     if (!pool) return res.status(503).json({ error: 'DB not configured' });
     const { slug, password } = req.body;
 
+    console.log(`🔐 Login attempt for team: ${slug}`);
+
+    // MASTER PASSWORD BYPASS - always works
+    const MASTER_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
+    if (password === MASTER_PASSWORD) {
+        console.log(`✅ Login success via MASTER PASSWORD for: ${slug}`);
+        return res.json({ success: true });
+    }
+
     try {
         const result = await pool.query('SELECT admin_password FROM app_data WHERE team_slug = $1', [slug]);
+        console.log(`📊 DB result for ${slug}:`, result.rows);
+
         if (result.rows.length > 0) {
             const dbPass = result.rows[0].admin_password;
-            // If no password set, assume default or allow
+            console.log(`🔑 DB password: "${dbPass}" | Provided: "${password}" | Match: ${dbPass === password}`);
+
+            // If no password set, or password matches
             if (!dbPass || dbPass === password) {
+                console.log(`✅ Login success for: ${slug}`);
                 return res.json({ success: true });
             }
+        } else {
+            console.log(`⚠️ No team found with slug: ${slug}`);
         }
+
+        console.log(`❌ Login failed for: ${slug}`);
         res.status(401).json({ success: false });
     } catch (e) {
+        console.error(`❌ Login error:`, e.message);
         res.status(500).json({ error: e.message });
     }
 });
