@@ -1560,7 +1560,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const viewIds = [
             'homeView', 'matchesView', 'plantillaView',
             'statsView', 'tacticasView', 'perfilView',
-            'ajustesView', 'scoutingView', 'rankingView', 'calendarView',
+            'ajustesView', 'scoutingView', 'rankingView', 'calendarView', 'albumView',
             // Photocall & Tools
             'photocallGallery', 'photocallTools', 'tool-matchday', 'tool-totw', 'tool-scouting'
         ];
@@ -1675,6 +1675,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (perfBar) perfBar.style.width = performance + '%';
             if (getEl('perfVal')) getEl('perfVal').textContent = Math.round(performance) + '%';
         }, 100);
+
+        // --- Add Link to Album ---
+        const footerInfo = document.querySelector('#playerProfileCard .card-footer-info');
+        if (footerInfo) {
+            let albumBtn = footerInfo.querySelector('#profileAlbumBtn');
+            if (!albumBtn) {
+                albumBtn = document.createElement('button');
+                albumBtn.id = 'profileAlbumBtn';
+                albumBtn.className = 'action-btn secondary small';
+                albumBtn.style.width = '100%';
+                albumBtn.style.marginTop = '15px';
+                albumBtn.innerHTML = '<i class="ph-bold ph-cards"></i> Ver Álbum de Cromos';
+                albumBtn.onclick = () => window.switchView('album');
+                footerInfo.appendChild(albumBtn);
+            }
+        }
     }
 
     window.updateProfileColor = function (color) {
