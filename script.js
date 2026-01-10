@@ -783,9 +783,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (userNameDisplay) userNameDisplay.textContent = currentUser.includes('admin') ? 'Administrador' : currentUser;
         } else {
             if (loginBtn) loginBtn.classList.remove('hidden');
-            if (signupBtn) signupBtn.classList.remove('hidden');
+            // Signup button only visible for admins (to register new users)
+            if (signupBtn) signupBtn.classList.add('hidden');
             if (userProfile) userProfile.classList.add('hidden');
             if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.add('hidden');
+        }
+
+        // Signup button: only admins can register new users
+        if (signupBtn) {
+            if (currentUser && window.isAdminCheck()) {
+                signupBtn.classList.remove('hidden');
+            } else {
+                signupBtn.classList.add('hidden');
+            }
         }
 
         if (addMatchBtn) addMatchBtn.classList.toggle('hidden', !isCurrentTeamAdmin);
@@ -2887,18 +2897,34 @@ document.addEventListener('DOMContentLoaded', async () => {
         attendanceList.innerHTML = '';
         const squad = savedSquadData[currentTeam] || [];
         const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+        const isAdmin = window.isAdminCheck();
 
         // Button Visibility Logic
         const btn = getEl('confirmWeeklyAttendanceBtn');
         if (btn) {
-            if (currentUser && !window.isAdminCheck()) {
+            if (currentUser && !isAdmin) {
                 btn.classList.remove('hidden');
             } else {
                 btn.classList.add('hidden');
             }
         }
 
-        squad.forEach(p => {
+        // Filter squad: admins see all, users only see themselves
+        const visibleSquad = isAdmin
+            ? squad
+            : squad.filter(p => p.name === currentUser);
+
+        // Show message if user is not in squad
+        if (!isAdmin && visibleSquad.length === 0 && currentUser) {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+                No estás en la plantilla de este equipo
+            </td>`;
+            attendanceList.appendChild(tr);
+            return;
+        }
+
+        visibleSquad.forEach(p => {
             const tr = document.createElement('tr');
             tr.innerHTML = `<td><strong>${p.name}</strong></td>`;
             days.forEach(d => {
@@ -2907,6 +2933,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const td = document.createElement('td');
                 td.innerHTML = `<i class="ph-bold ${icon}"></i>`;
                 td.onclick = () => window.toggleAttendance(p.name, d);
+                td.style.cursor = 'pointer';
                 tr.appendChild(td);
             });
             attendanceList.appendChild(tr);
