@@ -176,25 +176,36 @@ document.addEventListener('DOMContentLoaded', async () => {
         const newName = getEl('brandingNameInput').value.trim();
         const logoImg = getEl('brandingLogoImg').src;
 
-        // Update branding data
-        if (!teamBranding[currentTeam]) {
-            teamBranding[currentTeam] = { name: '', logo: '', slogan: '' };
-        }
+        // Optimistic UI Update
+        if (!teamBranding[currentTeam]) teamBranding[currentTeam] = {};
+        teamBranding[currentTeam].name = newName;
+        teamBranding[currentTeam].slogan = newSlogan;
+        teamBranding[currentTeam].logo = logoImg;
 
-        if (newSlogan) teamBranding[currentTeam].slogan = newSlogan;
-        if (newName) teamBranding[currentTeam].name = newName;
-        if (logoImg) teamBranding[currentTeam].logo = logoImg;
-
-        // Update header immediately
         updateTeamBranding();
 
-        // Save to server
-        await saveData();
-
-        // Close modal
-        getEl('brandingModal').classList.add('hidden');
-
-        alert('¡Personalización guardada!');
+        // Server Update
+        if (window.currentClubId) {
+            try {
+                const res = await fetch(`/api/club/${window.currentClubId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: newName,
+                        slogan: newSlogan,
+                        logo_url: logoImg
+                    })
+                });
+                if (!res.ok) throw new Error('Falló guardado en servidor');
+                alert('¡Personalización guardada!');
+                getEl('brandingModal').classList.add('hidden');
+            } catch (e) {
+                console.error(e);
+                alert('Error al guardar en el servidor');
+            }
+        } else {
+            alert('Error: No Club ID found');
+        }
     };
 
     // Handle logo file upload - attach handler when needed
@@ -378,7 +389,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 2. Players (Squad)
         // Convertir array plano a estructura que espera la UI
-        savedSquadData['main'] = players.map(p => ({
+        savedSquadData[currentTeam] = players.map(p => ({
             id: p.id,
             name: p.name,
             number: p.dorsal,
@@ -401,7 +412,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         // 4. Tactics
-        tacticsData['main'] = tactics.length > 0 ? tactics[0] : null; // Cargar primera táctica
+        tacticsData[currentTeam] = tactics.length > 0 ? tactics[0] : null;
+
+        // 5. Config Blob (Attendance, News, Scouting, etc.)
+        const cfg = club.config || {};
+        if (cfg.attendance) attendance = cfg.attendance;
+        if (cfg.photocallData) photocallData = cfg.photocallData;
+        if (cfg.rivalsData) rivalsData = cfg.rivalsData;
+        if (cfg.calendarData) calendarData = cfg.calendarData;
+        if (cfg.newsData) window.newsData = cfg.newsData;
+        if (cfg.setPieces) setPieces = cfg.setPieces;
+        if (cfg.userProfiles) {
+            // Merge with profiles loaded from players table (if any)
+            userProfiles = { ...userProfiles, ...cfg.userProfiles };
+        }
 
         renderApp();
     }
@@ -463,10 +487,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     // O mejor, interceptamos en los eventos.
     // Para cumplir el prompt "Rediseña syncData... carga modular", esto está hecho en initSaaS.
 
-    // Dejar un saveData dummy para evitar errores si algo lo llama, pero logueando aviso
     async function saveData() {
-        console.warn("⚠️ saveData() monolítico llamado. Ignorado por arquitectura SaaS.");
-        // Idealmente aquí detectaríamos qué cambió, pero mejor usar saveMatchToDB en los eventos.
+        if (!window.currentClubId) return;
+
+        console.log("💾 Guardando datos misceláneos (Blob)...");
+
+        const configBlob = {
+            attendance,
+            photocallData,
+            rivalsData,
+            calendarData,
+            newsData: window.newsData,
+            setPieces,
+            userProfiles
+        };
+
+        try {
+            const res = await fetch(`/api/club/${window.currentClubId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    config: configBlob
+                })
+            });
+            if (!res.ok) throw new Error("Error en respuesta del servidor");
+            console.log("✅ Datos guardados correctamente");
+        } catch (e) {
+            console.error("❌ Error en saveData:", e);
+        }
     }
 
     // Init Call
@@ -1288,29 +1336,49 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
 
             const m = {
-                id: editingMatchId || Date.now(),
+                id: editingMatchId, // null if new
                 opponent: opponentInput.value.trim(),
-                myScore: myScoreInput.value,
-                opponentScore: opponentScoreInput.value,
+                my_score: parseInt(myScoreInput.value) || 0,
+                opponent_score: parseInt(opponentScoreInput.value) || 0,
                 date: dateInput.value,
-                formation: formationSelect.value,
+                status: parseInt(myScoreInput.value) > parseInt(opponentScoreInput.value) ? 'win' : (parseInt(myScoreInput.value) < parseInt(opponentScoreInput.value) ? 'loss' : 'draw'),
                 lineup: mLineup,
-                playerStats: matchPlayerStats,
-                teamId: currentTeam,
-                status: parseInt(myScoreInput.value) > parseInt(opponentScoreInput.value) ? 'win' : (parseInt(myScoreInput.value) < parseInt(opponentScoreInput.value) ? 'loss' : 'draw')
+                stats_log: matchPlayerStats
             };
 
-            if (editingMatchId) {
-                const idx = matches.findIndex(x => x.id === editingMatchId);
-                if (idx !== -1) matches[idx] = m;
-            } else {
-                matches.unshift(m);
-            }
+            try {
+                const res = await fetch('/api/matches', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        club_id: window.currentClubId,
+                        match: m
+                    })
+                });
 
-            await saveData();
-            matchModal.classList.add('hidden');
-            window.shareMatch(m);
-            renderApp();
+                if (res.ok) {
+                    matchModal.classList.add('hidden');
+                    window.shareMatch(m);
+
+                    // Refresh matches
+                    const matchesRes = await fetch(`/api/club/${window.currentClubId}/matches`);
+                    if (matchesRes.ok) {
+                        matches = await matchesRes.json();
+                        // Actualizar mapeo legacy si es necesario
+                        matches.forEach(match => {
+                            match.myScore = match.my_score;
+                            match.opponentScore = match.opponent_score;
+                            match.playerStats = match.stats_log;
+                        });
+                    }
+                    renderApp();
+                } else {
+                    alert("Error al guardar partido");
+                }
+            } catch (e) {
+                console.error(e);
+                alert("Error de red");
+            }
         };
     }
 
@@ -1502,27 +1570,69 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.deleteSquadPlayer = async function (id) {
-        if (confirm('¿Borrar jugador?')) {
-            savedSquadData[currentTeam] = (savedSquadData[currentTeam] || []).filter(x => x.id !== id);
-            await saveData(); renderApp();
+        if (!confirm('¿Borrar jugador?')) return;
+
+        try {
+            // If ID is numeric (legacy/temp), we might need to handle it, but new system uses UUIDs
+            // For now, assume it's the ID returned by the DB
+            const res = await fetch(`/api/players/${id}`, { method: 'DELETE' });
+            if (res.ok) {
+                savedSquadData[currentTeam] = (savedSquadData[currentTeam] || []).filter(x => x.id !== id);
+                renderApp();
+            } else {
+                alert("Error al eliminar jugador en el servidor");
+            }
+        } catch (e) {
+            console.error(e);
+            alert("Error de conexión");
         }
     };
 
     async function saveSquadPlayer(e) {
         e.preventDefault();
-        const squad = savedSquadData[currentTeam] || [];
-        const n = getEl('playerNameInput').value.trim(), p = getEl('playerPosInput').value, num = getEl('playerNumberInput').value;
+        const n = getEl('playerNameInput').value.trim();
+        const p = getEl('playerPosInput').value;
+        const num = getEl('playerNumberInput').value;
 
-        if (editingPlayerId) {
-            const idx = squad.findIndex(x => x.id === editingPlayerId);
-            if (idx !== -1) squad[idx] = { ...squad[idx], name: n, pos: p, number: num };
-        } else {
-            squad.push({ id: Date.now(), name: n, pos: p, number: num });
+        const playerObj = {
+            id: editingPlayerId, // null if creating new
+            name: n,
+            position: p,
+            dorsal: parseInt(num) || 0,
+            image_url: '', // Add field if needed
+            goals: 0,
+            assists: 0,
+            clean_sheets: 0
+        };
+
+        try {
+            const res = await fetch('/api/players', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    club_id: window.currentClubId,
+                    player: playerObj
+                })
+            });
+
+            if (res.ok) {
+                getEl('playerModal').classList.add('hidden');
+                // Re-init or fetch only players to stay in sync
+                const playersRes = await fetch(`/api/club/${window.currentClubId}/players`);
+                if (playersRes.ok) {
+                    savedSquadData[currentTeam] = await playersRes.json();
+                }
+                renderApp();
+            } else {
+                const err = await res.json();
+                alert(`Error: ${err.error || 'No se pudo guardar'}`);
+            }
+        } catch (e) {
+            console.error(e);
+            alert("Error de red al guardar jugador");
         }
-        savedSquadData[currentTeam] = squad;
-        await saveData(); getEl('playerModal').classList.add('hidden'); renderApp();
     }
-    if (playerForm) playerForm.onsubmit = saveSquadPlayer; // Changed to use playerForm element
+    if (playerForm) playerForm.onsubmit = saveSquadPlayer;
 
     // Position translation map (English to Spanish)
     const positionTranslations = {
@@ -4015,16 +4125,44 @@ document.addEventListener('DOMContentLoaded', async () => {
             const name = prompt("Nombre de la jugada:");
             if (!name) return;
 
-            const play = {
+            const tacticObj = {
                 name: name,
-                date: new Date().toLocaleDateString(),
-                data: JSON.parse(JSON.stringify(tacticsData[currentTeam])) // Snapshot
+                formation: getEl('tacticalFormationSelect')?.value || 'Libre',
+                tokens: tacticsData[currentTeam] // Current snapshot
             };
 
-            tacticsLibrary.push(play);
-            await saveData();
-            window.renderLibrary();
-            alert('Jugada guardada en Biblioteca.');
+            try {
+                const res = await fetch('/api/tactics', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        club_id: window.currentClubId,
+                        tactic: tacticObj
+                    })
+                });
+
+                if (res.ok) {
+                    // Refresh library
+                    const tacticsRes = await fetch(`/api/club/${window.currentClubId}/tactics`);
+                    if (tacticsRes.ok) {
+                        const rawTactics = await tacticsRes.json();
+                        // Map database fields to frontend format
+                        window.tacticsLibrary = rawTactics.map(t => ({
+                            id: t.id,
+                            name: t.name,
+                            date: new Date(t.created_at).toLocaleDateString(),
+                            data: t.tokens
+                        }));
+                        window.renderLibrary();
+                        alert('Jugada guardada en Biblioteca.');
+                    }
+                } else {
+                    alert("Error al guardar táctica");
+                }
+            } catch (e) {
+                console.error(e);
+                alert("Error de red");
+            }
         };
     }
 
@@ -5025,7 +5163,10 @@ window.renderSATeamList = async function () {
         const response = await fetch('/api/admin/teams');
         const data = await response.json();
 
-        if (!data.success || !data.teams || data.teams.length === 0) {
+        // Server returns array directly
+        const teams = Array.isArray(data) ? data : (data.teams || []);
+
+        if (teams.length === 0) {
             list.innerHTML = '';
             noTeams?.classList.remove('hidden');
             return;
@@ -5034,7 +5175,7 @@ window.renderSATeamList = async function () {
         noTeams?.classList.add('hidden');
         list.innerHTML = '';
 
-        data.teams.forEach(team => {
+        teams.forEach(team => {
             const card = document.createElement('div');
             card.style.cssText = 'display: flex; align-items: center; gap: 15px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 10px;';
 
