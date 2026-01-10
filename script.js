@@ -123,15 +123,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         const nameEl = getEl('teamNameDisplay');
         const sloganEl = getEl('teamSloganDisplay');
 
-        if (logoEl) logoEl.src = branding.logo;
-        if (nameEl) nameEl.textContent = branding.name;
-        if (sloganEl) sloganEl.textContent = branding.slogan;
+        // DIRTY CHECK to prevent flicker
+        if (logoEl && logoEl.src !== branding.logo) logoEl.src = branding.logo;
+        if (nameEl && nameEl.textContent !== branding.name) nameEl.textContent = branding.name;
+        if (sloganEl && sloganEl.textContent !== branding.slogan) sloganEl.textContent = branding.slogan;
 
         // Also update team name in Home and Gallery views
         const homeNameEl = getEl('homeTeamName');
         const galleryNameEl = getEl('galleryTeamName');
-        if (homeNameEl) homeNameEl.textContent = branding.name;
-        if (galleryNameEl) galleryNameEl.textContent = branding.name;
+        if (homeNameEl && homeNameEl.textContent !== branding.name) homeNameEl.textContent = branding.name;
+        if (galleryNameEl && galleryNameEl.textContent !== branding.name) galleryNameEl.textContent = branding.name;
     }
 
     // --- Branding Editor Functions ---
@@ -4688,6 +4689,7 @@ document.addEventListener('DOMContentLoaded', () => {
 window.switchSATab = function (tab) {
     const teamsTab = document.getElementById('saTeamsTab');
     const createTab = document.getElementById('saCreateTab');
+    const usersTab = document.getElementById('saUsersTab');
     const tabs = document.querySelectorAll('.sa-tab');
 
     tabs.forEach(t => {
@@ -4704,10 +4706,93 @@ window.switchSATab = function (tab) {
     if (tab === 'teams') {
         teamsTab.classList.remove('hidden');
         createTab.classList.add('hidden');
+        if (usersTab) usersTab.classList.add('hidden');
         window.renderSATeamList();
+    } else if (tab === 'users') {
+        teamsTab.classList.add('hidden');
+        createTab.classList.add('hidden');
+        if (usersTab) usersTab.classList.remove('hidden');
+        window.renderSAUsersList();
     } else {
         teamsTab.classList.add('hidden');
         createTab.classList.remove('hidden');
+        if (usersTab) usersTab.classList.add('hidden');
+    }
+};
+
+// Render Users List (Super Admin)
+window.renderSAUsersList = function () {
+    const list = document.getElementById('saUsersList');
+    const search = document.getElementById('saUserSearch').value.toLowerCase();
+    if (!list) return;
+
+    list.innerHTML = '';
+    const users = registeredUsers || [];
+
+    const filtered = users.filter(u =>
+        (u.user || u.username || '').toLowerCase().includes(search)
+    );
+
+    if (filtered.length === 0) {
+        list.innerHTML = '<div style="text-align:center; color:#ccc; padding:20px;">No hay usuarios encontrados</div>';
+        return;
+    }
+
+    filtered.forEach(u => {
+        const name = u.user || u.username;
+        const pass = u.pass || '****';
+        const card = document.createElement('div');
+        card.className = 'sa-user-card glass-panel';
+        card.style.display = 'flex';
+        card.style.alignItems = 'center';
+        card.style.justifyContent = 'space-between';
+        card.style.padding = '10px';
+
+        card.innerHTML = `
+            <div style="display:flex; align-items:center; gap:10px;">
+                <div class="user-avatar-sm" style="width:30px; height:30px; background:var(--primary-accent); border-radius:50%; display:flex; align-items:center; justify-content:center;">
+                    <i class="ph-bold ph-user" style="color:white;"></i>
+                </div>
+                <div>
+                    <div style="font-weight:bold; color:white;">${name}</div>
+                    <div style="font-size:11px; color:#aaa;">Pass: ${pass} ${u.isAdmin ? '<span style="color:#ffd700;">(Admin)</span>' : ''}</div>
+                </div>
+            </div>
+            <div style="display:flex; gap:5px;">
+                <button onclick="window.editUser('${name}')" class="action-btn secondary small circle" style="color:#00d2ff; border-color:rgba(0,210,255,0.3);"><i class="ph-bold ph-pencil"></i></button>
+                <button onclick="window.deleteUser('${name}')" class="action-btn secondary small circle" style="color:#ff4757; border-color:rgba(255,71,87,0.3);"><i class="ph-bold ph-trash"></i></button>
+            </div>
+        `;
+        list.appendChild(card);
+    });
+};
+
+// Search Listener
+if (document.getElementById('saUserSearch')) {
+    document.getElementById('saUserSearch').oninput = window.renderSAUsersList;
+}
+
+window.editUser = async function (username) {
+    const user = registeredUsers.find(u => (u.user || u.username) === username);
+    if (!user) return;
+
+    const newPass = prompt(`Editar contraseña para ${username}:`, user.pass);
+    if (newPass !== null && newPass.trim() !== '') {
+        user.pass = newPass;
+        await saveData();
+        window.renderSAUsersList();
+        alert('Contraseña actualizada');
+    }
+};
+
+window.deleteUser = async function (username) {
+    if (confirm(`¿Seguro que quieres eliminar a ${username}?`)) {
+        const idx = registeredUsers.findIndex(u => (u.user || u.username) === username);
+        if (idx !== -1) {
+            registeredUsers.splice(idx, 1);
+            await saveData();
+            window.renderSAUsersList();
+        }
     }
 };
 

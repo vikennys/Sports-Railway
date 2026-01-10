@@ -40,7 +40,7 @@
                     <img id="teamLogoImg" src="uploaded_image_1766694311147.jpg" alt="Logo" class="team-logo">
                 </div>
                 <div class="team-info">
-                    <h1 id="teamNameDisplay">CD Real Sport APP</h1>
+                    <h1 id="teamNameDisplay">CD Real Sport</h1>
                     <p id="teamSloganDisplay" class="season-tag">Ningún jugador es tan bueno como todos juntos</p>
                 </div>
                 <button id="editBrandingBtn" class="icon-btn admin-only hidden" title="Personalizar Equipo"
@@ -57,7 +57,7 @@
                     <i class="ph-duotone ph-device-mobile-camera"></i>
                 </button>
                 <div id="authButtons" class="auth-box">
-                    <button id="signupBtn" class="action-btn secondary small">
+                    <button id="signupBtn" class="action-btn secondary small hidden">
                         <i class="ph ph-user-plus"></i> <span class="btn-text">Registrarse</span>
                     </button>
                     <button id="loginBtn" class="action-btn primary small">
@@ -1699,6 +1699,10 @@
                         style="flex:1; padding: 12px; background: none; border: none; color: white; cursor: pointer; border-bottom: 2px solid var(--primary-accent);">
                         <i class="ph-bold ph-users-three"></i> Mis Equipos
                     </button>
+                    <button class="sa-tab" data-tab="users" onclick="window.switchSATab('users')"
+                        style="flex:1; padding: 12px; background: none; border: none; color: rgba(255,255,255,0.5); cursor: pointer; border-bottom: 2px solid transparent;">
+                        <i class="ph-bold ph-user-gear"></i> Usuarios
+                    </button>
                     <button class="sa-tab" data-tab="create" onclick="window.switchSATab('create')"
                         style="flex:1; padding: 12px; background: none; border: none; color: rgba(255,255,255,0.5); cursor: pointer; border-bottom: 2px solid transparent;">
                         <i class="ph-bold ph-plus-circle"></i> Crear Nuevo
@@ -1714,6 +1718,21 @@
                         style="text-align: center; padding: 30px; color: var(--text-muted);">
                         <i class="ph-duotone ph-folder-open" style="font-size: 3rem; opacity: 0.3;"></i>
                         <p style="margin-top: 10px;">No hay equipos registrados</p>
+                    </div>
+                </div>
+
+                <!-- Users Tab (NEW) -->
+                <div id="saUsersTab" class="hidden">
+                    <div style="margin-bottom:15px; display:flex; gap:10px;">
+                        <div class="glass-input-wrapper" style="flex:1;">
+                            <i class="ph-bold ph-magnifying-glass"></i>
+                            <input type="text" id="saUserSearch" placeholder="Buscar usuario..." class="glass-input"
+                                style="width:100%;">
+                        </div>
+                    </div>
+                    <div id="saUsersList"
+                        style="max-height:400px; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">
+                        <!-- User items render here -->
                     </div>
                 </div>
 
