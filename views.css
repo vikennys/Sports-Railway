@@ -2413,3 +2413,25 @@
     height: 24px;
     font-size: 0.9rem;
 }
+
+/* Show More Button */
+.show-more-btn {
+    width: 100%;
+    padding: 12px 20px;
+    margin-top: 15px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    color: var(--primary-accent);
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.show-more-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--primary-accent);
+    transform: translateY(-2px);
+}

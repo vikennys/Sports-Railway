@@ -1293,15 +1293,41 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (playerForm) playerForm.onsubmit = saveSquadPlayer; // Changed to use playerForm element
 
+    // Position translation map (English to Spanish)
+    const positionTranslations = {
+        'GK': 'POR', 'POR': 'POR',
+        'CB': 'DFC', 'LB': 'LI', 'RB': 'LD', 'LWB': 'CAI', 'RWB': 'CAD',
+        'DEF': 'DEF', 'DFC': 'DFC', 'LI': 'LI', 'LD': 'LD',
+        'CDM': 'MCD', 'CM': 'MC', 'CAM': 'MCO', 'LM': 'MI', 'RM': 'MD',
+        'MED': 'MED', 'MCD': 'MCD', 'MC': 'MC', 'MCO': 'MCO',
+        'LW': 'EI', 'RW': 'ED', 'CF': 'MP', 'ST': 'DC',
+        'DEL': 'DEL', 'EI': 'EI', 'ED': 'ED', 'DC': 'DC'
+    };
+
+    function translatePosition(pos) {
+        return positionTranslations[pos?.toUpperCase()] || pos || 'JUG';
+    }
+
+    let squadShowAll = false; // Track if showing all players
+
     function renderSquad() {
-        const list = squadList; // Changed to use squadList element
+        const list = squadList;
         if (!list) return;
         list.innerHTML = '';
         const isAdmin = window.isAdminCheck();
-        (savedSquadData[currentTeam] || []).forEach(p => {
+
+        // Get and sort squad by number
+        const squad = [...(savedSquadData[currentTeam] || [])];
+        squad.sort((a, b) => (parseInt(a.number) || 99) - (parseInt(b.number) || 99));
+
+        // Limit to 5 unless "Show all" is active
+        const displaySquad = squadShowAll ? squad : squad.slice(0, 5);
+
+        displaySquad.forEach(p => {
             const tr = document.createElement('tr');
+            const spanishPos = translatePosition(p.pos);
             tr.innerHTML = `
-                <td>${p.number}</td><td><strong>${p.name}</strong></td><td>${p.pos}</td>
+                <td>${p.number}</td><td><strong>${p.name}</strong></td><td>${spanishPos}</td>
                 <td class="${isAdmin ? '' : 'hidden'}">
                     <button onclick="editSquadPlayer(${p.id})" class="circle-btn edit"><i class="ph-bold ph-pencil"></i></button>
                     <button onclick="deleteSquadPlayer(${p.id})" class="circle-btn delete"><i class="ph-bold ph-trash"></i></button>
@@ -1309,10 +1335,26 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
             list.appendChild(tr);
         });
+
+        // Add "Show more" button if there are more than 5 players
+        if (squad.length > 5) {
+            const showMoreBtn = getEl('showMoreSquadBtn');
+            if (showMoreBtn) {
+                showMoreBtn.classList.remove('hidden');
+                showMoreBtn.textContent = squadShowAll ? 'Mostrar menos' : `Mostrar más... (${squad.length - 5} más)`;
+                showMoreBtn.onclick = () => {
+                    squadShowAll = !squadShowAll;
+                    renderSquad();
+                };
+            }
+        } else {
+            const showMoreBtn = getEl('showMoreSquadBtn');
+            if (showMoreBtn) showMoreBtn.classList.add('hidden');
+        }
     }
 
     // --- Attendance ---
-    window.toggleAttendance = async function (name, day) {
+    window.toggleAttendance = function (name, day) {
         const isAdmin = window.isAdminCheck();
         if (!isAdmin && currentUser !== name) return;
 
@@ -1321,7 +1363,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const curr = attendance[currentTeam][name][day];
         attendance[currentTeam][name][day] = (curr === true) ? false : (curr === false ? null : true);
-        await saveData(); renderAttendance();
+
+        // Update UI immediately (optimistic update)
+        renderAttendance();
+
+        // Save in background without waiting
+        saveData();
     };
 
     function renderStats() {
