@@ -1,11 +1,6 @@
 // --- MULTI-TENANT SaaS ---
 const urlParams = new URLSearchParams(window.location.search);
 
-// Redirect ?equipo=academy to clean URL (both use the same data)
-if (urlParams.get('equipo') === 'academy') {
-    window.location.replace(window.location.origin + window.location.pathname);
-}
-
 // Default to 'academy' when no team parameter is specified (main site data)
 const TEAM_SLUG = urlParams.get('equipo') || 'academy';
 const API_URL = `/api/data/${TEAM_SLUG}`;
@@ -105,6 +100,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let userProfiles = {}; // New: { "user": { photo, goalG, goalA, color } }
     let calendarData = { main: [], CDSports: [] };
     let registeredUsers = [];
+    let currentProfileUser = null; // New: Track which profile is being viewed
 
     // --- Team Branding Configuration ---
     let teamBranding = {
@@ -1337,7 +1333,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             const tr = document.createElement('tr');
             const spanishPos = translatePosition(p.pos);
             tr.innerHTML = `
-                <td>${p.number}</td><td><strong>${p.name}</strong></td><td>${spanishPos}</td>
+                <td>${p.number}</td>
+                <td><strong><a href="javascript:void(0)" onclick="window.viewPlayerProfile('${p.name}')" class="player-link">${p.name}</a></strong></td>
+                <td>${spanishPos}</td>
                 <td class="${isAdmin ? '' : 'hidden'}">
                     <button onclick="editSquadPlayer(${p.id})" class="circle-btn edit"><i class="ph-bold ph-pencil"></i></button>
                     <button onclick="deleteSquadPlayer(${p.id})" class="circle-btn delete"><i class="ph-bold ph-trash"></i></button>
@@ -1552,33 +1550,97 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Profile Module ---
+
+    // Global function to view a player's profile
+    window.viewPlayerProfile = function (name) {
+        console.log("Viewing profile for:", name);
+        currentProfileUser = name;
+        // Manual switch view logic since direct call might be needed
+        const views = ['home', 'matches', 'squad', 'ranking', 'scouting', 'tacticas', 'perfil', 'calendar', 'photocall'];
+        views.forEach(v => {
+            const el = getEl(v + 'View');
+            if (el) el.classList.add('hidden');
+        });
+        const target = getEl('perfilView');
+        if (target) target.classList.remove('hidden');
+
+        // Update active state in nav
+        document.querySelectorAll('.nav-btn, .sub-nav-btn').forEach(b => b.classList.remove('active'));
+
+        // Render the profile
+        renderPerfil();
+    };
+
     window.renderPerfil = function () {
-        if (!currentUser || currentUser.includes('admin')) {
-            switchView('matches');
+        // Target: Explicitly viewed user OR current logged in user (if not admin)
+        const targetUser = currentProfileUser || (currentUser && !currentUser.includes('admin') ? currentUser : null);
+
+        if (!targetUser) {
+            // Safety fallback
+            console.log("No target user for profile, redirecting...");
+            // If admin trying to view own profile (which doesn't exist), go to matches
+            if (window.switchView) window.switchView('matches');
             return;
         }
 
         const profName = getEl('profName');
         if (!profName) return;
 
-        profName.textContent = currentUser;
+        profName.textContent = targetUser;
+
+        // Update Header Title based on who we are viewing
+        const header = document.querySelector('#perfilView .section-header');
+        const headerTitle = header ? header.querySelector('h2') : null;
+
+        if (headerTitle) {
+            if (targetUser === currentUser) {
+                headerTitle.textContent = 'Mi Perfil de Jugador';
+            } else {
+                headerTitle.textContent = `Perfil de ${targetUser}`;
+            }
+        }
+
+        // Add/Manage Back Button
+        let backBtn = getEl('profileBackBtn');
+        if (!backBtn && header) {
+            backBtn = document.createElement('button');
+            backBtn.id = 'profileBackBtn';
+            backBtn.className = 'circle-btn';
+            backBtn.innerHTML = '<i class="ph-bold ph-arrow-left"></i>';
+            backBtn.style.marginRight = '15px';
+            backBtn.style.background = 'rgba(255,255,255,0.1)';
+            backBtn.onclick = () => window.switchView('squad'); // Go back to squad list
+            header.prepend(backBtn);
+        }
+
+        if (backBtn) {
+            // Show back button only if viewing someone else (or if admin viewing a player)
+            if (targetUser !== currentUser) {
+                backBtn.classList.remove('hidden');
+            } else {
+                backBtn.classList.add('hidden');
+            }
+        }
 
         // Find player in squad (search in both teams)
         const squad = (savedSquadData['main'] || []).concat(savedSquadData['CDSports'] || []);
-        const player = squad.find(p => p.name === currentUser);
+        const player = squad.find(p => p.name === targetUser);
 
         if (player) {
             getEl('profPos').textContent = player.pos || 'ST';
             getEl('profNum').textContent = '#' + (player.number || '00');
+        } else {
+            getEl('profPos').textContent = '-';
+            getEl('profNum').textContent = '#--';
         }
 
         // Stats
         let totals = { g: 0, a: 0, cs: 0 };
         matches.forEach(m => {
-            if (m.playerStats && m.playerStats[currentUser]) {
-                totals.g += m.playerStats[currentUser].g || 0;
-                totals.a += m.playerStats[currentUser].a || 0;
-                totals.cs += m.playerStats[currentUser].cs || 0;
+            if (m.playerStats && m.playerStats[targetUser]) {
+                totals.g += m.playerStats[targetUser].g || 0;
+                totals.a += m.playerStats[targetUser].a || 0;
+                totals.cs += m.playerStats[targetUser].cs || 0;
             }
         });
 
@@ -4139,6 +4201,15 @@ document.addEventListener('DOMContentLoaded', () => {
             window.openSuperAdmin();
         }
     });
+
+    // Ensure Profile Button resets view to self (Fix for "My Profile" not showing self after viewing others)
+    const myProfileBtns = document.querySelectorAll('button[data-view="perfil"]');
+    myProfileBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            currentProfileUser = null; // Reset to self
+        });
+    });
+
 });
 
 // Tab switching for Super Admin

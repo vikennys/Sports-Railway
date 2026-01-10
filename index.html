@@ -5,6 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CD Real Sport APP</title>
+    <!-- Early redirect for legacy URLs (prevents content flash) -->
+    <script>
+        (function () {
+            var params = new URLSearchParams(window.location.search);
+            if (params.get('equipo') === 'academy') {
+                window.location.replace(window.location.origin + window.location.pathname);
+            }
+        })();
+    </script>
     <!-- Google Fonts for a Premium Look -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
