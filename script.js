@@ -155,7 +155,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Branding Editor Functions ---
-    window.openBrandingEditor = function (team) { // Added 'team' parameter
+    window.openBrandingEditor = function (team) {
+        if (!team) team = teamBranding[currentTeam] || { name: '', logo: '', slogan: '' };
         // Populate modal with current values
         const label = getEl('brandingTeamLabel');
         if (label) label.textContent = team.name || 'Personalizar Equipo';
@@ -1698,8 +1699,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <td><strong><a href="javascript:void(0)" onclick="window.viewPlayerProfile('${p.name}')" class="player-link" style="color: var(--primary-accent); text-decoration: none;">${p.name}</a></strong></td>
                 <td>${spanishPos}</td>
                 <td class="${isAdmin ? '' : 'hidden'}">
-                    <button onclick="editSquadPlayer(${p.id})" class="circle-btn edit"><i class="ph-bold ph-pencil"></i></button>
-                    <button onclick="deleteSquadPlayer(${p.id})" class="circle-btn delete"><i class="ph-bold ph-trash"></i></button>
+                    <button onclick="editSquadPlayer('${p.id}')" class="circle-btn edit"><i class="ph-bold ph-pencil"></i></button>
+                    <button onclick="deleteSquadPlayer('${p.id}')" class="circle-btn delete"><i class="ph-bold ph-trash"></i></button>
                 </td>
             `;
             list.appendChild(tr);
