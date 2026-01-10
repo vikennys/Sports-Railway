@@ -88,6 +88,21 @@ async function initDB() {
             `);
             console.log('✅ Tabla app_data verificada (Multi-tenant schema)');
         }
+
+        // --- USERS TABLE ---
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS users (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                club_id UUID REFERENCES clubs(id) ON DELETE CASCADE,
+                username TEXT NOT NULL,
+                password TEXT NOT NULL,
+                is_admin BOOLEAN DEFAULT false,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(club_id, username)
+            )
+        `);
+        console.log('✅ Tabla users verificada');
+
     } catch (error) {
         console.error('❌ Error inicializando DB:', error.message);
     }
@@ -100,6 +115,25 @@ async function getClubId(slug) {
     const res = await pool.query('SELECT id FROM clubs WHERE slug = $1', [slug]);
     return res.rows.length > 0 ? res.rows[0].id : null;
 }
+
+// --- AUTH (SaaS) ---
+app.post('/api/auth/signup', async (req, res) => {
+    const { slug, user, password } = req.body;
+    try {
+        const clubId = await getClubId(slug);
+        if (!clubId) return res.status(404).json({ error: 'Club not found' });
+
+        await pool.query(`
+            INSERT INTO users (club_id, username, password)
+            VALUES ($1, $2, $3)
+        `, [clubId, user, password]);
+
+        res.json({ success: true });
+    } catch (e) {
+        if (e.code === '23505') return res.status(400).json({ error: 'Usuario ya existe en este club' });
+        res.status(500).json({ error: e.message });
+    }
+});
 
 // GET /api/init/:slug - Carga inicial (Public + Auth Check)
 app.get('/api/init/:slug', async (req, res) => {
@@ -297,18 +331,32 @@ app.post('/api/tactics', async (req, res) => {
 // --- AUTH (Updated for Clubs Table) ---
 app.post('/api/auth/login', async (req, res) => {
     if (!pool) return res.status(503).json({ error: 'DB not configured' });
-    const { slug, password } = req.body;
+    const { slug, password, user } = req.body; // user is optional for admin login
 
     // Master Pass
     const MASTER_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
     if (password === MASTER_PASSWORD) return res.json({ success: true, method: 'master' });
 
     try {
-        const result = await pool.query('SELECT admin_password FROM clubs WHERE slug = $1', [slug]);
-        if (result.rows.length > 0 && result.rows[0].admin_password === password) {
-            res.json({ success: true, method: 'database' });
+        // 1. Check if it's an Admin Login (only password provided + slug)
+        if (!user || user.toLowerCase() === 'admin' || user.toLowerCase() === 'administrador') {
+            const result = await pool.query('SELECT admin_password FROM clubs WHERE slug = $1', [slug]);
+            if (result.rows.length > 0 && result.rows[0].admin_password === password) {
+                return res.json({ success: true, method: 'database', role: 'admin' });
+            }
+        }
+
+        // 2. Check Player Login (username + password + slug)
+        const clubId = await getClubId(slug);
+        const userResult = await pool.query(`
+            SELECT * FROM users 
+            WHERE club_id = $1 AND username = $2 AND password = $3
+        `, [clubId, user, password]);
+
+        if (userResult.rows.length > 0) {
+            res.json({ success: true, method: 'user', role: 'player', data: userResult.rows[0] });
         } else {
-            res.status(401).json({ error: 'Invalid credentials' });
+            res.status(401).json({ error: 'Credenciales inválidas' });
         }
     } catch (e) {
         res.status(500).json({ error: e.message });

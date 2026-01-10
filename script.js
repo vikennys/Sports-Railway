@@ -1412,12 +1412,27 @@ document.addEventListener('DOMContentLoaded', async () => {
             const user = getEl('regUserInput').value.trim();
             const pass = getEl('regPassInput').value;
             if (!user || !pass) return;
-            if (registeredUsers.find(u => u.user === user)) { getEl('signupError').textContent = 'Usuario ya existe'; getEl('signupError').classList.remove('hidden'); return; }
-            registeredUsers.push({ user, pass });
-            await saveData();
-            signupModal.classList.add('hidden');
-            signupForm.reset();
-            alert('Registro completado. Ahora puedes iniciar sesión.');
+
+            try {
+                const res = await fetch('/api/auth/signup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ slug: TEAM_SLUG, user, password: pass })
+                });
+
+                const data = await res.json();
+                if (res.ok) {
+                    signupModal.classList.add('hidden');
+                    signupForm.reset();
+                    alert('Registro completado. Ahora puedes iniciar sesión.');
+                } else {
+                    getEl('signupError').textContent = data.error || 'Error al registrarse';
+                    getEl('signupError').classList.remove('hidden');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Error de conexión al registrarse');
+            }
         };
     }
 
