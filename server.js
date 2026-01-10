@@ -243,7 +243,7 @@ app.delete('/api/admin/teams/:slug', async (req, res) => {
     }
 
     // Prevent deleting built-in teams
-    if (slug === 'main' || slug === 'academy') {
+    if (slug === 'main' || slug === 'CDSports') {
         return res.status(400).json({ error: 'Cannot delete built-in teams' });
     }
 

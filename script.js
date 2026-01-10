@@ -1,5 +1,11 @@
 // --- MULTI-TENANT SaaS ---
 const urlParams = new URLSearchParams(window.location.search);
+
+// Redirect legacy 'academy' URLs to main page
+if (urlParams.get('equipo') === 'academy') {
+    window.location.replace(window.location.origin + window.location.pathname);
+}
+
 const TEAM_SLUG = urlParams.get('equipo') || 'demo';
 const API_URL = `/api/data/${TEAM_SLUG}`;
 
@@ -87,16 +93,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- State ---
     let matches = [];
-    let savedSquadData = { main: [], academy: [] };
+    let savedSquadData = { main: [], CDSports: [] };
     let playerStatsManual = {};
     let attendance = {};
-    let setPieces = { main: [], academy: [] };
-    let photocallData = { main: [], academy: [] };
+    let setPieces = { main: [], CDSports: [] };
+    let photocallData = { main: [], CDSports: [] };
     let onlineUsersMap = {}; // New: { "user": timestamp }
-    let tacticsData = { main: [], academy: [] };
-    let rivalsData = { main: [], academy: [] }; // Scouting Data
+    let tacticsData = { main: [], CDSports: [] };
+    let rivalsData = { main: [], CDSports: [] }; // Scouting Data
     let userProfiles = {}; // New: { "user": { photo, goalG, goalA, color } }
-    let calendarData = { main: [], academy: [] };
+    let calendarData = { main: [], CDSports: [] };
     let registeredUsers = [];
 
     // --- Team Branding Configuration ---
@@ -106,7 +112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             logo: 'uploaded_image_1766694311147.jpg',
             slogan: 'Ningún jugador es tan bueno como todos juntos'
         },
-        academy: {
+        CDSports: {
             name: 'Real Sport Academy',
             logo: 'uploaded_image_1766694311147.jpg',
             slogan: 'Formando campeones del futuro'
@@ -242,13 +248,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     function loadState(data) {
         if (data) {
             matches = data.matches || [];
-            savedSquadData = data.squad || { main: [], academy: [] };
+            savedSquadData = data.squad || { main: [], CDSports: [] };
             playerStatsManual = data.stats || {};
             attendance = data.attendance || {};
-            setPieces = data.setPieces || { main: [], academy: [] };
-            photocallData = data.photocall || { main: [], academy: [] };
-            calendarData = data.calendar || { main: [], academy: [] };
-            tacticsData = data.tactics || { main: [], academy: [] };
+            setPieces = data.setPieces || { main: [], CDSports: [] };
+            photocallData = data.photocall || { main: [], CDSports: [] };
+            calendarData = data.calendar || { main: [], CDSports: [] };
+            tacticsData = data.tactics || { main: [], CDSports: [] };
             tacticsLibrary = data.tacticsLib || []; // Init Library
             stickersDB = data.stickers || stickersDB || []; // Update Stickers from DB -- NEW
 
@@ -260,9 +266,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             };
             checkAndInitTactic('main');
-            checkAndInitTactic('academy');
+            checkAndInitTactic('CDSports');
 
-            rivalsData = data.rivals || { main: [], academy: [] };
+            rivalsData = data.rivals || { main: [], CDSports: [] };
             registeredUsers = data.users || [];
             onlineUsersMap = data.onlineUsers || {};
             userProfiles = data.profiles || {};
@@ -272,13 +278,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 console.log("Migrating Live Stream to Team-Based...");
                 window.liveStream = {
                     main: data.liveStream,
-                    academy: { active: false, platform: 'twitch', channelId: '' }
+                    CDSports: { active: false, platform: 'twitch', channelId: '' }
                 };
             } else {
                 // New format or default
                 window.liveStream = data.liveStream || {
                     main: { active: false, platform: 'twitch', channelId: '' },
-                    academy: { active: false, platform: 'twitch', channelId: '' }
+                    CDSports: { active: false, platform: 'twitch', channelId: '' }
                 };
             }
 
@@ -289,8 +295,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (data.branding.main) {
                     teamBranding.main = { ...teamBranding.main, ...data.branding.main };
                 }
-                if (data.branding.academy) {
-                    teamBranding.academy = { ...teamBranding.academy, ...data.branding.academy };
+                if (data.branding.CDSports) {
+                    teamBranding.CDSports = { ...teamBranding.CDSports, ...data.branding.CDSports };
                 }
             }
 
@@ -307,7 +313,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             };
             cleanupDemo('main');
-            cleanupDemo('academy');
+            cleanupDemo('CDSports');
 
             // --- DEEP CLEANUP: Remove Ghost Stats (Stats without Squad Player) ---
             Object.keys(playerStatsManual).forEach(pid => {
@@ -677,7 +683,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!window.liveStream) {
             window.liveStream = {
                 main: { active: false, platform: 'twitch', channelId: '' },
-                academy: { active: false, platform: 'twitch', channelId: '' }
+                CDSports: { active: false, platform: 'twitch', channelId: '' }
             };
         }
 
@@ -765,7 +771,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function updateAuthUI() {
         const isAdmin = (currentUser && currentUser.toString().includes('admin'));
         // window.isAdminCheck removed to avoid overwriting global logic
-        const isCurrentTeamAdmin = (currentUser === 'admin1' && currentTeam === 'main') || (currentUser === 'admin2' && currentTeam === 'academy');
+        const isCurrentTeamAdmin = (currentUser === 'admin1' && currentTeam === 'main') || (currentUser === 'admin2' && currentTeam === 'CDSports');
         window.isCurrentTeamAdmin = isCurrentTeamAdmin;
 
         if (currentUser) {
@@ -1323,12 +1329,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 1. Fetch & Merge Data from BOTH teams for global club stats
         const mainSquad = savedSquadData['main'] || [];
-        const academySquad = savedSquadData['academy'] || [];
+        const cdSportsSquad = savedSquadData['CDSports'] || [];
 
         // Add team identifiers
         const allPlayers = [
             ...mainSquad.map(p => ({ ...p, _team: 'main', _teamLabel: 'RS' })),
-            ...academySquad.map(p => ({ ...p, _team: 'academy', _teamLabel: 'AC' }))
+            ...cdSportsSquad.map(p => ({ ...p, _team: 'CDSports', _teamLabel: 'CD' }))
         ];
 
         // 2. Map Stats
@@ -1483,7 +1489,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         profName.textContent = currentUser;
 
         // Find player in squad (search in both teams)
-        const squad = (savedSquadData['main'] || []).concat(savedSquadData['academy'] || []);
+        const squad = (savedSquadData['main'] || []).concat(savedSquadData['CDSports'] || []);
         const player = squad.find(p => p.name === currentUser);
 
         if (player) {
@@ -2295,24 +2301,70 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    // Photo Upload with Category Selection
     const photoUpload = getEl('photoUpload');
+    let pendingPhotoData = null; // Store the uploaded photo data temporarily
+
     if (photoUpload) {
         photoUpload.onchange = (e) => {
             const file = e.target.files[0];
             if (!file) return;
+
             const reader = new FileReader();
             reader.onload = (re) => {
-                const newPhoto = {
-                    url: re.target.result,
-                    title: 'Nuevo Recuerdo',
-                    date: new Date().toLocaleDateString(),
-                    tag: 'MOMENTO' // Default tag
-                };
-                photocallData[currentTeam].push(newPhoto);
-                saveData();
-                renderPhotocall();
+                // Store the photo data
+                pendingPhotoData = re.target.result;
+
+                // Show preview
+                const previewImg = getEl('photoPreviewImg');
+                if (previewImg) {
+                    previewImg.src = pendingPhotoData;
+                    previewImg.style.display = 'block';
+                }
+
+                // Reset form
+                const titleInput = getEl('photoTitleInput');
+                if (titleInput) titleInput.value = '';
+                const categorySelect = getEl('photoCategorySelect');
+                if (categorySelect) categorySelect.value = 'MOMENTO';
+
+                // Show modal
+                const modal = getEl('photoUploadModal');
+                if (modal) modal.classList.remove('hidden');
             };
             reader.readAsDataURL(file);
+
+            // Reset input to allow same file selection again
+            e.target.value = '';
+        };
+    }
+
+    // Photo Upload Form Submit
+    const photoUploadForm = getEl('photoUploadForm');
+    if (photoUploadForm) {
+        photoUploadForm.onsubmit = async (e) => {
+            e.preventDefault();
+
+            if (!pendingPhotoData) return;
+
+            const title = getEl('photoTitleInput')?.value || 'Nuevo Recuerdo';
+            const category = getEl('photoCategorySelect')?.value || 'MOMENTO';
+
+            const newPhoto = {
+                url: pendingPhotoData,
+                title: title,
+                date: new Date().toLocaleDateString(),
+                tag: category
+            };
+
+            photocallData[currentTeam].push(newPhoto);
+            await saveData();
+            renderPhotocall();
+
+            // Close modal and reset
+            getEl('photoUploadModal')?.classList.add('hidden');
+            pendingPhotoData = null;
+            getEl('photoPreviewImg').style.display = 'none';
         };
     }
 
@@ -4050,7 +4102,7 @@ window.renderSATeamList = async function () {
             const card = document.createElement('div');
             card.style.cssText = 'display: flex; align-items: center; gap: 15px; padding: 15px; background: rgba(0,0,0,0.2); border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 10px;';
 
-            const isBuiltIn = team.slug === 'main' || team.slug === 'academy';
+            const isBuiltIn = team.slug === 'main' || team.slug === 'CDSports';
 
             card.innerHTML = `
                 <div style="width: 45px; height: 45px; border-radius: 10px; background: linear-gradient(135deg, ${isBuiltIn ? 'var(--primary-accent)' : '#7c3aed'}, #0066ff); display: flex; align-items: center; justify-content: center;">

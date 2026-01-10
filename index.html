@@ -74,7 +74,7 @@
         <!-- Team Tabs -->
         <div class="tabs-container">
             <button class="tab-btn active" data-team="main">CD Real Sport</button>
-            <button class="tab-btn" data-team="academy">Real Sport Academy</button>
+            <button class="tab-btn" data-team="CDSports">Real Sport Academy</button>
         </div>
 
         <!-- Sub-Navigation -->
@@ -755,6 +755,41 @@
                 </div>
                 <div class="hero-decoration">
                     <i class="ph-bold ph-camera"></i>
+                </div>
+            </div>
+
+            <!-- Photo Upload Modal -->
+            <div id="photoUploadModal" class="modal-overlay hidden">
+                <div class="modal-content glass-panel" style="max-width: 400px;">
+                    <div class="modal-header">
+                        <h3><i class="ph-duotone ph-image"></i> Subir Foto</h3>
+                        <button class="close-btn"
+                            onclick="document.getElementById('photoUploadModal').classList.add('hidden')">
+                            <i class="ph-bold ph-x"></i>
+                        </button>
+                    </div>
+                    <div id="photoPreviewContainer" style="margin: 15px 0; text-align: center;">
+                        <img id="photoPreviewImg" src="" alt="Vista previa"
+                            style="max-width: 100%; max-height: 200px; border-radius: 8px; display: none;">
+                    </div>
+                    <form id="photoUploadForm" style="display: grid; gap: 15px;">
+                        <div class="form-group">
+                            <label>Título de la Foto</label>
+                            <input type="text" id="photoTitleInput" class="glass-input"
+                                placeholder="Ej: Victoria vs Rival">
+                        </div>
+                        <div class="form-group">
+                            <label>Categoría</label>
+                            <select id="photoCategorySelect" class="glass-input">
+                                <option value="MOMENTO">Momentos</option>
+                                <option value="PARTIDOS">Partidos</option>
+                                <option value="FESTEJOS">Festejos</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="action-btn primary" style="width: 100%;">
+                            <i class="ph-bold ph-upload-simple"></i> Guardar Foto
+                        </button>
+                    </form>
                 </div>
             </div>
 
