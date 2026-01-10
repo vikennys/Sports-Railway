@@ -37,7 +37,9 @@
         <header class="main-header">
             <div class="team-identity">
                 <div class="badge-placeholder">
-                    <img id="teamLogoImg" src="uploaded_image_1766694311147.jpg" alt="Logo" class="team-logo">
+                    <img id="teamLogoImg"
+                        src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Logo"
+                        class="team-logo">
                 </div>
                 <div class="team-info">
                     <h1 id="teamNameDisplay">CD Real Sport</h1>
@@ -71,7 +73,7 @@
                         <i class="ph ph-sign-out"></i>
                     </button>
                 </div>
-                <button id="addMatchBtn" class="action-btn hidden">
+                <button id="addMatchBtn" class="action-btn">
                     <i class="ph-bold ph-plus"></i>
                 </button>
             </div>
@@ -1723,12 +1725,17 @@
 
                 <!-- Users Tab (NEW) -->
                 <div id="saUsersTab" class="hidden">
-                    <div style="margin-bottom:15px; display:flex; gap:10px;">
+                    <div style="margin-bottom:15px; display:flex; gap:10px; align-items:center;">
                         <div class="glass-input-wrapper" style="flex:1;">
                             <i class="ph-bold ph-magnifying-glass"></i>
                             <input type="text" id="saUserSearch" placeholder="Buscar usuario..." class="glass-input"
                                 style="width:100%;">
                         </div>
+                        <button onclick="window.rescueLegacyData()" class="action-btn warning small"
+                            title="Recuperar datos antiguos"
+                            style="background: rgba(255, 159, 67, 0.2); color: #ff9f43; border: 1px solid #ff9f43;">
+                            <i class="ph-bold ph-life-buoy"></i>
+                        </button>
                     </div>
                     <div id="saUsersList"
                         style="max-height:400px; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">

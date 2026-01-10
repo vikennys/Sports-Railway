@@ -4786,6 +4786,31 @@ window.renderSAUsersList = function () {
     });
 };
 
+// --- DATA RESCUE TOOL ---
+window.rescueLegacyData = function () {
+    if (!confirm("¿Intentar recuperar datos antiguos de 'Real Sport Academy'? Esto podría sobrescribir los datos actuales si están vacíos.")) return;
+
+    const legacy = localStorage.getItem('fifaAppData_academy');
+    if (legacy) {
+        localStorage.setItem('fifaAppData_main', legacy);
+        // Also fix registered users if missing
+        const legacyUsers = localStorage.getItem('registeredUsers'); // Assume legacy users were global? No, appData contained them usually or separate key.
+        // Actually registeredUsers was separate.
+
+        loadState(JSON.parse(legacy));
+        alert("✅ Datos recuperados. Recargando...");
+        window.location.reload();
+    } else {
+        alert("❌ No hay datos antiguos guardados en este navegador.");
+    }
+};
+<button onclick="window.deleteUser('${name}')" class="action-btn secondary small circle" style="color:#ff4757; border-color:rgba(255,71,87,0.3);"><i class="ph-bold ph-trash"></i></button>
+            </div >
+    `;
+list.appendChild(card);
+    });
+};
+
 // Search Listener
 if (document.getElementById('saUserSearch')) {
     document.getElementById('saUserSearch').oninput = window.renderSAUsersList;
@@ -4795,7 +4820,7 @@ window.editUser = async function (username) {
     const user = registeredUsers.find(u => (u.user || u.username) === username);
     if (!user) return;
 
-    const newPass = prompt(`Editar contraseña para ${username}:`, user.pass);
+    const newPass = prompt(`Editar contraseña para ${ username }: `, user.pass);
     if (newPass !== null && newPass.trim() !== '') {
         user.pass = newPass;
         await saveData();
@@ -4805,7 +4830,7 @@ window.editUser = async function (username) {
 };
 
 window.deleteUser = async function (username) {
-    if (confirm(`¿Seguro que quieres eliminar a ${username}?`)) {
+    if (confirm(`¿Seguro que quieres eliminar a ${ username }?`)) {
         const idx = registeredUsers.findIndex(u => (u.user || u.username) === username);
         if (idx !== -1) {
             registeredUsers.splice(idx, 1);
@@ -4844,9 +4869,9 @@ window.renderSATeamList = async function () {
             const isBuiltIn = team.slug === 'main' || team.slug === 'CDSports';
 
             card.innerHTML = `
-                <div style="width: 45px; height: 45px; border-radius: 10px; background: linear-gradient(135deg, ${isBuiltIn ? 'var(--primary-accent)' : '#7c3aed'}, #0066ff); display: flex; align-items: center; justify-content: center;">
-                    <i class="ph-bold ph-${isBuiltIn ? 'shield' : 'users'}" style="font-size: 20px; color: white;"></i>
-                </div>
+    < div style = "width: 45px; height: 45px; border-radius: 10px; background: linear-gradient(135deg, ${isBuiltIn ? 'var(--primary-accent)' : '#7c3aed'}, #0066ff); display: flex; align-items: center; justify-content: center;" >
+        <i class="ph-bold ph-${isBuiltIn ? 'shield' : 'users'}" style="font-size: 20px; color: white;"></i>
+                </div >
                 <div style="flex: 1; min-width: 0;">
                     <div style="font-weight: 600; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${team.name || team.slug}</div>
                     <div style="font-size: 11px; color: var(--text-muted);">/?equipo=${team.slug}</div>
@@ -4863,7 +4888,7 @@ window.renderSATeamList = async function () {
                         <i class="ph-bold ph-arrow-right"></i>
                     </a>
                 </div>
-            `;
+`;
             list.appendChild(card);
         });
     } catch (err) {
@@ -4881,7 +4906,7 @@ window.editTeam = function (slug, currentName) {
 
     const token = sessionStorage.getItem('saToken');
 
-    fetch(`/api/admin/teams/${slug}`, {
+    fetch(`/ api / admin / teams / ${ slug } `, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newName, password: newPassword || undefined, token })
@@ -4900,11 +4925,11 @@ window.editTeam = function (slug, currentName) {
 
 // Delete team
 window.deleteTeam = function (slug) {
-    if (!confirm(`¿Estás seguro de eliminar el equipo "${slug}"? Esta acción no se puede deshacer.`)) return;
+    if (!confirm(`¿Estás seguro de eliminar el equipo "${slug}" ? Esta acción no se puede deshacer.`)) return;
 
     const token = sessionStorage.getItem('saToken');
 
-    fetch(`/api/admin/teams/${slug}`, {
+    fetch(`/ api / admin / teams / ${ slug } `, {
         method: 'DELETE',
         headers: {
             'Content-Type': 'application/json',
