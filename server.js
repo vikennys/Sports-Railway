@@ -93,221 +93,160 @@ async function initDB() {
     }
 }
 
-// GET /api/data/:slug - Leer datos de un equipo
-app.get('/api/data/:slug', async (req, res) => {
-    if (!pool) return res.status(503).json({ error: 'DB not configured' });
+// --- NUEVA API RELACIONAL (SaaS) ---
 
+// Helper: Obtener ID del club por slug
+async function getClubId(slug) {
+    const res = await pool.query('SELECT id FROM clubs WHERE slug = $1', [slug]);
+    return res.rows.length > 0 ? res.rows[0].id : null;
+}
+
+// GET /api/init/:slug - Carga inicial (Public + Auth Check)
+app.get('/api/init/:slug', async (req, res) => {
+    if (!pool) return res.status(503).json({ error: 'DB not configured' });
     const { slug } = req.params;
-    try {
-        const result = await pool.query('SELECT content FROM app_data WHERE team_slug = $1', [slug]);
-        if (result.rows.length > 0) {
-            res.json(result.rows[0].content);
-        } else {
-            res.json(null); // Team not found or empty
-        }
-    } catch (error) {
-        console.error(`❌ Error GET /api/data/${slug}:`, error.message);
-        res.status(500).json({ error: error.message });
-    }
-});
-
-// POST /api/data/:slug - Guardar datos
-app.post('/api/data/:slug', async (req, res) => {
-    if (!pool) return res.status(503).json({ error: 'DB not configured' });
-
-    const { slug } = req.params;
-    const data = req.body;
-    const jsonData = JSON.stringify(data);
-
-    try {
-        // Upsert: Create if missing (auto-onboarding) or update
-        // Note: In a strict system, we might block creating teams here, but for flexibility we can allow it
-        // Or strictly require 'create-team' first. Let's assume auto-create for now if strictly data saving.
-        // But the user requested a specific create endpoint.
-
-        // Check if team exists first to enforce creation via Admin panel? 
-        // For simplicity allow updates to existing teams. 
-        // To support "Auto Demo" we can use UPSERT.
-
-        await pool.query(`
-            INSERT INTO app_data (team_slug, content) 
-            VALUES ($1, $2::jsonb)
-            ON CONFLICT (team_slug) 
-            DO UPDATE SET content = $2::jsonb
-        `, [slug, jsonData]);
-
-        // console.log(`💾 Datos guardados para: ${slug}`);
-        res.json({ message: 'Success', saved: true });
-    } catch (error) {
-        console.error(`❌ Error POST /api/data/${slug}:`, error.message);
-        res.status(500).json({ error: error.message });
-    }
-});
-
-// POST /api/admin/create-team - Crear nuevo equipo
-app.post('/api/admin/create-team', async (req, res) => {
-    if (!pool) return res.status(503).json({ error: 'DB not configured' });
-
-    const { name, slug, password, superSecret } = req.body;
-    const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
-
-    // Super Admin protection
-    if (superSecret !== SUPER_ADMIN_PASSWORD) {
-        return res.status(403).json({ error: 'Unauthorized' });
-    }
-
-    try {
-        const initialContent = { appName: name }; // Minimal init
-        await pool.query(`
-            INSERT INTO app_data (team_slug, content, admin_password)
-            VALUES ($1, $2::jsonb, $3)
-        `, [slug, JSON.stringify(initialContent), password]);
-
-        console.log(`✨ Nuevo equipo creado: ${slug}`);
-        res.json({ success: true, slug });
-    } catch (e) {
-        console.error('❌ Create Team Error:', e.message);
-        res.status(400).json({ error: 'Error creating team (Slug might exist)' });
-    }
-});
-
-// GET /api/admin/teams - Listar todos los equipos
-app.get('/api/admin/teams', async (req, res) => {
-    if (!pool) return res.status(503).json({ error: 'DB not configured' });
 
     try {
         const result = await pool.query(`
-            SELECT team_slug, content->>'appName' as name 
-            FROM app_data 
-            ORDER BY team_slug
-        `);
-
-        const teams = result.rows.map(row => ({
-            slug: row.team_slug,
-            name: row.name || row.team_slug
-        }));
-
-        res.json({ success: true, teams });
-    } catch (e) {
-        console.error('❌ List Teams Error:', e.message);
-        res.status(500).json({ error: e.message });
-    }
-});
-
-// PUT /api/admin/teams/:slug - Actualizar equipo
-app.put('/api/admin/teams/:slug', async (req, res) => {
-    if (!pool) return res.status(503).json({ error: 'DB not configured' });
-
-    const { slug } = req.params;
-    const { name, password, token } = req.body;
-
-    // Verify session token (basic check)
-    if (!token) {
-        return res.status(403).json({ error: 'Unauthorized' });
-    }
-
-    try {
-        // Update team name in content
-        if (name) {
-            await pool.query(`
-                UPDATE app_data 
-                SET content = content || $1::jsonb
-                WHERE team_slug = $2
-            `, [JSON.stringify({ appName: name }), slug]);
-        }
-
-        // Update password if provided
-        if (password) {
-            await pool.query(`
-                UPDATE app_data 
-                SET admin_password = $1
-                WHERE team_slug = $2
-            `, [password, slug]);
-        }
-
-        console.log(`📝 Equipo actualizado: ${slug}`);
-        res.json({ success: true });
-    } catch (e) {
-        console.error('❌ Update Team Error:', e.message);
-        res.status(500).json({ error: e.message });
-    }
-});
-
-// DELETE /api/admin/teams/:slug - Eliminar equipo
-app.delete('/api/admin/teams/:slug', async (req, res) => {
-    if (!pool) return res.status(503).json({ error: 'DB not configured' });
-
-    const { slug } = req.params;
-    const token = req.headers['x-sa-token'];
-
-    // Verify session token
-    if (!token) {
-        return res.status(403).json({ error: 'Unauthorized' });
-    }
-
-    // Prevent deleting built-in teams
-    if (slug === 'main' || slug === 'CDSports') {
-        return res.status(400).json({ error: 'Cannot delete built-in teams' });
-    }
-
-    try {
-        await pool.query('DELETE FROM app_data WHERE team_slug = $1', [slug]);
-        console.log(`🗑️ Equipo eliminado: ${slug}`);
-        res.json({ success: true });
-    } catch (e) {
-        console.error('❌ Delete Team Error:', e.message);
-        res.status(500).json({ error: e.message });
-    }
-});
-
-// POST /api/auth/login - Verificar contraseña de Admin del equipo (Optional helper)
-app.post('/api/auth/login', async (req, res) => {
-    if (!pool) {
-        console.error('❌ [AUTH] Database pool no configurado');
-        return res.status(503).json({ error: 'DB not configured', details: 'DATABASE_URL no está configurada' });
-    }
-
-    const { slug, password } = req.body;
-
-    console.log(`🔐 [AUTH] Login attempt for team: ${slug}`);
-    console.log(`🔐 [AUTH] Password provided: ${password ? '***' + password.slice(-3) : 'EMPTY'}`);
-    console.log(`🔐 [AUTH] Request body:`, { slug, passwordLength: password?.length });
-
-    // MASTER PASSWORD BYPASS - always works
-    const MASTER_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
-    if (password === MASTER_PASSWORD) {
-        console.log(`✅ [AUTH] Login success via MASTER PASSWORD for: ${slug}`);
-        return res.json({ success: true, method: 'master_password' });
-    }
-
-    try {
-        console.log(`🔍 [AUTH] Consultando base de datos para slug: ${slug}`);
-        const result = await pool.query('SELECT admin_password FROM app_data WHERE team_slug = $1', [slug]);
-        console.log(`📊 [AUTH] DB query result rows:`, result.rows.length);
+            SELECT id, slug, name, logo_url, slogan, primary_color, secondary_color, config 
+            FROM clubs WHERE slug = $1
+        `, [slug]);
 
         if (result.rows.length > 0) {
-            const dbPass = result.rows[0].admin_password;
-            console.log(`🔑 [AUTH] DB password exists: ${dbPass ? 'YES' : 'NO'}`);
-            console.log(`🔑 [AUTH] DB password: "${dbPass}" | Provided: "${password}" | Match: ${dbPass === password}`);
-
-            // If no password set, or password matches
-            if (!dbPass || dbPass === password) {
-                console.log(`✅ [AUTH] Login success for: ${slug}`);
-                return res.json({ success: true, method: 'database' });
-            } else {
-                console.log(`❌ [AUTH] Password mismatch for: ${slug}`);
-            }
+            res.json(result.rows[0]);
         } else {
-            console.log(`⚠️ [AUTH] No team found with slug: ${slug}`);
-            console.log(`💡 [AUTH] Equipos disponibles en la BD pueden ser consultados vía /api/admin/teams`);
+            res.status(404).json({ error: 'Club not found' });
         }
-
-        console.log(`❌ [AUTH] Login failed for: ${slug}`);
-        res.status(401).json({ success: false, error: 'Invalid credentials' });
     } catch (e) {
-        console.error(`❌ [AUTH] Database error:`, e.message);
-        console.error(`❌ [AUTH] Stack trace:`, e.stack);
-        res.status(500).json({ error: e.message, details: 'Database query failed' });
+        console.error(`❌ Error /api/init/${slug}:`, e.message);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// --- CLUBS ---
+// Crear nuevo club (Admin global)
+app.post('/api/admin/create-team', async (req, res) => {
+    // ... (Mantener lógica de protección Super Admin) ...
+    const { name, slug, password, superSecret } = req.body;
+    const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
+    if (superSecret !== SUPER_ADMIN_PASSWORD) return res.status(403).json({ error: 'Unauthorized' });
+
+    try {
+        await pool.query(`
+            INSERT INTO clubs (slug, name, admin_password) VALUES ($1, $2, $3)
+        `, [slug, name, password]);
+        res.json({ success: true, slug });
+    } catch (e) {
+        res.status(400).json({ error: 'Error creating club' });
+    }
+});
+
+// --- PLAYERS ---
+app.get('/api/club/:id/players', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM players WHERE club_id = $1 ORDER BY dorsal ASC', [req.params.id]);
+        res.json(result.rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/players', async (req, res) => {
+    const { club_id, player } = req.body; // player object
+    try {
+        // Upsert (Insert or Update)
+        if (player.id && player.id.length > 10) { // Assume UUID length > 10 (legacy ids were timestamps number, new UUIDs strings)
+            // Es UUID, Update
+            await pool.query(`
+                UPDATE players SET name=$1, dorsal=$2, position=$3, image_url=$4, goals=$5, assists=$6, clean_sheets=$7
+                WHERE id=$8 AND club_id=$9
+            `, [player.name, player.dorsal, player.position, player.image_url, player.goals, player.assists, player.clean_sheets, player.id, club_id]);
+        } else {
+            // Insert
+            await pool.query(`
+                INSERT INTO players (club_id, name, dorsal, position, image_url, goals, assists, clean_sheets)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            `, [club_id, player.name, player.dorsal, player.position, player.image_url, player.goals, player.assists, player.clean_sheets]);
+        }
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/players/:id', async (req, res) => {
+    try {
+        await pool.query('DELETE FROM players WHERE id=$1', [req.params.id]);
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// --- MATCHES ---
+app.get('/api/club/:id/matches', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM matches WHERE club_id = $1 ORDER BY date DESC', [req.params.id]);
+        res.json(result.rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/matches', async (req, res) => {
+    const { club_id, match } = req.body;
+    try {
+        if (match.id && typeof match.id === 'string' && match.id.length > 20) { // UUID check lazy
+            await pool.query(`
+                UPDATE matches SET opponent=$1, my_score=$2, opponent_score=$3, date=$4, status=$5, lineup=$6, stats_log=$7
+                WHERE id=$8
+            `, [match.opponent, match.my_score, match.opponent_score, match.date, match.status, JSON.stringify(match.lineup), JSON.stringify(match.stats_log), match.id]);
+        } else {
+            await pool.query(`
+                INSERT INTO matches (club_id, opponent, my_score, opponent_score, date, status, lineup, stats_log)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            `, [club_id, match.opponent, match.my_score, match.opponent_score, match.date, match.status, JSON.stringify(match.lineup), JSON.stringify(match.stats_log)]);
+        }
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/matches/:id', async (req, res) => {
+    try {
+        await pool.query('DELETE FROM matches WHERE id=$1', [req.params.id]);
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+
+// --- TACTICS ---
+app.get('/api/club/:id/tactics', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM tactics WHERE club_id = $1', [req.params.id]);
+        res.json(result.rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/tactics', async (req, res) => {
+    const { club_id, tactic } = req.body;
+    try {
+        await pool.query(`
+            INSERT INTO tactics (club_id, name, formation, tokens) VALUES ($1, $2, $3, $4)
+        `, [club_id, tactic.name, tactic.formation, JSON.stringify(tactic.tokens)]);
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// --- AUTH (Updated for Clubs Table) ---
+app.post('/api/auth/login', async (req, res) => {
+    if (!pool) return res.status(503).json({ error: 'DB not configured' });
+    const { slug, password } = req.body;
+
+    // Master Pass
+    const MASTER_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
+    if (password === MASTER_PASSWORD) return res.json({ success: true, method: 'master' });
+
+    try {
+        const result = await pool.query('SELECT admin_password FROM clubs WHERE slug = $1', [slug]);
+        if (result.rows.length > 0 && result.rows[0].admin_password === password) {
+            res.json({ success: true, method: 'database' });
+        } else {
+            res.status(401).json({ error: 'Invalid credentials' });
+        }
+    } catch (e) {
+        res.status(500).json({ error: e.message });
     }
 });
 
