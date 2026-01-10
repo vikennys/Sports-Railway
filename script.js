@@ -904,10 +904,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 user = userSelect.value;
                 // Multi-tenant: Verify password against server
                 try {
+                    // Ensure slug is never undefined
+                    const loginSlug = (typeof TEAM_SLUG !== 'undefined' && TEAM_SLUG) ? TEAM_SLUG : 'main';
+                    console.log('🔐 Attempting login for slug:', loginSlug);
+
                     const res = await fetch('/api/auth/login', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ slug: TEAM_SLUG, password: pass })
+                        body: JSON.stringify({ slug: loginSlug, password: pass })
                     });
                     const authData = await res.json();
                     if (authData.success) {
