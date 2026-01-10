@@ -103,8 +103,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let currentProfileUser = null; // New: Track which profile is being viewed
 
     // --- Team Branding Configuration ---
-    // Default logo as inline SVG (shield placeholder) to prevent broken image on load
-    const DEFAULT_LOGO = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120"%3E%3Cpath d="M50 5L5 25v35c0 30 20 50 45 55 25-5 45-25 45-55V25L50 5z" fill="%23ffd700" stroke="%23333" stroke-width="3"/%3E%3Ctext x="50" y="75" text-anchor="middle" font-size="40" fill="%23333"%3E⚽%3C/text%3E%3C/svg%3E';
+    // Transparent placeholder - real logo will fade in smoothly
+    const DEFAULT_LOGO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
     let teamBranding = {
         main: {
