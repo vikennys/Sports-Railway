@@ -5002,7 +5002,7 @@ window.editTeam = function (slug, currentName) {
 
     const token = sessionStorage.getItem('saToken');
 
-    fetch(`/ api / admin / teams / ${slug} `, {
+    fetch(`/api/admin/teams/${slug}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newName, password: newPassword || undefined, token })

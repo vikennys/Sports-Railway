@@ -2495,3 +2495,171 @@
     border-color: var(--primary-accent);
     transform: translateY(-2px);
 }
+
+/* ========================================
+   MOBILE OPTIMIZATIONS - Gallery & Calendar
+   Only affects screens <= 768px
+   ======================================== */
+
+@media (max-width: 768px) {
+    /* --- GALLERY / PHOTOCALL MOBILE --- */
+
+    /* Compact hero section for mobile */
+    .photocall-hero-fc {
+        height: 150px;
+        border-radius: 0;
+    }
+
+    .hero-fc-content {
+        flex-direction: column;
+        gap: 10px;
+        padding: 15px;
+        text-align: center;
+    }
+
+    .gradient-text-fc {
+        font-size: 1.8rem !important;
+    }
+
+    .hero-text h2 {
+        font-size: 0.9rem;
+    }
+
+    .hero-text p {
+        font-size: 0.7rem;
+        letter-spacing: 2px;
+    }
+
+    /* Hide shield logo on mobile */
+    .hero-logo-shield {
+        display: none;
+    }
+
+    /* Compact action buttons */
+    .hero-actions {
+        position: relative !important;
+        bottom: auto !important;
+        right: auto !important;
+        justify-content: center !important;
+        margin-top: 10px;
+        flex-wrap: wrap;
+        gap: 8px !important;
+    }
+
+    .hero-actions button {
+        font-size: 0.75rem !important;
+        padding: 8px 12px !important;
+    }
+
+    /* Gallery filters - horizontal scroll */
+    .gallery-filters {
+        justify-content: flex-start;
+        padding: 5px 10px;
+        margin-bottom: 15px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .fc-filter-btn {
+        font-size: 0.75rem;
+        padding: 6px 14px;
+        flex-shrink: 0;
+    }
+
+    /* Photo grid - 2 columns on mobile */
+    #photoGrid {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 8px !important;
+        padding: 10px !important;
+    }
+
+    .gallery-item {
+        border-radius: 6px;
+    }
+
+    /* Gallery vault compact */
+    .gallery-vault {
+        border-radius: 8px;
+        margin: 0 -10px;
+    }
+
+    .vault-header {
+        padding: 10px 15px;
+        font-size: 0.75rem;
+    }
+
+    /* --- CALENDAR MOBILE --- */
+
+    /* Calendar header compact */
+    .calendar-header-modern .section-header {
+        flex-direction: column;
+        gap: 10px;
+        text-align: center;
+    }
+
+    .calendar-header-modern .section-header h2 {
+        font-size: 1.2rem;
+    }
+
+    .calendar-controls-nav {
+        justify-content: center;
+    }
+
+    .month-label {
+        font-size: 1rem;
+    }
+
+    /* Calendar grid - compact cells */
+    .calendar-grid-wrapper {
+        padding: 10px;
+        margin: 0 -10px;
+        border-radius: 0;
+    }
+
+    .calendar-weekday-header {
+        font-size: 0.65rem !important;
+    }
+
+    .calendar-weekday-header>div {
+        padding: 8px 2px !important;
+    }
+
+    .calendar-grid {
+        gap: 4px !important;
+    }
+
+    .calendar-day {
+        min-height: 50px !important;
+        padding: 4px !important;
+        font-size: 0.8rem !important;
+    }
+
+    .calendar-day .day-number {
+        font-size: 0.75rem !important;
+    }
+
+    /* Event badges compact */
+    .calendar-day .event-badge,
+    .calendar-day .match-badge {
+        font-size: 0.55rem !important;
+        padding: 2px 4px !important;
+        border-radius: 3px !important;
+    }
+
+    /* Hide event text on small screens, show icon only */
+    .calendar-day .event-badge span,
+    .calendar-day .match-badge span {
+        display: none;
+    }
+
+    .calendar-day .event-badge i,
+    .calendar-day .match-badge i {
+        font-size: 0.7rem !important;
+    }
+
+    /* Add event button */
+    #addCalendarEventBtn {
+        width: 100%;
+        margin-top: 10px;
+    }
+}
