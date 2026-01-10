@@ -223,12 +223,12 @@ app.put('/api/club/:id', async (req, res) => {
         // Enforce UUID check on id to avoid sql injection risks if not sanitized properly (pg handles it but good practice)
         await pool.query(`
             UPDATE clubs 
-            SET name = COALESCE($1, name), 
-                slogan = COALESCE($2, slogan), 
-                logo_url = COALESCE($3, logo_url),
-                primary_color = COALESCE($4, primary_color),
-                secondary_color = COALESCE($5, secondary_color),
-                config = COALESCE($6, config)
+            SET name = COALESCE(NULLIF($1, ''), name), 
+                slogan = COALESCE(NULLIF($2, ''), slogan), 
+                logo_url = COALESCE(NULLIF($3, ''), logo_url),
+                primary_color = COALESCE(NULLIF($4, ''), primary_color),
+                secondary_color = COALESCE(NULLIF($5, ''), secondary_color),
+                config = (CASE WHEN $6::jsonb IS NOT NULL THEN config || $6::jsonb ELSE config END)
             WHERE id = $7
         `, [name, slogan, logo_url, primary_color, secondary_color, config ? JSON.stringify(config) : null, id]);
 
@@ -363,15 +363,33 @@ app.post('/api/auth/login', async (req, res) => {
     }
 });
 
+// PUT /api/auth/change-password - Change user password
+app.put('/api/auth/change-password', async (req, res) => {
+    const { username, oldPassword, newPassword, slug } = req.body;
+    try {
+        const clubId = await getClubId(slug);
+        const result = await pool.query(`
+            UPDATE users 
+            SET password = $1 
+            WHERE club_id = $2 AND username = $3 AND password = $4
+            RETURNING id
+        `, [newPassword, clubId, username, oldPassword]);
+
+        if (result.rows.length > 0) {
+            res.json({ success: true });
+        } else {
+            res.status(401).json({ error: 'Contraseña actual incorrecta o usuario no encontrado' });
+        }
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // POST /api/auth/super-admin - Verificar contraseña de Super Admin
 app.post('/api/auth/super-admin', (req, res) => {
     const { password } = req.body;
-
-    // Super Admin password - use env variable or fallback
     const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
-
     if (password === SUPER_ADMIN_PASSWORD) {
-        // Generate a simple session token (valid for 1 hour)
         const token = Buffer.from(`sa_${Date.now()}_${Math.random().toString(36)}`).toString('base64');
         res.json({ success: true, token });
     } else {

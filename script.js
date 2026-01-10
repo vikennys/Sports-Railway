@@ -1407,6 +1407,44 @@ document.addEventListener('DOMContentLoaded', async () => {
         }, 500);
     };
 
+    // --- Change Password Handler ---
+    const changePassForm = getEl('changePasswordForm');
+    if (changePassForm) {
+        changePassForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const oldPass = getEl('oldPassInput').value;
+            const newPass = getEl('newPassInput').value;
+            const confirmPass = getEl('confirmPassInput').value;
+
+            if (newPass !== confirmPass) return alert('La nueva contraseña y la confirmación no coinciden');
+            if (newPass.length < 6) return alert('La contraseña debe tener al menos 6 caracteres');
+
+            try {
+                const res = await fetch('/api/auth/change-password', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: currentUser,
+                        oldPassword: oldPass,
+                        newPassword: newPass,
+                        slug: TEAM_SLUG
+                    })
+                });
+
+                const data = await res.json();
+                if (res.ok) {
+                    alert('✅ Contraseña actualizada correctamente');
+                    changePassForm.reset();
+                } else {
+                    alert('❌ Error: ' + (data.error || 'No se pudo actualizar'));
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Error de conexión');
+            }
+        };
+    }
+
     if (signupForm) {
         signupForm.onsubmit = async (e) => {
             e.preventDefault();
@@ -3379,15 +3417,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
         const isAdmin = window.isAdminCheck();
 
-        // Button Visibility Logic
-        const btn = getEl('confirmWeeklyAttendanceBtn');
-        if (btn) {
+        // Button Visibility Logic and Click Handler
+        const btns = document.querySelectorAll('.confirm-weekly-btn');
+        btns.forEach(btn => {
             if (currentUser && !isAdmin) {
                 btn.classList.remove('hidden');
             } else {
                 btn.classList.add('hidden');
             }
-        }
+
+            btn.onclick = async () => {
+                if (!currentUser) return alert('Debes iniciar sesión.');
+                const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+                if (!attendance[currentTeam]) attendance[currentTeam] = {};
+                if (!attendance[currentTeam][currentUser]) attendance[currentTeam][currentUser] = {};
+                const userAtt = attendance[currentTeam][currentUser];
+                const incomplete = days.some(d => userAtt[d] === undefined || userAtt[d] === null);
+                if (incomplete) return alert('⚠️ Por favor completa tu asistencia de Domingo a Jueves (✔/✖/➖) antes de confirmar.');
+                try {
+                    await saveData();
+                    alert('✅ Asistencia confirmada y guardada correctamente.');
+                } catch (err) {
+                    console.error(err);
+                    alert('Error al guardar asistencia.');
+                }
+            };
+        });
 
         // Filter squad: admins see all, users only see themselves
         const visibleSquad = isAdmin
@@ -3581,71 +3636,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.initTacticsBoard();
     };
 
-    // --- Weekly Attendance Confirmation ---
-    const confirmWeeklyBtn = getEl('confirmWeeklyAttendanceBtn');
-    if (confirmWeeklyBtn) {
-        // Show button if user is logged in (and not admin, or admins too?) - User implies "players".
-        // Use a timeout or verify currentUser is set. currentUser is set inside renderApp usually or earlier.
-        // It's checked here: if (currentUser) ...
-        // Wait, currentUser might be null initially? No, read from localStorage early in file?
-        // Let's assume syncData handles it or it's global.
-        // I will add a check inside renderApp to unhide it, OR just unhide it here if currentUser is set.
-        // Safest is to rely on CSS logic or renderApp.
-        // But for the click handler:
-        confirmWeeklyBtn.onclick = async () => {
-            if (!currentUser) return alert('Debes iniciar sesión.');
+    // --- Weekly Attendance Confirmation handled in renderAttendance ---
 
-            const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
-            if (!attendance[currentTeam]) attendance[currentTeam] = {};
-            if (!attendance[currentTeam][currentUser]) attendance[currentTeam][currentUser] = {};
-
-            const userAtt = attendance[currentTeam][currentUser];
-            // Check if any day is null/undefined
-            const incomplete = days.some(d => userAtt[d] === undefined || userAtt[d] === null);
-
-            if (incomplete) {
-                return alert('⚠️ Por favor completa tu asistencia de Domingo a Jueves (✔/✖/➖) antes de confirmar.');
-            }
-
-            await saveData();
-
-            // Send to Discord
-            try {
-                confirmWeeklyBtn.disabled = true;
-                confirmWeeklyBtn.textContent = 'Enviando...';
-
-                const payload = {
-                    type: 'weekly_summary',
-                    name: currentUser,
-                    attendanceData: {
-                        dom: userAtt.dom,
-                        lun: userAtt.lun,
-                        mar: userAtt.mar,
-                        mie: userAtt.mie,
-                        jue: userAtt.jue
-                    }
-                };
-
-                const res = await fetch('/api/notify', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                if (res.ok) {
-                    alert('✅ Asistencia semanal confirmada y enviada.');
-                } else {
-                    alert('Error al notificar (API Error).');
-                }
-            } catch (err) {
-                console.error(err);
-                alert('Error de red al notificar.');
-            } finally {
-                confirmWeeklyBtn.disabled = false;
-                confirmWeeklyBtn.innerHTML = '<i class="ph-bold ph-check"></i> Confirmar Asistencia';
-            }
-        };
-    }
 
 
     // --- FC IQ TACTICS LOGIC ---

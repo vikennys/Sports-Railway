@@ -368,7 +368,7 @@
                         </button>
                     </div>
                     <div style="margin-top: 1rem; text-align: center;">
-                        <button id="confirmWeeklyAttendanceBtn" class="action-btn success hidden"
+                        <button id="confirmWeeklyAttendanceBtnTop" class="action-btn success hidden confirm-weekly-btn"
                             style="background:#00ff88; color:black; font-weight:bold; font-size: 1rem; padding: 10px 20px;">
                             <i class="ph-bold ph-check"></i> Confirmar Asistencia
                         </button>
@@ -390,7 +390,7 @@
                     </table>
                 </div>
                 <div style="margin-top: 1rem; text-align: center;">
-                    <button id="confirmWeeklyAttendanceBtn" class="action-btn success hidden"
+                    <button id="confirmWeeklyAttendanceBtn" class="action-btn success hidden confirm-weekly-btn"
                         style="background:#00ff88; color:black; font-weight:bold; font-size: 1rem; padding: 10px 20px;">
                         <i class="ph-bold ph-check"></i> Confirmar Asistencia
                     </button>
@@ -1029,6 +1029,11 @@
                 <div class="glass-panel settings-card">
                     <h3><i class="ph-bold ph-lock"></i> Cambiar mi Contraseña</h3>
                     <form id="changePasswordForm" class="settings-form">
+                        <div class="form-group">
+                            <label>Contraseña Actual</label>
+                            <input type="password" id="oldPassInput" required placeholder="Tu contraseña actual"
+                                class="auth-input">
+                        </div>
                         <div class="form-group">
                             <label>Nueva Contraseña</label>
                             <input type="password" id="newPassInput" required placeholder="Mínimo 6 caracteres"
