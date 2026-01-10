@@ -253,7 +253,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const overlay = document.createElement('div');
         overlay.id = 'welcomeOverlay';
         overlay.style.cssText = `
-            position: fixed; inset: 0; background: #0a0a0a url('pitch_board.png') center/cover;
+            position: fixed; inset: 0; background: linear-gradient(135deg, #0f0f0f, #1a1a1a);
             z-index: 9999; display: flex; align-items: center; justify-content: center;
             flex-direction: column; color: white; transition: opacity 0.5s;
         `;
@@ -4725,7 +4725,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Init Logic
     console.log("Attaching listeners...");
-    await syncData();
+    // await syncData(); REPLACE WITH SaaS Init
+    if (typeof window.initSaaS === 'function') {
+        await window.initSaaS();
+    } else {
+        console.error("Critical: initSaaS not defined");
+    }
     updateTeamBranding(); // Initialize header branding
 
     // Sync Tabs with URL/currentTeam
