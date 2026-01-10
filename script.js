@@ -773,7 +773,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (signupBtn) signupBtn.classList.add('hidden');
             if (userProfile) userProfile.classList.remove('hidden');
             if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.remove('hidden');
-            if (userNameDisplay) userNameDisplay.textContent = currentUser.includes('admin') ? (currentUser === 'admin1' ? 'Sport Main' : 'Academy') : currentUser;
+            if (userNameDisplay) userNameDisplay.textContent = currentUser.includes('admin') ? 'Administrador' : currentUser;
         } else {
             if (loginBtn) loginBtn.classList.remove('hidden');
             if (signupBtn) signupBtn.classList.remove('hidden');
