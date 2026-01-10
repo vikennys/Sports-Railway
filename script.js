@@ -203,7 +203,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    let currentTeam = 'main';
+    let currentTeam = (TEAM_SLUG === 'academy' || TEAM_SLUG === 'CDSports') ? 'CDSports' : 'main';
     let currentView = 'home';
     let matchLimit = 5;
     let currentLineup = [];
@@ -4528,6 +4528,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.log("Attaching listeners...");
     await syncData();
     updateTeamBranding(); // Initialize header branding
+
+    // Sync Tabs with URL/currentTeam
+    document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.team === currentTeam);
+    });
     const last = localStorage.getItem('lastView');
     if (last && getEl(last + 'View')) switchView(last);
     else renderApp();
