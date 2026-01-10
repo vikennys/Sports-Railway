@@ -124,6 +124,16 @@ app.get('/api/init/:slug', async (req, res) => {
 });
 
 // --- CLUBS ---
+// Listar todos los equipos (Super Admin Panel Sidebar)
+app.get('/api/admin/teams', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT slug, name, logo_url FROM clubs ORDER BY created_at DESC');
+        res.json(result.rows);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // Crear nuevo club (Admin global)
 app.post('/api/admin/create-team', async (req, res) => {
     // ... (Mantener lógica de protección Super Admin) ...

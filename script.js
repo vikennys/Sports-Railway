@@ -287,6 +287,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- MAIN INIT FUNCTION ---
     async function initSaaS() {
+        console.log("🚀 Iniciando initSaaS v2.3 (Relacional)...");
         showWelcomeScreen();
 
         try {
