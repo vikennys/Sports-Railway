@@ -4804,12 +4804,7 @@ window.rescueLegacyData = function () {
         alert("❌ No hay datos antiguos guardados en este navegador.");
     }
 };
-<button onclick="window.deleteUser('${name}')" class="action-btn secondary small circle" style="color:#ff4757; border-color:rgba(255,71,87,0.3);"><i class="ph-bold ph-trash"></i></button>
-            </div >
-    `;
-list.appendChild(card);
-    });
-};
+
 
 // Search Listener
 if (document.getElementById('saUserSearch')) {
@@ -4820,7 +4815,7 @@ window.editUser = async function (username) {
     const user = registeredUsers.find(u => (u.user || u.username) === username);
     if (!user) return;
 
-    const newPass = prompt(`Editar contraseña para ${ username }: `, user.pass);
+    const newPass = prompt(`Editar contraseña para ${username}: `, user.pass);
     if (newPass !== null && newPass.trim() !== '') {
         user.pass = newPass;
         await saveData();
@@ -4830,7 +4825,7 @@ window.editUser = async function (username) {
 };
 
 window.deleteUser = async function (username) {
-    if (confirm(`¿Seguro que quieres eliminar a ${ username }?`)) {
+    if (confirm(`¿Seguro que quieres eliminar a ${username}?`)) {
         const idx = registeredUsers.findIndex(u => (u.user || u.username) === username);
         if (idx !== -1) {
             registeredUsers.splice(idx, 1);
@@ -4906,7 +4901,7 @@ window.editTeam = function (slug, currentName) {
 
     const token = sessionStorage.getItem('saToken');
 
-    fetch(`/ api / admin / teams / ${ slug } `, {
+    fetch(`/ api / admin / teams / ${slug} `, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newName, password: newPassword || undefined, token })
@@ -4929,7 +4924,7 @@ window.deleteTeam = function (slug) {
 
     const token = sessionStorage.getItem('saToken');
 
-    fetch(`/ api / admin / teams / ${ slug } `, {
+    fetch(`/ api / admin / teams / ${slug} `, {
         method: 'DELETE',
         headers: {
             'Content-Type': 'application/json',
