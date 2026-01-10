@@ -217,8 +217,9 @@ app.post('/api/players', async (req, res) => {
     const { club_id, player } = req.body; // player object
     try {
         // Upsert (Insert or Update)
-        if (player.id && player.id.length > 10) { // Assume UUID length > 10 (legacy ids were timestamps number, new UUIDs strings)
-            // Es UUID, Update
+        // Check if id is present and looks like a UUID or non-empty string
+        if (player.id && String(player.id).length > 5) {
+            // Update
             await pool.query(`
                 UPDATE players SET name=$1, dorsal=$2, position=$3, image_url=$4, goals=$5, assists=$6, clean_sheets=$7
                 WHERE id=$8 AND club_id=$9

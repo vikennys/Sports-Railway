@@ -155,14 +155,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Branding Editor Functions ---
-    window.openBrandingEditor = function () {
-        const branding = teamBranding[currentTeam] || teamBranding.main;
-
+    window.openBrandingEditor = function (team) { // Added 'team' parameter
         // Populate modal with current values
-        getEl('brandingTeamLabel').textContent = currentTeam === 'main' ? 'CD Real Sport' : 'Real Sport Academy';
-        getEl('brandingLogoImg').src = branding.logo;
-        getEl('brandingSloganInput').value = branding.slogan || '';
-        getEl('brandingNameInput').value = branding.name || '';
+        const label = getEl('brandingTeamLabel');
+        if (label) label.textContent = team.name || 'Personalizar Equipo';
+
+        getEl('brandingLogoImg').src = team.logo || '';
+        getEl('brandingSloganInput').value = team.slogan || '';
+        getEl('brandingNameInput').value = team.name || '';
 
         // Initialize logo upload handler
         window.initLogoUpload();
@@ -367,7 +367,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (sloganEl) sloganEl.textContent = club.slogan;
 
         // Guardar branding localmente para referencia
-        teamBranding['main'] = {
+        teamBranding[currentTeam] = {
             name: club.name,
             logo: club.logo_url,
             slogan: club.slogan
@@ -388,8 +388,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }));
 
         // 2. Players (Squad)
-        // Convertir array plano a estructura que espera la UI
+        // Preservar TODA la data del jugador para no perder stats en ediciones
         savedSquadData[currentTeam] = players.map(p => ({
+            ...p,
             id: p.id,
             name: p.name,
             number: p.dorsal,
@@ -1594,15 +1595,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         const p = getEl('playerPosInput').value;
         const num = getEl('playerNumberInput').value;
 
+        // Recuperar datos actuales si estamos editando para no perder stats ni foto
+        let currentPlayer = (savedSquadData[currentTeam] || []).find(x => x.id === editingPlayerId);
+
         const playerObj = {
             id: editingPlayerId, // null if creating new
             name: n,
             position: p,
             dorsal: parseInt(num) || 0,
-            image_url: '', // Add field if needed
-            goals: 0,
-            assists: 0,
-            clean_sheets: 0
+            image_url: currentPlayer ? (currentPlayer.image_url || '') : '',
+            goals: currentPlayer ? (currentPlayer.goals || 0) : 0,
+            assists: currentPlayer ? (currentPlayer.assists || 0) : 0,
+            clean_sheets: currentPlayer ? (currentPlayer.clean_sheets || 0) : 0
         };
 
         try {
@@ -1620,7 +1624,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Re-init or fetch only players to stay in sync
                 const playersRes = await fetch(`/api/club/${window.currentClubId}/players`);
                 if (playersRes.ok) {
-                    savedSquadData[currentTeam] = await playersRes.json();
+                    const rawPlayers = await playersRes.json();
+                    savedSquadData[currentTeam] = rawPlayers.map(p => ({
+                        ...p,
+                        number: p.dorsal,
+                        pos: p.position
+                    }));
                 }
                 renderApp();
             } else {
@@ -1666,10 +1675,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         displaySquad.forEach(p => {
             const tr = document.createElement('tr');
-            const spanishPos = translatePosition(p.pos);
+            const spanishPos = translatePosition(p.pos || p.position);
+            const pNum = p.number !== undefined ? p.number : p.dorsal;
+
             tr.innerHTML = `
-                <td>${p.number}</td>
-                <td><strong><a href="javascript:void(0)" onclick="window.viewPlayerProfile('${p.name}')" class="player-link">${p.name}</a></strong></td>
+                <td>${pNum}</td>
+                <td><strong><a href="javascript:void(0)" onclick="window.viewPlayerProfile('${p.name}')" class="player-link" style="color: var(--primary-accent); text-decoration: none;">${p.name}</a></strong></td>
                 <td>${spanishPos}</td>
                 <td class="${isAdmin ? '' : 'hidden'}">
                     <button onclick="editSquadPlayer(${p.id})" class="circle-btn edit"><i class="ph-bold ph-pencil"></i></button>
