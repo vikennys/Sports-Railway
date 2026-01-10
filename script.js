@@ -5019,13 +5019,47 @@ window.editTeam = function (slug, currentName) {
         .catch(err => alert('❌ Error de conexión'));
 };
 
+// DIRECT PASSWORD CHANGE - doesn't depend on team list loading
+window.changeMainAdminPassword = async function () {
+    const newPass = document.getElementById('saNewAdminPass')?.value;
+    if (!newPass || newPass.trim() === '') {
+        alert('❌ Por favor, introduce una nueva contraseña');
+        return;
+    }
+
+    const token = sessionStorage.getItem('saToken');
+    if (!token) {
+        alert('❌ No estás autenticado en Super Admin');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/admin/teams/main', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: newPass, token })
+        });
+
+        const data = await res.json();
+        if (data.success) {
+            alert('✅ Contraseña del admin principal actualizada a: ' + newPass);
+            document.getElementById('saNewAdminPass').value = '';
+        } else {
+            alert('❌ Error: ' + (data.error || 'No se pudo actualizar'));
+        }
+    } catch (err) {
+        console.error('Password change error:', err);
+        alert('❌ Error de conexión al servidor');
+    }
+};
+
 // Delete team
 window.deleteTeam = function (slug) {
     if (!confirm(`¿Estás seguro de eliminar el equipo "${slug}" ? Esta acción no se puede deshacer.`)) return;
 
     const token = sessionStorage.getItem('saToken');
 
-    fetch(`/ api / admin / teams / ${slug} `, {
+    fetch(`/api/admin/teams/${slug}`, {
         method: 'DELETE',
         headers: {
             'Content-Type': 'application/json',

@@ -1640,6 +1640,26 @@
 
                 <!-- Teams List Tab -->
                 <div id="saTeamsTab" style="padding: 10px;">
+                    <!-- DIRECT PASSWORD RESET (doesn't depend on API) -->
+                    <div
+                        style="background: rgba(255, 174, 0, 0.1); border: 1px solid rgba(255, 174, 0, 0.3); border-radius: 12px; padding: 15px; margin-bottom: 15px;">
+                        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                            <i class="ph-bold ph-key" style="color: #ffae00; font-size: 1.5rem;"></i>
+                            <span style="font-weight: 600; color: white;">Cambiar Contraseña Admin</span>
+                        </div>
+                        <div style="display: flex; gap: 10px;">
+                            <input type="password" id="saNewAdminPass" class="glass-input"
+                                placeholder="Nueva contraseña..." style="flex: 1;">
+                            <button onclick="window.changeMainAdminPassword()" class="action-btn primary small"
+                                style="white-space: nowrap;">
+                                <i class="ph-bold ph-check"></i> Aplicar
+                            </button>
+                        </div>
+                        <div style="font-size: 11px; color: #aaa; margin-top: 8px;">
+                            Esto cambiará la contraseña del administrador principal (equipo main).
+                        </div>
+                    </div>
+
                     <div id="saTeamsList" style="display: grid; gap: 12px;">
                         <!-- Team cards injected by JS -->
                     </div>
