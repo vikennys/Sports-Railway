@@ -1553,6 +1553,73 @@
             </div>
         </div>
 
+
+        <!-- Sticker Admin Modal (Dynamically Added) -->
+        <div id="stickerAdminModal" class="modal-overlay hidden">
+            <div class="modal-content glass-panel" style="max-width: 450px;">
+                <div class="modal-header">
+                    <h3>Gestor de Cromos</h3>
+                    <button class="close-btn"
+                        onclick="document.getElementById('stickerAdminModal').classList.add('hidden')"><i
+                            class="ph-bold ph-x"></i></button>
+                </div>
+                <form id="stickerForm" onsubmit="event.preventDefault(); window.saveSticker();">
+                    <input type="hidden" id="stkId">
+                    <div style="display:flex; gap:15px; margin-bottom:15px;">
+                        <div style="flex:1;">
+                            <div class="form-group">
+                                <label>Nombre</label>
+                                <input type="text" id="stkName" class="glass-input" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Número</label>
+                                <input type="number" id="stkNumber" class="glass-input" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Rareza</label>
+                                <select id="stkRarity" class="glass-input">
+                                    <option value="common">Común (Gris)</option>
+                                    <option value="bronze">Bronce</option>
+                                    <option value="silver">Plata</option>
+                                    <option value="gold">Oro</option>
+                                    <option value="holographic">Holográfico</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Sección</label>
+                                <select id="stkSection" class="glass-input">
+                                    <option value="CD Real Sport">CD Real Sport</option>
+                                    <option value="Real Sport Academy">Real Sport Academy</option>
+                                    <option value="Momentos">Momentos</option>
+                                </select>
+                            </div>
+                            <input type="hidden" id="stkType" value="player">
+                        </div>
+                        <div style="width:120px; display:flex; flex-direction:column; align-items:center; gap:10px;">
+                            <div id="stkPreview"
+                                style="width:100px; height:130px; background:rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; border-radius:8px; overflow:hidden;">
+                                <span style="font-size:10px; opacity:0.5;">Preview</span>
+                            </div>
+                            <input type="hidden" id="stkImage">
+
+                            <!-- CRITICAL FIX: File Input for Image Upload -->
+                            <label class="action-btn secondary small"
+                                style="width:100%; cursor:pointer; text-align:center;">
+                                <i class="ph-bold ph-upload-simple"></i> Foto
+                                <input type="file" id="stkImageUpload" accept="image/*" hidden>
+                            </label>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:10px;">
+                        <button type="submit" class="action-btn primary" style="flex:1;"><i
+                                class="ph-bold ph-floppy-disk"></i> Guardar</button>
+                        <button type="button" id="deleteStickerBtn" class="action-btn danger hidden"><i
+                                class="ph-bold ph-trash"></i></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <!-- News Modal -->
         <div id="newsModal" class="modal-overlay hidden">
             <div class="modal-content glass-panel auth-modal">
