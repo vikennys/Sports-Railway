@@ -4807,4 +4807,53 @@ window.verifySuperAdminPass = async function (e) {
     }
     return false;
 };
+// --- ADMIN LOGIC PATCH (Ensuring Availability) ---
+window.isAdminCheck = function () {
+    // Check various sources for admin status
+    const isUserAdmin = (typeof currentUser !== 'undefined' && (currentUser === 'Admin' || currentUser === 'Administrador'));
+    const isSessionAdmin = sessionStorage.getItem('isAdmin') === 'true';
+    const isLocalAdmin = localStorage.getItem('isAdmin') === 'true';
+    return isUserAdmin || isSessionAdmin || isLocalAdmin;
+};
+
+window.checkAdminVisibility = function () {
+    const isAdmin = window.isAdminCheck();
+    // Toggle Admin-Only Elements
+    document.querySelectorAll('.admin-only').forEach(el => {
+        if (isAdmin) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+    });
+
+    // Toggle Auth-Only Elements (if needed)
+    document.querySelectorAll('.auth-only').forEach(el => {
+        if (typeof currentUser !== 'undefined' && currentUser) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+    });
+};
+
+// Ensure Super Admin Shortcut is Active
+document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        console.log("Super Admin Shortcut Triggered");
+        if (typeof window.openSuperAdmin === 'function') {
+            window.openSuperAdmin();
+        } else {
+            console.error("openSuperAdmin function missing");
+            // Fallback
+            const panel = document.getElementById('superAdminPanel');
+            if (panel) panel.classList.remove('hidden');
+        }
+    }
+});
+
+// Run visibility check on load/update
+window.checkAdminVisibility();
+
+// Init Super Admin Panel logic if not already bound
+if (!window.superAdminBound) {
+    window.superAdminBound = true;
+    const saForm = document.getElementById('createTeamForm');
+    // ... Any other init if needed, usually mostly handled by onclicks
+}
 
