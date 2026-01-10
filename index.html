@@ -5,10 +5,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CD Real Sport APP</title>
-    <!-- Early redirect for legacy URLs (prevents content flash) -->
+    <!-- Early script -->
     <script>
+        // Debug: confirm TEAM_SLUG is set correctly
         (function () {
-            // Reverting opacity hack which caused freeze
+            var params = new URLSearchParams(window.location.search);
+            window.DEBUG_TEAM_SLUG = params.get('equipo') || 'main';
+            console.log('🏠 Page loaded for team:', window.DEBUG_TEAM_SLUG);
         })();
     </script>
     <!-- Google Fonts for a Premium Look -->

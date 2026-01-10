@@ -902,42 +902,32 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (mode === 'admin') {
                 user = userSelect.value;
-                // Multi-tenant: Verify password against server
-                try {
-                    // Ensure slug is never undefined
-                    const loginSlug = (typeof TEAM_SLUG !== 'undefined' && TEAM_SLUG) ? TEAM_SLUG : 'main';
-                    console.log('🔐 Attempting login for slug:', loginSlug);
 
+                // Get team slug - use global from HTML as backup
+                const loginSlug = TEAM_SLUG || window.DEBUG_TEAM_SLUG || 'main';
+                console.log('🔐 Login attempt for team:', loginSlug, 'with password length:', pass.length);
+
+                try {
                     const res = await fetch('/api/auth/login', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ slug: loginSlug, password: pass })
                     });
                     const authData = await res.json();
+
                     if (authData.success) {
+                        console.log('✅ Login successful via server');
                         currentUser = user;
                     } else {
-                        // Server rejected - try local fallback for development
-                        if (pass === 'betis97') {
-                            console.warn('⚠️ Using local admin fallback');
-                            currentUser = user;
-                        } else {
-                            loginError.textContent = "Contraseña incorrecta";
-                            loginError.classList.remove('hidden');
-                            return;
-                        }
-                    }
-                } catch (err) {
-                    // Server unreachable - try local fallback
-                    if (pass === 'betis97') {
-                        console.warn('⚠️ Modo Offline - usando fallback local');
-                        currentUser = user;
-                        alert('⚠️ Modo Offline: Conectado como Admin local');
-                    } else {
-                        loginError.textContent = "Error de conexión";
+                        loginError.textContent = "Contraseña incorrecta";
                         loginError.classList.remove('hidden');
                         return;
                     }
+                } catch (err) {
+                    console.error('Login error:', err);
+                    loginError.textContent = "Error de conexión";
+                    loginError.classList.remove('hidden');
+                    return;
                 }
             } else {
                 user = loginUserInput.value.trim();
