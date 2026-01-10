@@ -1508,8 +1508,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         attendanceList.innerHTML = '';
         const squad = savedSquadData[currentTeam] || [];
         const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+        const isAdmin = window.isAdminCheck();
 
-        squad.forEach(p => {
+        // Filter squad: admins see all, users only see themselves
+        const visibleSquad = isAdmin
+            ? squad
+            : squad.filter(p => p.name === currentUser);
+
+        // Show message if user is not in squad
+        if (!isAdmin && visibleSquad.length === 0 && currentUser) {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+                No estás en la plantilla de este equipo
+            </td>`;
+            attendanceList.appendChild(tr);
+            return;
+        }
+
+        visibleSquad.forEach(p => {
             const tr = document.createElement('tr');
             tr.innerHTML = `<td><strong>${p.name}</strong></td>`;
             days.forEach(d => {
@@ -1518,6 +1534,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const td = document.createElement('td');
                 td.innerHTML = `<i class="ph-bold ${icon}"></i>`;
                 td.onclick = () => window.toggleAttendance(p.name, d);
+                td.style.cursor = 'pointer';
                 tr.appendChild(td);
             });
             attendanceList.appendChild(tr);
