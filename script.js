@@ -2721,6 +2721,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         if (realId === 'calendar' || realId === 'calendario') window.renderCalendar();
+        if (realId === 'album') window.initAlbum(); // Add Album Init
         if (id === 'simulacion') window.renderSimulacion(); // Create logic if missing
         if (id === 'tacticas') {
             window.renderTacticsBoard(); // Initialize players on field
