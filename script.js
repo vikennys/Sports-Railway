@@ -250,26 +250,36 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Pantalla de Bienvenida y Carga
     function showWelcomeScreen() {
-        const overlay = document.createElement('div');
-        overlay.id = 'welcomeOverlay';
-        overlay.style.cssText = `
-            position: fixed; inset: 0; background: linear-gradient(135deg, #0f0f0f, #1a1a1a);
-            z-index: 9999; display: flex; align-items: center; justify-content: center;
-            flex-direction: column; color: white; transition: opacity 0.5s;
-        `;
-        overlay.innerHTML = `
-            <div style="background: rgba(0,0,0,0.8); padding: 40px; border-radius: 20px; text-align: center; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1);">
-                <div class="spinnerbox" style="margin-bottom: 20px;">
-                    <div class="spinner" style="width: 50px; height: 50px; border-width: 4px;"></div>
+        // Overlay ya debería existir en index.html para evitar FOUC (parpadeo)
+        let overlay = document.getElementById('welcomeOverlay');
+
+        if (!overlay) {
+            // Fallback por si acaso se borró del HTML
+            overlay = document.createElement('div');
+            overlay.id = 'welcomeOverlay';
+            overlay.style.cssText = `
+                position: fixed; inset: 0; background: linear-gradient(135deg, #0f0f0f, #1a1a1a);
+                z-index: 9999; display: flex; align-items: center; justify-content: center;
+                flex-direction: column; color: white; transition: opacity 0.5s;
+            `;
+            overlay.innerHTML = `
+                <div style="background: rgba(0,0,0,0.8); padding: 40px; border-radius: 20px; text-align: center; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1);">
+                    <div class="spinnerbox" style="margin-bottom: 20px;">
+                        <div class="spinner" style="width: 50px; height: 50px; border-width: 4px;"></div>
+                    </div>
+                    <h1 style="font-family: 'Outfit'; margin: 0; font-size: 2rem; background: linear-gradient(90deg, #fff, #aaa); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Cargando Club...</h1>
+                    <p id="loadingStatus" style="color: #666; margin-top: 10px; font-size: 0.9rem;">Conectando con el servidor...</p>
+                    <div id="retryBtnContainer" class="hidden" style="margin-top: 20px;">
+                        <button onclick="window.location.reload()" class="action-btn primary">Reintentar</button>
+                    </div>
                 </div>
-                <h1 style="font-family: 'Outfit'; margin: 0; font-size: 2rem; background: linear-gradient(90deg, #fff, #aaa); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Cargando Club...</h1>
-                <p id="loadingStatus" style="color: #666; margin-top: 10px; font-size: 0.9rem;">Conectando con el servidor...</p>
-                <div id="retryBtnContainer" class="hidden" style="margin-top: 20px;">
-                    <button onclick="window.location.reload()" class="action-btn primary">Reintentar</button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(overlay);
+            `;
+            document.body.appendChild(overlay);
+        } else {
+            // Asegurar que sea visible si estaba oculto
+            overlay.style.opacity = '1';
+            overlay.style.display = 'flex';
+        }
     }
 
     function updateLoadingStatus(msg) {
