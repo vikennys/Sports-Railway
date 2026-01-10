@@ -1355,30 +1355,41 @@ document.addEventListener('DOMContentLoaded', async () => {
             loginBtn.disabled = true;
 
             try {
-                // Try Server Login first
+                // Determine if Admin Login intent
+                const isAdminLogin = user.toLowerCase() === 'admin' || user.toLowerCase() === 'administrador';
+
+                // Payload adjustment
+                const payload = isAdminLogin
+                    ? { slug: TEAM_SLUG, password: pass } // Admin uses Team Slug
+                    : { slug: TEAM_SLUG, user: user, password: pass }; // Future Player Login?
+
+                // Try Server Login
                 const res = await fetch('/api/auth/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ user, pass })
+                    body: JSON.stringify(payload)
                 });
 
                 const data = await res.json();
 
                 if (res.ok && data.success) {
                     // Server Login Success
-                    localStorage.setItem('proClubsToken', data.token);
-                    currentUser = data.user.user; // Ensure we get the username string
-                    localStorage.setItem('proClubsUser', JSON.stringify(currentUser));
+                    console.log("Login Success:", data);
 
-                    // Force Admin check update if isAdmin flag returned
-                    if (data.user.isAdmin) {
-                        // Store a temporary flag or just rely on server validation next time?
-                        // For now, let's assume the frontend isAdminCheck checks the token payload or we trust the response
+                    // Set User Context
+                    const token = data.token || 'session_token_placeholder';
+                    localStorage.setItem('proClubsToken', token);
+
+                    if (isAdminLogin || data.method === 'database' || data.method === 'master') {
+                        currentUser = 'Admin';
+                    } else {
+                        currentUser = user;
                     }
 
+                    localStorage.setItem('proClubsUser', JSON.stringify(currentUser));
                     window.location.reload();
                 } else {
-                    throw new Error(data.message || 'Error de autenticación');
+                    throw new Error(data.error || 'Error de autenticación');
                 }
             } catch (err) {
                 console.warn("Login Error or Offline:", err);
