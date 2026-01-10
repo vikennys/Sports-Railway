@@ -8,10 +8,7 @@
     <!-- Early redirect for legacy URLs (prevents content flash) -->
     <script>
         (function () {
-            var params = new URLSearchParams(window.location.search);
-            if (params.get('equipo') === 'academy') {
-                window.location.replace(window.location.origin + window.location.pathname);
-            }
+            // Reverting opacity hack which caused freeze
         })();
     </script>
     <!-- Google Fonts for a Premium Look -->
@@ -622,6 +619,13 @@
                     <button id="addStickerBtn" class="action-btn admin-only hidden" style="border-style:dashed;">
                         <i class="ph-bold ph-plus-circle"></i> Nuevo Cromo
                     </button>
+                    <!-- Sport Coins Display -->
+                    <div id="coinDisplayContainer"
+                        style="display:flex; align-items:center; gap:6px; margin-right:10px; background:rgba(255, 215, 0, 0.15); padding:6px 12px; border-radius:20px; border:1px solid rgba(255, 215, 0, 0.3);">
+                        <i class="ph-fill ph-coins" style="color:#ffd700; font-size:18px;"></i>
+                        <span id="coinBalanceDisplay" style="color:#ffd700; font-weight:700; font-size:14px;">0
+                            SC</span>
+                    </div>
                     <button id="openPackBtn" class="action-btn"
                         style="background: linear-gradient(135deg, #ffd700, #b8860b); color: #000; border:none; position:relative;">
                         <i class="ph-fill ph-package"></i> Abrir Sobre

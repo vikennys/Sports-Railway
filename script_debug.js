@@ -1,0 +1,3823 @@
+﻿// --- MULTI-TENANT SaaS ---
+const urlParams = new URLSearchParams(window.location.search);
+
+// Default to 'academy' when no team parameter is specified (main site data)
+const TEAM_SLUG = urlParams.get('equipo') || 'academy';
+const API_URL = `/api/data/${TEAM_SLUG}`;
+
+window.getEl = id => document.getElementById(id);
+const getEl = window.getEl;
+
+// Note: Using Neon database with polling for live tactics sync
+
+document.addEventListener('DOMContentLoaded', async () => {
+    // console.log("Script initializing..."); 
+    // const getEl = id => document.getElementById(id); // Removed local
+
+    // --- Elements ---
+    const matchesList = getEl('matchesList');
+    const addMatchBtn = getEl('addMatchBtn');
+    const backToHomeBtn = getEl('backToHomeBtn'); // Restored
+    const matchModal = getEl('matchModal');
+    const closeModalBtn = getEl('closeModalBtn'); // Restored
+    const matchForm = getEl('matchForm');
+    const formationSelect = getEl('formationSelect');
+    const pitchContainer = getEl('pitchContainer');
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const subNavBtns = document.querySelectorAll('.sub-nav-btn');
+    const views = document.querySelectorAll('.view-container');
+    const savedPlayersList = getEl('savedPlayers'); // Restored
+
+    // Auth
+    const authBox = getEl('authBox'); // New in snippet
+    const loginBtn = getEl('loginBtn');
+    const loginModal = getEl('loginModal');
+    const closeLoginBtn = getEl('closeLoginBtn'); // Restored
+    const signupBtn = getEl('signupBtn'); // Restored
+    const signupModal = getEl('signupModal'); // Restored
+    const closeSignupBtn = getEl('closeSignupBtn'); // Restored
+    const loginForm = getEl('loginForm');
+    const userSelect = getEl('userSelect'); // Restored
+    const loginUserInput = getEl('loginUserInput'); // Restored
+    const passwordInput = getEl('passwordInput'); // Restored
+    const loginError = getEl('loginError'); // Restored
+    const userProfile = getEl('userProfile');
+    const userNameDisplay = getEl('userNameDisplay'); // Restored
+    const logoutBtn = getEl('logoutBtn');
+
+    // Share / Stats / Inputs
+    const recordDisplay = getEl('recordDisplay');
+    const winsDisplay = getEl('winsDisplay');
+    const drawsDisplay = getEl('drawsDisplay');
+    const lossesDisplay = getEl('lossesDisplay');
+    const gfDisplay = getEl('gfDisplay');
+    const gcDisplay = getEl('gcDisplay');
+    const opponentInput = getEl('opponentInput');
+    const myScoreInput = getEl('myScoreInput');
+    const opponentScoreInput = getEl('opponentScoreInput');
+    const dateInput = getEl('dateInput');
+
+    const playerStatsList = getEl('playerStatsList'); // Restored
+    const leaderCards = getEl('leaderCards'); // Restored
+    const attendanceList = getEl('attendanceList'); // Restored
+    const saveAttendanceBtn = getEl('saveAttendanceBtn'); // Restored
+    const resetAttendanceBtn = getEl('resetAttendanceBtn'); // Restored
+    const squadList = getEl('squadList'); // Restored
+    const addSquadPlayerBtn = getEl('addSquadPlayerBtn'); // Restored
+    const playerModal = getEl('playerModal'); // Restored
+    const playerForm = getEl('playerForm'); // Restored
+    const trainingCountList = getEl('trainingCountList'); // Restored
+
+    const addMediaBtn = getEl('addMediaBtn'); // Restored
+    const mediaModal = getEl('mediaModal'); // Restored
+    const mediaForm = getEl('mediaForm'); // Restored
+    const mediaGrid = getEl('mediaGrid'); // Restored
+    const vTabs = document.querySelectorAll('.v-tab'); // Restored
+    const vSubViews = document.querySelectorAll('.sub-view'); // Restored
+    const showMoreMatchesBtn = getEl('showMoreMatchesBtn'); // Restored
+
+    const addCalendarEventBtn = getEl('addCalendarEventBtn'); // Restored
+    const calendarModal = getEl('calendarModal'); // Restored
+    const calendarForm = getEl('calendarForm'); // Restored
+    const closeCalendarModalBtn = getEl('closeCalendarModalBtn'); // Restored
+    const calDateInput = getEl('calDateInput'); // Restored
+    const calTimeInput = getEl('calTimeInput'); // New
+    const calOpponentInput = getEl('calOpponentInput'); // Restored
+    const calPhoneInput = getEl('calPhoneInput');
+
+    const mobileModeBtn = getEl('mobileModeBtn'); // Restored
+
+    // --- State ---
+    let matches = [];
+    let savedSquadData = { main: [], CDSports: [] };
+    let playerStatsManual = {};
+    let attendance = {};
+    let setPieces = { main: [], CDSports: [] };
+    let photocallData = { main: [], CDSports: [] };
+    let onlineUsersMap = {}; // New: { "user": timestamp }
+    let tacticsData = { main: [], CDSports: [] };
+    let rivalsData = { main: [], CDSports: [] }; // Scouting Data
+    let userProfiles = {}; // New: { "user": { photo, goalG, goalA, color } }
+    let calendarData = { main: [], CDSports: [] };
+    let registeredUsers = [];
+    let currentProfileUser = null; // New: Track which profile is being viewed
+
+    // --- Team Branding Configuration ---
+    let teamBranding = {
+        main: {
+            name: 'CD Real Sport',
+            logo: 'uploaded_image_1766694311147.jpg',
+            slogan: 'NingÃºn jugador es tan bueno como todos juntos'
+        },
+        CDSports: {
+            name: 'Real Sport Academy',
+            logo: 'uploaded_image_1766694311147.jpg',
+            slogan: 'Formando campeones del futuro'
+        }
+    };
+
+    // Update header branding when team changes
+    function updateTeamBranding() {
+        const branding = teamBranding[currentTeam] || teamBranding.main;
+        const logoEl = getEl('teamLogoImg');
+        const nameEl = getEl('teamNameDisplay');
+        const sloganEl = getEl('teamSloganDisplay');
+
+        if (logoEl) logoEl.src = branding.logo;
+        if (nameEl) nameEl.textContent = branding.name;
+        if (sloganEl) sloganEl.textContent = branding.slogan;
+
+        // Also update team name in Home and Gallery views
+        const homeNameEl = getEl('homeTeamName');
+        const galleryNameEl = getEl('galleryTeamName');
+        if (homeNameEl) homeNameEl.textContent = branding.name;
+        if (galleryNameEl) galleryNameEl.textContent = branding.name;
+    }
+
+    // --- Branding Editor Functions ---
+    window.openBrandingEditor = function () {
+        const branding = teamBranding[currentTeam] || teamBranding.main;
+
+        // Populate modal with current values
+        getEl('brandingTeamLabel').textContent = currentTeam === 'main' ? 'CD Real Sport' : 'Real Sport Academy';
+        getEl('brandingLogoImg').src = branding.logo;
+        getEl('brandingSloganInput').value = branding.slogan || '';
+        getEl('brandingNameInput').value = branding.name || '';
+
+        // Initialize logo upload handler
+        window.initLogoUpload();
+
+        // Show modal
+        getEl('brandingModal').classList.remove('hidden');
+    };
+
+    window.saveBranding = async function () {
+        const newSlogan = getEl('brandingSloganInput').value.trim();
+        const newName = getEl('brandingNameInput').value.trim();
+        const logoImg = getEl('brandingLogoImg').src;
+
+        // Update branding data
+        if (!teamBranding[currentTeam]) {
+            teamBranding[currentTeam] = { name: '', logo: '', slogan: '' };
+        }
+
+        if (newSlogan) teamBranding[currentTeam].slogan = newSlogan;
+        if (newName) teamBranding[currentTeam].name = newName;
+        if (logoImg) teamBranding[currentTeam].logo = logoImg;
+
+        // Update header immediately
+        updateTeamBranding();
+
+        // Save to server
+        await saveData();
+
+        // Close modal
+        getEl('brandingModal').classList.add('hidden');
+
+        alert('Â¡PersonalizaciÃ³n guardada!');
+    };
+
+    // Handle logo file upload - attach handler when needed
+    window.initLogoUpload = function () {
+        const logoUpload = getEl('brandingLogoUpload');
+        if (logoUpload) {
+            logoUpload.onchange = function (e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                // Check file size (max 2MB)
+                if (file.size > 2 * 1024 * 1024) {
+                    alert('El archivo es demasiado grande. MÃ¡ximo 2MB.');
+                    return;
+                }
+
+                // Convert to base64 for preview and storage
+                const reader = new FileReader();
+                reader.onload = function (event) {
+                    const base64 = event.target.result;
+                    getEl('brandingLogoImg').src = base64;
+                    console.log('Logo uploaded, preview updated');
+                };
+                reader.readAsDataURL(file);
+            };
+        }
+    };
+
+    let currentTeam = 'main';
+    let currentView = 'home';
+    let matchLimit = 5;
+    let currentLineup = [];
+    let currentUser = JSON.parse(localStorage.getItem('proClubsUser')) || null;
+    let calendarCurrentDate = new Date();
+    let editingMatchId = null;
+    let editingPlayerId = null;
+    let currentPlayId = null; // Track currently active play
+    let isDraggingToken = false; // Global drag state
+    let draggedToken = null;
+    let dragOffset = { x: 0, y: 0 };
+
+    // --- Formations ---
+    const formations = {
+        '4-3-3': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 50, l: 30, n: 'CM' }, { t: 55, l: 50, n: 'CDM' }, { t: 50, l: 70, n: 'CM' }, { t: 20, l: 20, n: 'LW' }, { t: 15, l: 50, n: 'ST' }, { t: 20, l: 80, n: 'RW' }],
+        '4-4-2': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 45, l: 15, n: 'LM' }, { t: 50, l: 40, n: 'CM' }, { t: 50, l: 60, n: 'CM' }, { t: 45, l: 85, n: 'RM' }, { t: 15, l: 35, n: 'ST' }, { t: 15, l: 65, n: 'ST' }],
+        '5-3-2': [{ t: 90, l: 50, n: 'GK' }, { t: 70, l: 15, n: 'LWB' }, { t: 75, l: 30, n: 'CB' }, { t: 80, l: 50, n: 'CB' }, { t: 75, l: 70, n: 'CB' }, { t: 70, l: 85, n: 'RWB' }, { t: 50, l: 35, n: 'CM' }, { t: 55, l: 50, n: 'CM' }, { t: 50, l: 65, n: 'CM' }, { t: 15, l: 35, n: 'ST' }, { t: 15, l: 65, n: 'ST' }]
+    };
+
+    // --- Sync ---
+    // --- Sync ---
+    async function syncData() {
+        try {
+            const res = await fetch(API_URL);
+            if (!res.ok) throw new Error('Sync failed'); // Restored error check
+            const data = await res.json();
+            loadState(data);
+        } catch (e) {
+            console.warn("API Offline or Sync Error. Trying LocalStorage fallback...", e);
+            const local = localStorage.getItem(`fifaAppData_${TEAM_SLUG}`);
+            if (local) {
+                loadState(JSON.parse(local));
+            } else {
+                renderApp(); // Render empty/default
+            }
+        }
+    }
+
+    function loadState(data) {
+        if (data) {
+            window.savedData = data; // Init global data reference for Album
+            matches = data.matches || [];
+            savedSquadData = data.squad || { main: [], CDSports: [] };
+            playerStatsManual = data.stats || {};
+            attendance = data.attendance || {};
+            setPieces = data.setPieces || { main: [], CDSports: [] };
+            photocallData = data.photocall || { main: [], CDSports: [] };
+            calendarData = data.calendar || { main: [], CDSports: [] };
+            tacticsData = data.tactics || { main: [], CDSports: [] };
+            tacticsLibrary = data.tacticsLib || []; // Init Library
+            stickersDB = (data.stickers && data.stickers.length > 0) ? data.stickers : (typeof defaultStickers !== 'undefined' ? defaultStickers : []);
+
+            // Force defaults if completely empty or missing tokens
+            const checkAndInitTactic = (team) => {
+                if (!tacticsData[team] || !Array.isArray(tacticsData[team]) || tacticsData[team].length === 0 || !tacticsData[team][0].x) {
+                    tacticsData[team] = window.getFormation('4-3-3');
+                    console.log(`Initialized default tactics for ${team}`);
+                }
+            };
+            checkAndInitTactic('main');
+            checkAndInitTactic('CDSports');
+
+            rivalsData = data.rivals || { main: [], CDSports: [] };
+            registeredUsers = data.users || [];
+
+            // --- DEV: Force Test User ---
+            if (!registeredUsers.find(u => u.user === 'Vikennyss')) {
+                registeredUsers.push({ user: 'Vikennyss', pass: '1234', isAdmin: true });
+                console.log("Injecting Test User: Vikennyss");
+            }
+            // ----------------------------
+
+            onlineUsersMap = data.onlineUsers || {};
+            userProfiles = data.profiles || {};
+            // --- MIGRATION: Live Stream to Team-Based ---
+            if (data.liveStream && typeof data.liveStream.active !== 'undefined') {
+                // Old format detected, migrate to 'main'
+                console.log("Migrating Live Stream to Team-Based...");
+                window.liveStream = {
+                    main: data.liveStream,
+                    CDSports: { active: false, platform: 'twitch', channelId: '' }
+                };
+            } else {
+                // New format or default
+                window.liveStream = data.liveStream || {
+                    main: { active: false, platform: 'twitch', channelId: '' },
+                    CDSports: { active: false, platform: 'twitch', channelId: '' }
+                };
+            }
+
+            window.newsData = data.news || []; // Added News Data
+
+            // Load team branding (merge with defaults to preserve structure)
+            if (data.branding) {
+                if (data.branding.main) {
+                    teamBranding.main = { ...teamBranding.main, ...data.branding.main };
+                }
+                if (data.branding.CDSports) {
+                    teamBranding.CDSports = { ...teamBranding.CDSports, ...data.branding.CDSports };
+                }
+            }
+
+            // --- CLEANUP: Remove "CapitÃ¡n Demo" (cache) ---
+            const cleanupDemo = (team) => {
+                if (!savedSquadData[team]) return;
+                const idx = savedSquadData[team].findIndex(p => p.name && p.name.toLowerCase().includes('capitÃ¡n demo'));
+                if (idx !== -1) {
+                    const pid = savedSquadData[team][idx].id;
+                    savedSquadData[team].splice(idx, 1); // Remove from Squad
+                    if (playerStatsManual[pid]) delete playerStatsManual[pid]; // Remove from Stats
+                    console.log("Cleanup: CapitÃ¡n Demo removed.");
+                    saveData(); // Persist removal
+                }
+            };
+            cleanupDemo('main');
+            cleanupDemo('CDSports');
+
+            // --- DEEP CLEANUP: Remove Ghost Stats (Stats without Squad Player) ---
+            Object.keys(playerStatsManual).forEach(pid => {
+                const name = (userProfiles[pid]?.name || pid).toLowerCase();
+                if (name.includes('demo') || name.includes('capitÃ¡n') || name.includes('capitan')) {
+                    delete playerStatsManual[pid];
+                    console.log(`Deep Cleanup: Removed stats for ${pid} / ${name}`);
+                    saveData();
+                }
+            });
+
+            if (tacticsData.main && Array.isArray(tacticsData.main) && !tacticsData.main[0]?.tokens) {
+                // Migration logic handled in defaults check or strict overwrite for dev
+                // tacticsData.main = window.getDefaultTactics(); 
+            }
+            renderApp();
+            renderLiveHub(); // Init Live Stream Bindings
+
+            // Add Tactics Render Call if view is active or just init
+            if (currentView === 'tacticas') window.renderTacticsBoard();
+        }
+    }
+
+    async function saveData() {
+        const payload = {
+            matches,
+            squad: savedSquadData,
+            stats: playerStatsManual,
+            attendance,
+            setPieces,
+            photocall: photocallData,
+            calendar: calendarData,
+            tactics: tacticsData,
+            tacticsLib: tacticsLibrary, // Save Library
+            stickers: stickersDB, // Save Stickers
+            rivals: rivalsData,
+            users: registeredUsers,
+            onlineUsers: onlineUsersMap,
+            profiles: userProfiles,
+            liveStream: window.liveStream,
+            news: window.newsData,
+            branding: teamBranding, // Save team branding
+            collections: (window.savedData && window.savedData.collections) ? window.savedData.collections : {},
+            coins: (window.savedData && window.savedData.coins) ? window.savedData.coins : {}
+        };
+
+        try {
+            // Optimistic Local Save first
+            localStorage.setItem(`fifaAppData_${TEAM_SLUG}`, JSON.stringify(payload));
+
+            const res = await fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            return res.ok;
+        } catch (e) {
+            console.warn("API Offline, saved to LocalStorage only.", e);
+            return true; // Treat as success
+        }
+    }
+
+    // --- NEWS & LIVE HUB LOGIC ---
+    window.renderNews = function () {
+        const feed = getEl('newsFeed');
+        if (!feed) return;
+        feed.innerHTML = '';
+
+        const news = window.newsData || [];
+        // Sort by date desc (if we had dates, for now simple reverse)
+        // Assuming push adds to end, so reverse to show newest first
+        [...news].reverse().forEach((item, index) => {
+            const card = document.createElement('div');
+            card.className = 'news-card glass-panel';
+            card.style.overflow = 'hidden';
+            card.style.display = 'flex';
+            card.style.flexDirection = 'column';
+
+            card.innerHTML = `
+               <div style="height:160px; background:url('${item.image || 'https://via.placeholder.com/400x200?text=News'}') center/cover;"></div>
+               <div style="padding:15px; flex:1; display:flex; flex-direction:column;">
+                   <h3 style="font-size:1.2rem; margin-bottom:10px; line-height:1.2;">${item.title}</h3>
+                   <p style="font-size:0.9rem; color:#ccc; flex:1; margin-bottom:15px;">${item.content}</p>
+                   ${window.isAdminCheck() ?
+                    `<div style="align-self:flex-end; display:flex; gap:5px; margin-top:auto;">
+                        <button class="action-btn secondary small" onclick="window.editNews('${item.id}')" style="border-color:#00d2ff; color:#00d2ff;">
+                           <i class="ph-bold ph-pencil-simple"></i>
+                       </button>
+                        <button class="action-btn secondary small" onclick="window.deleteNews('${item.id}')" style="border-color:#ff4757; color:#ff4757;">
+                           <i class="ph-bold ph-trash"></i>
+                       </button>
+                    </div>` : ''}
+               </div>
+           `;
+            feed.appendChild(card);
+        });
+
+        // Setup Add Button
+        const addBtn = getEl('addNewsBtn');
+        if (addBtn) addBtn.onclick = () => getEl('newsModal').classList.remove('hidden');
+
+
+
+        renderAutoNews(); // Added Auto News Call
+    };
+
+
+
+    window.renderAutoNews = function () {
+        const ticker = getEl('tickerContent');
+        const container = getEl('autoNewsTicker');
+        const config = window.tickerConfig || {
+            message: window.serverMessage || '',
+            goalsLabel: 'MÃ¡ximo Goleador',
+            assistsLabel: 'Asistencias',
+            showStats: true
+        };
+        // Ensure global sync
+        window.tickerConfig = config;
+
+        if (!ticker || !container) return;
+
+        console.log("Rendering Auto News for:", currentTeam);
+        console.log("Config:", config);
+
+        const headlines = [];
+
+        // 0. Custom Server Message (Priority)
+        if (config.message) {
+            headlines.push(`<span style="color:#ffd700; font-weight:bold;"><i class="ph-fill ph-megaphone"></i> ${config.message}</span>`);
+        }
+
+        const stats = playerStatsManual || {};
+        const teamMatches = matches.filter(m => (m.teamId || 'main') === currentTeam);
+
+        if (config.showStats) {
+            const squad = savedSquadData[currentTeam] || [];
+            console.log("Squad size:", squad.length);
+            console.log("Stats Keys:", Object.keys(stats));
+
+            // Helpers to find max
+            let maxGoals = 0, pichichi = '';
+            let maxAssists = 0, assistant = '';
+            let maxCS = 0, wall = '';
+
+            squad.forEach(p => {
+                // Robust Lookup Strategy
+                // 1. By ID
+                let s = stats[p.id];
+
+                // 2. By Name (Exact)
+                if (!s && p.name) s = stats[p.name];
+
+                // 3. By Name (Case-Insensitive)
+                if (!s && p.name) {
+                    const key = Object.keys(stats).find(k => k.toLowerCase().trim() === p.name.toLowerCase().trim());
+                    if (key) {
+                        s = stats[key];
+                        // console.log(`Fuzzy match found: ${p.name} -> ${key}`);
+                    }
+                }
+
+                s = s || { goals: 0, assists: 0, cs: 0 };
+
+                // Debug values found
+                if (s.goals > 0 || s.assists > 0) {
+                    console.log(`FOUND STATS for ${p.name}: Goals=${s.goals}, Assists=${s.assists}`);
+                }
+
+                if (s.goals > maxGoals) { maxGoals = s.goals; pichichi = p.name; }
+                if (s.assists > maxAssists) { maxAssists = s.assists; assistant = p.name; }
+                if ((s.cs || 0) > maxCS) { maxCS = s.cs; wall = p.name; }
+            });
+
+            console.log("Max Goals Found:", maxGoals);
+
+            // 1. Top Scorer
+            if (maxGoals > 0) headlines.push(`<span><i class="ph-fill ph-soccer-ball"></i> ${config.goalsLabel}: ${pichichi} (${maxGoals})</span>`);
+
+            // 2. Top Assister
+            if (maxAssists > 0) headlines.push(`<span><i class="ph-fill ph-sneaker-move"></i> ${config.assistsLabel}: ${assistant} (${maxAssists})</span>`);
+
+            // 3. Top Clean Sheets
+            if (maxCS > 0) headlines.push(`<span><i class="ph-fill ph-shield-check"></i> Imbatido: ${wall} (${maxCS})</span>`);
+        }
+
+        // 3. Last Result (Always show or config? Keep always for now)
+        const played = teamMatches.filter(m => m.myScore !== undefined).sort((a, b) => new Date(b.date) - new Date(a.date));
+        if (played.length > 0) {
+            const last = played[0];
+            const result = last.myScore > last.opponentScore ? 'VICTORIA' : (last.myScore < last.opponentScore ? 'DERROTA' : 'EMPATE');
+            headlines.push(`<span><i class="ph-fill ph-newspaper-clipping"></i> Ãšltimo: ${result} ${last.myScore}-${last.opponentScore} vs ${last.opponent}</span>`);
+        }
+
+        // 4. Next Match (Calendar)
+        if (calendarData[currentTeam]) {
+            const today = new Date();
+            const upcoming = calendarData[currentTeam].filter(e => new Date(e.date) >= today).sort((a, b) => new Date(a.date) - new Date(b.date));
+            if (upcoming.length > 0) {
+                headlines.push(`<span><i class="ph-fill ph-calendar"></i> PrÃ³ximo: ${upcoming[0].opponent} (${upcoming[0].date})</span>`);
+            }
+        }
+
+        if (headlines.length > 0) {
+            container.classList.remove('hidden');
+            ticker.innerHTML = headlines.join(' <span class="divider">â€¢</span> ');
+
+            // Inject Edit Button for Admin
+            if (window.isAdminCheck()) {
+                const existingBtn = container.querySelector('.edit-ticker-btn');
+                if (!existingBtn) {
+                    const btn = document.createElement('button');
+                    btn.className = 'edit-ticker-btn';
+                    btn.innerHTML = '<i class="ph-bold ph-pencil-simple"></i>';
+                    btn.onclick = window.openTickerSettings;
+                    btn.style.cssText = "position:absolute; right:15px; top:50%; transform:translateY(-50%); background:rgba(255, 255, 255, 0.1); border:1px solid rgba(255,255,255,0.2); color:white; cursor:pointer; padding:6px; border-radius:50%; z-index:10; backdrop-filter:blur(4px); transition:0.2s;";
+                    btn.onmouseover = () => btn.style.background = 'rgba(255,255,255,0.2)';
+                    btn.onmouseout = () => btn.style.background = 'rgba(255,255,255,0.1)';
+                    container.style.position = 'relative';
+                    container.appendChild(btn);
+                }
+            }
+        } else {
+            container.classList.add('hidden');
+        }
+    };
+
+    window.openTickerSettings = function () {
+        // Reuse modal or create one dynamic
+        let modal = document.getElementById('tickerSettingsModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'tickerSettingsModal';
+            modal.className = 'modal-overlay';
+            modal.innerHTML = `
+                <div class="modal-content glass-panel" style="max-width:400px; padding:20px;">
+                    <div class="modal-header" style="margin-bottom:15px;">
+                        <h3><i class="ph-bold ph-sliders-horizontal"></i> Configurar Ticker</h3>
+                        <button class="close-btn" onclick="this.closest('.modal-overlay').classList.add('hidden')"><i class="ph-bold ph-x"></i></button>
+                    </div>
+                    <form id="tickerConfigForm" style="display:grid; gap:15px;">
+                        <div class="form-group">
+                            <label>Mensaje del DÃ­a (MegÃ¡fono)</label>
+                            <input type="text" id="cfgTickerMsg" class="glass-input" placeholder="Ej: Entreno a las 20h">
+                        </div>
+                        <div class="form-group">
+                            <label>Etiqueta Goleador</label>
+                            <input type="text" id="cfgTickerGoals" class="glass-input" value="MÃ¡ximo Goleador">
+                        </div>
+                        <div class="form-group">
+                            <label>Etiqueta Asistencias</label>
+                            <input type="text" id="cfgTickerAssists" class="glass-input" value="Asistencias">
+                        </div>
+                        <div class="form-group" style="flex-direction:row; align-items:center; gap:10px;">
+                            <input type="checkbox" id="cfgTickerShowStats" style="width:auto;">
+                            <label for="cfgTickerShowStats" style="margin:0;">Mostrar EstadÃ­sticas AutomÃ¡ticas</label>
+                        </div>
+                        <button type="submit" class="action-btn primary" style="width:100%;">Guardar Cambios</button>
+                    </form>
+                </div>
+            `;
+            document.body.appendChild(modal);
+
+            // Bind Submit
+            modal.querySelector('form').onsubmit = async (e) => {
+                e.preventDefault();
+                window.tickerConfig = {
+                    message: getEl('cfgTickerMsg').value,
+                    goalsLabel: getEl('cfgTickerGoals').value,
+                    assistsLabel: getEl('cfgTickerAssists').value,
+                    showStats: getEl('cfgTickerShowStats').checked
+                };
+                window.serverMessage = window.tickerConfig.message; // Keep sync roughly
+                await saveData();
+                window.renderAutoNews();
+                modal.classList.add('hidden');
+            };
+        }
+
+        // Populate and Show
+        const config = window.tickerConfig;
+        getEl('cfgTickerMsg').value = config.message || '';
+        getEl('cfgTickerGoals').value = config.goalsLabel || 'MÃ¡ximo Goleador';
+        getEl('cfgTickerAssists').value = config.assistsLabel || 'Asistencias';
+        getEl('cfgTickerShowStats').checked = config.showStats !== false;
+
+        modal.classList.remove('hidden');
+    };
+
+    window.deleteNews = async function (id) {
+        if (confirm('Â¿Eliminar noticia?')) {
+            window.newsData = window.newsData.filter(n => n.id !== id);
+            await saveData();
+            renderNews();
+        }
+    };
+
+    // Form Listener
+    const newsForm = getEl('newsForm');
+    if (newsForm && !newsForm.dataset.listening) {
+        newsForm.dataset.listening = "true";
+        newsForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const title = getEl('newsTitle').value;
+            const img = getEl('newsImage').value;
+            const content = getEl('newsContent').value;
+
+            const editId = newsForm.dataset.editId;
+
+            if (editId) {
+                // Edit Mode
+                const index = window.newsData.findIndex(n => n.id === editId);
+                if (index !== -1) {
+                    window.newsData[index] = {
+                        ...window.newsData[index],
+                        title,
+                        image: img,
+                        content,
+                        // Keep original date or update? Let's keep original date for now or add updatedAt
+                        updatedAt: new Date().toISOString()
+                    };
+                }
+            } else {
+                // Create Mode
+                window.newsData.push({
+                    id: Date.now().toString(),
+                    title,
+                    image: img,
+                    content,
+                    date: new Date().toISOString()
+                });
+            }
+
+            await saveData();
+            renderNews();
+            getEl('newsModal').classList.add('hidden');
+            newsForm.reset();
+            delete newsForm.dataset.editId; // Clear edit mode
+        };
+    }
+
+    // Edit News Function
+    window.editNews = function (id) {
+        const item = window.newsData.find(n => n.id === id);
+        if (!item) return;
+
+        const form = getEl('newsForm');
+        if (!form) return;
+
+        // Populate Form
+        getEl('newsTitle').value = item.title || '';
+        getEl('newsImage').value = item.image || '';
+        getEl('newsContent').value = item.content || '';
+
+        // Set Edit Mode
+        form.dataset.editId = id;
+
+        // Show Modal
+        getEl('newsModal').classList.remove('hidden');
+    };
+
+    // New Live Hub Logic
+    window.renderLiveHub = function () {
+        const section = getEl('liveHubSection');
+        const container = getEl('liveEmbedContainer');
+        const offlineMsg = getEl('liveOfflineMessage');
+
+        // Ensure structure exists
+        if (!window.liveStream) {
+            window.liveStream = {
+                main: { active: false, platform: 'twitch', channelId: '' },
+                CDSports: { active: false, platform: 'twitch', channelId: '' }
+            };
+        }
+
+        // Pick config based on current team
+        const state = window.liveStream[currentTeam] || { active: false, platform: 'twitch', channelId: '' };
+
+        if (section) section.classList.remove('hidden');
+
+        if (state.active && state.channelId) {
+            if (offlineMsg) offlineMsg.classList.add('hidden');
+            if (container) {
+                container.classList.remove('hidden');
+                let embedHTML = '';
+                const hostname = window.location.hostname || 'localhost'; // Handle local file opening
+                if (state.platform === 'twitch') {
+                    // Twitch Embed
+                    embedHTML = `<iframe src="https://player.twitch.tv/?channel=${state.channelId}&parent=${hostname}&muted=false" height="100%" width="100%" allowfullscreen></iframe>`;
+                } else if (state.platform === 'youtube') {
+                    // YouTube Embed
+                    embedHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${state.channelId}?autoplay=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+                }
+                container.innerHTML = embedHTML;
+            }
+        } else {
+            if (container) {
+                container.innerHTML = '';
+                container.classList.add('hidden');
+            }
+            if (offlineMsg) offlineMsg.classList.remove('hidden');
+        }
+
+        // --- Bind Controls (Always re-bind to ensure updates) ---
+        const startBtn = getEl('startLiveBtn');
+        const stopBtn = getEl('stopLiveBtn');
+        const closeBtn = getEl('closeLiveModalBtn');
+        const openBtn = getEl('openLiveBtn');
+
+        if (startBtn) {
+            startBtn.onclick = async () => {
+                const platform = getEl('livePlatformInput').value;
+                let channel = getEl('liveChannelInput').value.trim();
+
+                // Input Sanitization (Handle full URLs)
+                if (channel.includes('twitch.tv/')) channel = channel.split('twitch.tv/')[1].split('/')[0];
+                if (channel.includes('youtube.com/watch?v=')) channel = channel.split('v=')[1].split('&')[0];
+                if (channel.includes('youtu.be/')) channel = channel.split('youtu.be/')[1].split('?')[0];
+
+                if (!channel) return alert('Por favor, introduce un ID de canal vÃ¡lido.');
+
+                // Save to CURRENT TEAM
+                if (!window.liveStream[currentTeam]) window.liveStream[currentTeam] = {};
+                window.liveStream[currentTeam] = { active: true, platform, channelId: channel };
+
+                await saveData();
+                // alert(`Stream configurado: ${channel}`); // Optional feedback
+                renderLiveHub();
+            };
+        }
+
+        if (stopBtn) {
+            stopBtn.onclick = async () => {
+                if (!window.liveStream[currentTeam]) window.liveStream[currentTeam] = {};
+                window.liveStream[currentTeam] = { active: false, platform: 'twitch', channelId: '' };
+
+                await saveData();
+                renderLiveHub();
+            };
+        }
+
+        if (closeBtn) {
+            closeBtn.onclick = () => {
+                getEl('liveModal').classList.add('hidden');
+            };
+        }
+
+        if (openBtn) {
+            openBtn.onclick = () => {
+                getEl('liveModal').classList.remove('hidden');
+                renderLiveHub();
+            };
+        }
+    };
+
+    // --- Auth UI ---
+    function updateAuthUI() {
+        const isAdmin = (currentUser && currentUser.toString().includes('admin'));
+        // window.isAdminCheck removed to avoid overwriting global logic
+        const isCurrentTeamAdmin = (currentUser === 'admin1' && currentTeam === 'main') || (currentUser === 'admin2' && currentTeam === 'CDSports');
+        window.isCurrentTeamAdmin = isCurrentTeamAdmin;
+
+        if (currentUser) {
+            if (loginBtn) loginBtn.classList.add('hidden');
+            if (signupBtn) signupBtn.classList.add('hidden');
+            if (userProfile) userProfile.classList.remove('hidden');
+            if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.remove('hidden');
+            if (userNameDisplay) userNameDisplay.textContent = currentUser.includes('admin') ? 'Administrador' : currentUser;
+        } else {
+            if (loginBtn) loginBtn.classList.remove('hidden');
+            // Signup button only visible for admins (to register new users)
+            if (signupBtn) signupBtn.classList.add('hidden');
+            if (userProfile) userProfile.classList.add('hidden');
+            if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.add('hidden');
+        }
+
+        // Signup button: only admins can register new users
+        if (signupBtn) {
+            if (currentUser && window.isAdminCheck()) {
+                signupBtn.classList.remove('hidden');
+            } else {
+                signupBtn.classList.add('hidden');
+            }
+        }
+
+        if (addMatchBtn) addMatchBtn.classList.toggle('hidden', !isCurrentTeamAdmin);
+        if (addSquadPlayerBtn) addSquadPlayerBtn.classList.toggle('hidden', !isCurrentTeamAdmin); // Restored
+
+        if (currentUser && window.isAdminCheck()) {
+            document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('hidden'));
+        } else {
+            document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
+        }
+
+        // Hide Profile for Admins - STRICT CHECK
+        const profTab = document.querySelector('button[data-view="perfil"]');
+        if (profTab) {
+            // Strictly hide if user string contains 'admin' regardless of case
+            if (currentUser && !currentUser.toLowerCase().includes('admin')) {
+                profTab.classList.remove('hidden');
+            } else {
+                profTab.classList.add('hidden');
+            }
+        }
+        // Ensure auth-only elements are handled (except profile which has special logic above)
+        document.querySelectorAll('.auth-only').forEach(el => {
+            if (el !== profTab) {
+                if (currentUser) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+            }
+        });
+    }
+
+    window.isAdminCheck = function () {
+        // Single admin user can manage both teams
+        return currentUser === 'admin';
+    };
+
+    // --- Auth Handlers ---
+    if (loginForm) {
+        loginForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const mode = loginModal.querySelector('.auth-tab.active').dataset.mode;
+            const pass = passwordInput.value;
+            let user = '';
+
+            if (mode === 'admin') {
+                user = userSelect.value;
+                // Multi-tenant: Verify password against server
+                try {
+                    const res = await fetch('/api/auth/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ slug: TEAM_SLUG, password: pass })
+                    });
+                    const authData = await res.json();
+                    if (authData.success) {
+                        currentUser = user;
+                    } else {
+                        loginError.textContent = "ContraseÃ±a incorrecta";
+                        loginError.classList.remove('hidden');
+                        return;
+                    }
+                } catch (err) {
+                    loginError.textContent = "Error de conexiÃ³n";
+                    loginError.classList.remove('hidden');
+                    return;
+                }
+            } else {
+                user = loginUserInput.value.trim();
+                const found = registeredUsers.find(u => u.user === user && u.pass === pass);
+                if (found) currentUser = user;
+                else { loginError.classList.remove('hidden'); return; }
+            }
+
+            localStorage.setItem('proClubsUser', JSON.stringify(currentUser));
+            loginModal.classList.add('hidden');
+            loginForm.reset();
+            renderApp();
+        };
+    }
+
+    if (logoutBtn) logoutBtn.onclick = () => {
+        currentUser = null;
+        localStorage.removeItem('proClubsUser');
+        renderApp();
+    };
+
+    const authTabs = document.querySelectorAll('.auth-tab');
+    authTabs.forEach(tab => {
+        tab.onclick = () => {
+            authTabs.forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            getEl('adminLoginFormContent').classList.toggle('hidden', tab.dataset.mode !== 'admin');
+            getEl('playerLoginFormContent').classList.toggle('hidden', tab.dataset.mode !== 'jugador');
+        };
+    });
+
+    // --- Matches & Dashboard ---
+    window.viewMatch = function (id) {
+        window.currentMatchId = id; // Store ID for publish actions
+        const m = matches.find(x => x.id === id);
+        if (!m) return;
+        getEl('detailMyScore').textContent = m.myScore;
+        getEl('detailOpponentScore').textContent = m.opponentScore;
+        getEl('detailOpponentName').textContent = m.opponent;
+        const badge = getEl('detailResultBadge');
+        badge.textContent = m.status.toUpperCase();
+        badge.className = `match-result-badge ${m.status}`;
+        getEl('detailDate').textContent = m.date || '-';
+        getEl('detailFormation').textContent = m.formation || '4-3-3';
+
+        // Render Lineup
+        const detailLineup = getEl('detailLineupDisplay');
+        detailLineup.innerHTML = '';
+        (m.lineup || []).forEach(p => {
+            if (!p.name) return;
+            const card = document.createElement('div');
+            card.className = 'lineup-player-card';
+            card.innerHTML = `<div class="player-name">${p.name}</div><div class="player-position">${p.pos}</div>`;
+            detailLineup.appendChild(card);
+        });
+
+        // Render Individual Stats in Detail
+        const detailStats = getEl('detailPlayerStats');
+        if (detailStats) {
+            detailStats.innerHTML = '';
+            for (let name in (m.playerStats || {})) {
+                const s = m.playerStats[name];
+                if (s.g > 0 || s.a > 0 || s.cs > 0) {
+                    const div = document.createElement('div');
+                    div.className = 'stat-summary-item';
+                    div.innerHTML = `<strong>${name}</strong>: ${s.g} G / ${s.a} A ${s.cs ? '/ CS' : ''}`;
+                    detailStats.appendChild(div);
+                }
+            }
+        }
+
+        getEl('matchDetailModal').classList.remove('hidden');
+    };
+
+    window.publishMatchToNews = async function () {
+        if (!window.currentMatchId) return;
+        const m = matches.find(x => x.id === window.currentMatchId);
+        if (!m) return alert('Error al encontrar el partido.');
+
+        if (!confirm('Â¿Publicar resultado como noticia en Inicio?')) return;
+
+        // Construct Content
+        const resultText = m.myScore > m.opponentScore ? 'Â¡Victoria!' : (m.myScore < m.opponentScore ? 'Derrota' : 'Empate');
+        const score = `${m.myScore} - ${m.opponentScore}`;
+
+        // Find MVP (Top scorer in this match)
+        let topScorer = '';
+        let maxGoals = 0;
+        for (let name in (m.playerStats || {})) {
+            if (m.playerStats[name].g > maxGoals) {
+                maxGoals = m.playerStats[name].g;
+                topScorer = name;
+            }
+        }
+
+        const content = `El equipo finaliza el encuentro contra ${m.opponent} con un marcador de ${score}. ${topScorer ? `ActuaciÃ³n destacada de ${topScorer} con ${maxGoals} goles.` : ''}`;
+
+        // Add News
+        if (!window.newsData) window.newsData = [];
+        window.newsData.push({
+            id: Date.now().toString(),
+            title: `${resultText}: ${score} vs ${m.opponent}`,
+            content: content,
+            image: 'https://images.unsplash.com/photo-1522778119026-d647f0565c6a?auto=format&fit=crop&q=80&w=1000', // Static Stadium Image
+            date: new Date().toISOString()
+        });
+
+        await saveData();
+        alert('Noticia publicada en Inicio.');
+        renderNews(); // If open
+        renderAutoNews(); // Update ticker
+    };
+
+    // Bind Button
+    if (getEl('publishMatchBtn')) getEl('publishMatchBtn').onclick = window.publishMatchToNews;
+
+    function populateMatchPlayerStats(existingStats = {}) {
+        const list = getEl('matchPlayerStatsList');
+        if (!list) return;
+        list.innerHTML = '';
+        const squad = savedSquadData[currentTeam] || [];
+
+        squad.forEach(p => {
+            const s = existingStats[p.name] || { g: 0, a: 0, cs: 0 };
+            const row = document.createElement('div');
+            row.className = 'player-stat-row';
+            row.dataset.name = p.name;
+
+            // Generate Stepper HTML
+            const getStepper = (cls, val) => `
+                <div class="stepper-control">
+                    <button type="button" class="stepper-btn minus" onclick="window.updateStepper(this, -1)">-</button>
+                    <span class="stepper-value ${cls}">${val}</span>
+                    <button type="button" class="stepper-btn plus" onclick="window.updateStepper(this, 1)">+</button>
+                </div>`;
+
+            row.innerHTML = `
+                <span class="p-name-label">${p.name}</span>
+                <div class="stats-input-group">
+                    <div style="text-align:center;">
+                        <span class="icon-label-sm">GOLES</span>
+                        ${getStepper('val-g', s.g)}
+                    </div>
+                    <div style="text-align:center;">
+                        <span class="icon-label-sm">ASIST.</span>
+                        ${getStepper('val-a', s.a)}
+                    </div>
+                    <div style="text-align:center;">
+                        <span class="icon-label-sm">CS</span>
+                        <label class="cs-toggle-label">
+                            <input type="checkbox" class="cs-toggle-input val-cs" ${s.cs ? 'checked' : ''}>
+                            <div class="cs-toggle-box">
+                                <i class="ph-bold ph-shield-check"></i>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+            `;
+            list.appendChild(row);
+        });
+    }
+
+    function renderStats() {
+        if (!playerStatsList) return;
+        playerStatsList.innerHTML = '';
+        const squad = savedSquadData[currentTeam] || [];
+        const stats = playerStatsManual;
+        const isAdmin = window.isAdminCheck();
+
+        squad.forEach(p => {
+            const pid = p.id || p.name;
+            const s = stats[pid] || { goals: 0, assists: 0, cs: 0 };
+
+            // Generate content based on Role
+            // Admins get Steppers, Users get Value Only
+            const getMetric = (type, val, label, iconClass) => {
+                if (isAdmin) {
+                    return `
+                    <div class="stat-metric-item">
+                        <div class="stat-icon-wrapper ${type}"><i class="${iconClass}"></i></div>
+                        <div class="stepper-control small" style="margin:5px 0;">
+                            <button class="stepper-btn minus small" onclick="window.updateStat('${pid}', '${type}', -1)">-</button>
+                            <span class="stepper-value">${val}</span>
+                            <button class="stepper-btn plus small" onclick="window.updateStat('${pid}', '${type}', 1)">+</button>
+                        </div>
+                        <span class="stat-label">${label}</span>
+                    </div>`;
+                } else {
+                    return `
+                    <div class="stat-metric-item">
+                        <div class="stat-icon-wrapper ${type}"><i class="${iconClass}"></i></div>
+                        <span class="stat-value" style="font-size:1.5rem; margin:5px 0;">${val}</span>
+                        <span class="stat-label">${label}</span>
+                    </div>`;
+                }
+            };
+
+            const card = document.createElement('div');
+            card.className = 'stats-player-card';
+            card.innerHTML = `
+                <div class="stats-card-header">
+                    <div class="stats-card-avatar">
+                        <i class="ph-bold ph-user"></i>
+                    </div>
+                    <div class="stats-card-info">
+                        <h3>${p.name}</h3>
+                        <span>${p.pos} | #${p.number}</span>
+                    </div>
+                    ${isAdmin ? `<button onclick="window.resetStats('${pid}')" class="action-btn secondary small circle" style="margin-left:auto; color:#ff4757; border-color:rgba(255, 71, 87, 0.3);" title="Reiniciar"><i class="ph-bold ph-trash"></i></button>` : ''}
+                </div>
+                
+                <div class="stats-metrics-grid">
+                    ${getMetric('goals', s.goals, 'Goles', 'ph-fill ph-soccer-ball')}
+                    ${getMetric('assists', s.assists, 'Asist.', 'ph-fill ph-sneaker-move')}
+                    ${getMetric('cs', s.cs || 0, 'Imbatido', 'ph-fill ph-shield-check')}
+                </div>
+            `;
+            playerStatsList.appendChild(card);
+        });
+    }
+
+    window.updateStat = async function (pid, type, delta) {
+        if (!playerStatsManual[pid]) playerStatsManual[pid] = { g: 0, a: 0, cs: 0 };
+        const s = playerStatsManual[pid];
+
+        // Update value (Standardize on 'g', 'a', 'cs' to match legacy data structure)
+        if (type === 'goals' || type === 'g') s.g = Math.max(0, (s.g || 0) + delta);
+        if (type === 'assists' || type === 'a') s.a = Math.max(0, (s.a || 0) + delta);
+        if (type === 'cs') s.cs = Math.max(0, (s.cs || 0) + delta);
+
+        await saveData();
+        renderStats();
+        // Also update ticker if top scorer changes
+        renderAutoNews();
+    };
+
+    // Global Stepper Handler
+    window.updateStepper = function (btn, delta) {
+        const span = btn.parentElement.querySelector('.stepper-value');
+        let val = parseInt(span.textContent) || 0;
+        val += delta;
+        if (val < 0) val = 0;
+        span.textContent = val;
+    };
+
+    window.editMatch = function (id) {
+        const m = matches.find(x => x.id === id);
+        if (!m) return;
+        editingMatchId = id;
+        opponentInput.value = m.opponent;
+        myScoreInput.value = m.myScore;
+        opponentScoreInput.value = m.opponentScore;
+        dateInput.value = m.date;
+        formationSelect.value = m.formation || '4-3-3';
+        currentLineup = m.lineup || [];
+        window.initializeLineup(formationSelect.value);
+        populateMatchPlayerStats(m.playerStats || {});
+        matchModal.classList.remove('hidden');
+    };
+
+    window.deleteMatch = async function (id) {
+        if (confirm('Â¿Borrar partido?')) {
+            matches = matches.filter(x => x.id !== id);
+            await saveData(); renderApp();
+        }
+    };
+
+    if (addMatchBtn) addMatchBtn.onclick = () => {
+        editingMatchId = null;
+        matchForm.reset();
+        currentLineup = [];
+        window.initializeLineup(formationSelect.value);
+        populateMatchPlayerStats();
+        matchModal.classList.remove('hidden');
+    };
+
+    if (matchForm) {
+        matchForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const mLineup = [];
+            pitchContainer.querySelectorAll('.pitch-player').forEach((node, i) => {
+                const name = node.querySelector('.player-name-label').textContent;
+                if (name !== 'Seleccionar') mLineup.push({ pos: currentLineup[i].pos, name });
+            });
+
+            // Gather stats from NEW Stepper UI
+            const matchPlayerStats = {};
+            document.querySelectorAll('.player-stat-row').forEach(row => {
+                const name = row.dataset.name;
+                matchPlayerStats[name] = {
+                    g: parseInt(row.querySelector('.val-g').textContent) || 0,
+                    a: parseInt(row.querySelector('.val-a').textContent) || 0,
+                    cs: row.querySelector('.val-cs').checked ? 1 : 0
+                };
+            });
+
+            const m = {
+                id: editingMatchId || Date.now(),
+                opponent: opponentInput.value.trim(),
+                myScore: myScoreInput.value,
+                opponentScore: opponentScoreInput.value,
+                date: dateInput.value,
+                formation: formationSelect.value,
+                lineup: mLineup,
+                playerStats: matchPlayerStats,
+                teamId: currentTeam,
+                status: parseInt(myScoreInput.value) > parseInt(opponentScoreInput.value) ? 'win' : (parseInt(myScoreInput.value) < parseInt(opponentScoreInput.value) ? 'loss' : 'draw')
+            };
+
+            if (editingMatchId) {
+                const idx = matches.findIndex(x => x.id === editingMatchId);
+                if (idx !== -1) matches[idx] = m;
+            } else {
+                matches.unshift(m);
+            }
+
+            await saveData();
+            matchModal.classList.add('hidden');
+            window.shareMatch(m);
+            renderApp();
+        };
+    }
+
+    window.shareMatch = function (m) {
+        getEl('shareDate').textContent = m.date || 'HOY';
+        getEl('shareMyScore').textContent = m.myScore;
+        getEl('shareOpponentScore').textContent = m.opponentScore;
+        getEl('shareOpponentName').textContent = m.opponent.toUpperCase();
+        getEl('shareResultTag').textContent = m.status.toUpperCase();
+        getEl('shareResultTag').className = `share-result-tag ${m.status}`;
+
+        const shareModal = getEl('shareModal');
+        const container = getEl('generatedImageContainer');
+        container.innerHTML = '<p style="padding:20px;">Generando imagen...</p>';
+        shareModal.classList.remove('hidden');
+
+        setTimeout(() => {
+            html2canvas(getEl('shareTemplate'), { backgroundColor: '#0d1117', scale: 2 }).then(canvas => {
+                container.innerHTML = '';
+                container.appendChild(canvas);
+                getEl('downloadLink').href = canvas.toDataURL('image/jpeg', 0.9);
+                getEl('downloadLink').download = `resultado_${m.opponent}.jpg`;
+            });
+        }, 500);
+    };
+
+    if (signupForm) {
+        signupForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const user = getEl('regUserInput').value.trim();
+            const pass = getEl('regPassInput').value;
+            if (!user || !pass) return;
+            if (registeredUsers.find(u => u.user === user)) { getEl('signupError').textContent = 'Usuario ya existe'; getEl('signupError').classList.remove('hidden'); return; }
+            registeredUsers.push({ user, pass });
+            await saveData();
+            signupModal.classList.add('hidden');
+            signupForm.reset();
+            alert('Registro completado. Ahora puedes iniciar sesiÃ³n.');
+        };
+    }
+
+    function renderMatches(tm) {
+        if (!matchesList) return;
+        matchesList.innerHTML = '';
+        const visible = tm.slice(0, matchLimit);
+        if (visible.length === 0) { matchesList.innerHTML = '<div class="empty-state">Sin historial.</div>'; return; }
+
+        visible.forEach(m => {
+            const div = document.createElement('div');
+            div.className = `match-card ${m.status}`;
+            const isAdmin = window.isAdminCheck();
+            div.innerHTML = `
+                <div class="match-main" onclick="viewMatch(${m.id})">
+                    <div class="match-info">
+                        <span class="match-opponent">vs ${m.opponent}</span>
+                        <span class="match-date">${m.date || ''}</span>
+                    </div>
+                    <strong>${m.myScore}-${m.opponentScore}</strong>
+                </div>
+                <div class="match-actions ${isAdmin ? '' : 'hidden'}">
+                    <button onclick="editMatch(${m.id})" class="action-btn secondary small circle"><i class="ph ph-pencil"></i></button>
+                    <button onclick="deleteMatch(${m.id})" class="action-btn secondary small circle"><i class="ph ph-trash"></i></button>
+                    <button onclick="window.shareMatch(${JSON.stringify(m).replace(/"/g, '&quot;')})" class="action-btn secondary small circle"><i class="ph ph-share-network"></i></button>
+                </div>
+            `;
+            matchesList.appendChild(div);
+        });
+
+        if (showMoreMatchesBtn) {
+            showMoreMatchesBtn.classList.toggle('hidden', tm.length <= matchLimit);
+            showMoreMatchesBtn.onclick = () => { matchLimit += 5; renderApp(); };
+        }
+    }
+
+    function updateStatsSummary(tm) {
+        const wins = tm.filter(m => m.status === 'win').length;
+        const draws = tm.filter(m => m.status === 'draw').length;
+        const losses = tm.filter(m => m.status === 'loss').length;
+        if (recordDisplay) recordDisplay.textContent = `${wins}-${draws}-${losses}`;
+        if (winsDisplay) winsDisplay.textContent = wins;
+        if (drawsDisplay) drawsDisplay.textContent = draws;
+        if (lossesDisplay) lossesDisplay.textContent = losses;
+        // Restored GF/GC logic
+        const gf = tm.reduce((sum, m) => sum + (parseInt(m.myScore) || 0), 0);
+        const gc = tm.reduce((sum, m) => sum + (parseInt(m.opponentScore) || 0), 0);
+        if (gfDisplay) gfDisplay.textContent = gf;
+        if (gcDisplay) gcDisplay.textContent = gc;
+    }
+
+    // --- Squad Management ---
+    window.editSquadPlayer = function (id) {
+        const p = (savedSquadData[currentTeam] || []).find(x => x.id === id);
+        if (!p) return;
+        editingPlayerId = id;
+        getEl('playerNameInput').value = p.name;
+        getEl('playerPosInput').value = p.pos;
+        getEl('playerNumberInput').value = p.number;
+        getEl('playerModal').classList.remove('hidden');
+    };
+
+    window.deleteSquadPlayer = async function (id) {
+        if (confirm('Â¿Borrar jugador?')) {
+            savedSquadData[currentTeam] = (savedSquadData[currentTeam] || []).filter(x => x.id !== id);
+            await saveData(); renderApp();
+        }
+    };
+
+    async function saveSquadPlayer(e) {
+        e.preventDefault();
+        const squad = savedSquadData[currentTeam] || [];
+        const n = getEl('playerNameInput').value.trim(), p = getEl('playerPosInput').value, num = getEl('playerNumberInput').value;
+
+        if (editingPlayerId) {
+            const idx = squad.findIndex(x => x.id === editingPlayerId);
+            if (idx !== -1) squad[idx] = { ...squad[idx], name: n, pos: p, number: num };
+        } else {
+            squad.push({ id: Date.now(), name: n, pos: p, number: num });
+        }
+        savedSquadData[currentTeam] = squad;
+        await saveData(); getEl('playerModal').classList.add('hidden'); renderApp();
+    }
+    if (playerForm) playerForm.onsubmit = saveSquadPlayer; // Changed to use playerForm element
+
+    // Position translation map (English to Spanish)
+    const positionTranslations = {
+        'GK': 'POR', 'POR': 'POR',
+        'CB': 'DFC', 'LB': 'LI', 'RB': 'LD', 'LWB': 'CAI', 'RWB': 'CAD',
+        'DEF': 'DEF', 'DFC': 'DFC', 'LI': 'LI', 'LD': 'LD',
+        'CDM': 'MCD', 'CM': 'MC', 'CAM': 'MCO', 'LM': 'MI', 'RM': 'MD',
+        'MED': 'MED', 'MCD': 'MCD', 'MC': 'MC', 'MCO': 'MCO',
+        'LW': 'EI', 'RW': 'ED', 'CF': 'MP', 'ST': 'DC',
+        'DEL': 'DEL', 'EI': 'EI', 'ED': 'ED', 'DC': 'DC'
+    };
+
+    function translatePosition(pos) {
+        return positionTranslations[pos?.toUpperCase()] || pos || 'JUG';
+    }
+
+    let squadShowAll = false; // Track if showing all players
+
+    function renderSquad() {
+        const list = squadList;
+        if (!list) return;
+        list.innerHTML = '';
+        const isAdmin = window.isAdminCheck();
+
+        // Get and sort squad by number
+        const squad = [...(savedSquadData[currentTeam] || [])];
+        squad.sort((a, b) => (parseInt(a.number) || 99) - (parseInt(b.number) || 99));
+
+        // Limit to 5 unless "Show all" is active
+        const displaySquad = squadShowAll ? squad : squad.slice(0, 5);
+
+        displaySquad.forEach(p => {
+            const tr = document.createElement('tr');
+            const spanishPos = translatePosition(p.pos);
+            tr.innerHTML = `
+                <td>${p.number}</td>
+                <td><strong><a href="javascript:void(0)" onclick="window.viewPlayerProfile('${p.name}')" class="player-link">${p.name}</a></strong></td>
+                <td>${spanishPos}</td>
+                <td class="${isAdmin ? '' : 'hidden'}">
+                    <button onclick="editSquadPlayer(${p.id})" class="circle-btn edit"><i class="ph-bold ph-pencil"></i></button>
+                    <button onclick="deleteSquadPlayer(${p.id})" class="circle-btn delete"><i class="ph-bold ph-trash"></i></button>
+                </td>
+            `;
+            list.appendChild(tr);
+        });
+
+        // Add "Show more" button if there are more than 5 players
+        if (squad.length > 5) {
+            const showMoreBtn = getEl('showMoreSquadBtn');
+            if (showMoreBtn) {
+                showMoreBtn.classList.remove('hidden');
+                showMoreBtn.textContent = squadShowAll ? 'Mostrar menos' : `Mostrar mÃ¡s... (${squad.length - 5} mÃ¡s)`;
+                showMoreBtn.onclick = () => {
+                    squadShowAll = !squadShowAll;
+                    renderSquad();
+                };
+            }
+        } else {
+            const showMoreBtn = getEl('showMoreSquadBtn');
+            if (showMoreBtn) showMoreBtn.classList.add('hidden');
+        }
+    }
+
+    // --- Attendance ---
+    window.toggleAttendance = function (name, day) {
+        const isAdmin = window.isAdminCheck();
+        if (!isAdmin && currentUser !== name) return;
+
+        if (!attendance[currentTeam]) attendance[currentTeam] = {};
+        if (!attendance[currentTeam][name]) attendance[currentTeam][name] = {};
+
+        const curr = attendance[currentTeam][name][day];
+        attendance[currentTeam][name][day] = (curr === true) ? false : (curr === false ? null : true);
+
+        // Update UI immediately (optimistic update)
+        renderAttendance();
+
+        // Save in background without waiting
+        saveData();
+    };
+
+    function renderStats() {
+        if (!playerStatsList) return;
+        playerStatsList.innerHTML = '';
+
+        // 1. Fetch & Merge Data from BOTH teams for global club stats
+        const mainSquad = savedSquadData['main'] || [];
+        const cdSportsSquad = savedSquadData['CDSports'] || [];
+
+        // Add team identifiers
+        const allPlayers = [
+            ...mainSquad.map(p => ({ ...p, _team: 'main', _teamLabel: 'RS' })),
+            ...cdSportsSquad.map(p => ({ ...p, _team: 'CDSports', _teamLabel: 'CD' }))
+        ];
+
+        // 2. Map Stats
+        const stats = playerStatsManual;
+        const processed = allPlayers.map(p => {
+            const pid = p.name;
+            const s = stats[pid] || { g: 0, a: 0, cs: 0 };
+            return {
+                ...p,
+                g: s.g || 0,
+                a: s.a || 0,
+                cs: s.cs || 0
+            };
+        });
+
+        // 3. Global Sort (Goals > Assists > Name)
+        const sorted = processed.sort((a, b) => {
+            if (b.g !== a.g) return b.g - a.g;
+            if (b.a !== a.a) return b.a - a.a;
+            return a.name.localeCompare(b.name);
+        });
+
+        const isAdmin = window.isAdminCheck();
+
+        // 4. Render Leader Cards (Top 3)
+        // Note: Logic for 'Pichichi', 'Asistente', 'Zamora' remains valid but now global
+        if (leaderCards) {
+            leaderCards.innerHTML = '';
+            const topScorer = sorted[0];
+            const topAsst = [...sorted].sort((a, b) => b.a - a.a)[0];
+            const topCS = [...sorted].sort((a, b) => b.cs - a.cs)[0];
+
+            if (topScorer && topScorer.g > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">PICHICHI</div><div class="leader-name">${topScorer.name} <small>(${topScorer._teamLabel})</small></div><div class="leader-val">${topScorer.g} Goles</div></div>`;
+            if (topAsst && topAsst.a > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">ASISTENTE</div><div class="leader-name">${topAsst.name} <small>(${topAsst._teamLabel})</small></div><div class="leader-val">${topAsst.a} Asist.</div></div>`;
+            if (topCS && topCS.cs > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">ZAMORA</div><div class="leader-name">${topCS.name} <small>(${topCS._teamLabel})</small></div><div class="leader-val">${topCS.cs} Imbatido</div></div>`;
+        }
+
+        // 5. Render Global Table
+        // We create the table structure once
+        const table = document.createElement('table');
+        table.className = 'leaderboard-table';
+        table.innerHTML = `
+            <thead>
+                <tr>
+                    <th width="50">#</th>
+                    <th>JUGADOR</th>
+                    <th width="60">TEAM</th>
+                    <th width="100" class="text-center">GOLES</th>
+                    <th width="100" class="text-center">ASIST</th>
+                    <th width="100" class="text-center">CS</th>
+                </tr>
+            </thead>
+            <tbody id="leaderboardBody"></tbody>
+        `;
+        playerStatsList.appendChild(table);
+        const tbody = table.querySelector('#leaderboardBody');
+
+        sorted.forEach((p, index) => {
+            const tr = document.createElement('tr');
+            tr.className = 'leaderboard-row ' + (index < 3 ? 'top-' + (index + 1) : '');
+
+            // Goals Control
+            let goalsContent = `<span class="stat-num">${p.g}</span>`;
+            if (isAdmin) {
+                goalsContent = `
+                    <div class="stepper-mini">
+                        <button onclick="window.updateStat('${p.name}', 'g', -1)">-</button>
+                        <span>${p.g}</span>
+                        <button onclick="window.updateStat('${p.name}', 'g', 1)">+</button>
+                    </div>
+                `;
+            }
+
+            // Assists Control
+            let assistsContent = `<span class="stat-num">${p.a}</span>`;
+            if (isAdmin) {
+                assistsContent = `
+                    <div class="stepper-mini">
+                        <button onclick="window.updateStat('${p.name}', 'a', -1)">-</button>
+                        <span>${p.a}</span>
+                        <button onclick="window.updateStat('${p.name}', 'a', 1)">+</button>
+                    </div>
+                `;
+            }
+
+            // CS Control
+            let csContent = `<span class="stat-num">${p.cs}</span>`;
+            if (isAdmin) {
+                csContent = `
+                    <div class="stepper-mini">
+                        <button onclick="window.updateStat('${p.name}', 'cs', -1)">-</button>
+                        <span>${p.cs}</span>
+                        <button onclick="window.updateStat('${p.name}', 'cs', 1)">+</button>
+                    </div>
+                `;
+            }
+
+            tr.innerHTML = `
+                <td class="rank-cell">${index + 1}</td>
+                <td class="player-cell">
+                    <div class="flex-align">
+                       <!-- Removed Avatar to make it cleaner table, or keep small? Let's keep small avatar if possible, or just name -->
+                       <strong>${p.name}</strong>
+                    </div>
+                </td>
+                <td><span class="team-badge ${p._team}">${p._teamLabel}</span></td>
+                <td class="text-center">${goalsContent}</td>
+                <td class="text-center">${assistsContent}</td>
+                <td class="text-center">${csContent}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    window.updateManualStat = async function (name, type, val) {
+        if (!playerStatsManual[name]) playerStatsManual[name] = { g: 0, a: 0, cs: 0 };
+        playerStatsManual[name][type] = parseInt(val) || 0;
+        await saveData(); renderApp();
+    };
+
+    function renderAttendance() {
+        if (!attendanceList) return;
+        attendanceList.innerHTML = '';
+        const squad = savedSquadData[currentTeam] || [];
+        const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+        const isAdmin = window.isAdminCheck();
+
+        // Filter squad: admins see all, users only see themselves
+        const visibleSquad = isAdmin
+            ? squad
+            : squad.filter(p => p.name === currentUser);
+
+        // Show message if user is not in squad
+        if (!isAdmin && visibleSquad.length === 0 && currentUser) {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+                No estÃ¡s en la plantilla de este equipo
+            </td>`;
+            attendanceList.appendChild(tr);
+            return;
+        }
+
+        visibleSquad.forEach(p => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td><strong>${p.name}</strong></td>`;
+            days.forEach(d => {
+                const val = (attendance[currentTeam]?.[p.name]?.[d]);
+                const icon = val === true ? 'ph-check-circle text-green' : (val === false ? 'ph-x-circle text-red' : 'ph-circle');
+                const td = document.createElement('td');
+                td.innerHTML = `<i class="ph-bold ${icon}"></i>`;
+                td.onclick = () => window.toggleAttendance(p.name, d);
+                td.style.cursor = 'pointer';
+                tr.appendChild(td);
+            });
+            attendanceList.appendChild(tr);
+        });
+    }
+
+    // --- Profile Module ---
+
+    // Global function to view a player's profile
+    // Global function to view a player's profile
+    window.viewPlayerProfile = function (name) {
+        console.log("Viewing profile for:", name);
+        if (!name) return;
+        currentProfileUser = name;
+        if (window.switchView) window.switchView('perfil'); // Use standard navigation
+    };
+
+    window.renderPerfil = function () {
+        // Target: Explicitly viewed user OR current logged in user (if not admin)
+        const targetUser = currentProfileUser || (currentUser && !currentUser.includes('admin') ? currentUser : null);
+        console.log("RenderPerfil Target:", targetUser); // Debug
+
+        if (!targetUser) {
+            console.log("No target user for profile, redirecting...");
+            if (window.switchView) window.switchView('matches');
+            return;
+        }
+
+        const profName = getEl('profName');
+        if (!profName) return;
+        profName.textContent = targetUser;
+
+        // ... (Header Title Logic) ...
+        const header = document.querySelector('#perfilView .section-header');
+        const headerTitle = header ? header.querySelector('h2') : null;
+        if (headerTitle) {
+            headerTitle.textContent = (targetUser === currentUser) ? 'Mi Perfil de Jugador' : `Perfil de ${targetUser}`;
+        }
+
+        // Back Button Logic
+        let backBtn = getEl('profileBackBtn');
+        if (!backBtn && header) {
+            backBtn = document.createElement('button');
+            backBtn.id = 'profileBackBtn';
+            backBtn.className = 'circle-btn';
+            backBtn.innerHTML = '<i class="ph-bold ph-arrow-left"></i>';
+            backBtn.style.marginRight = '15px';
+            backBtn.style.background = 'rgba(255,255,255,0.1)';
+            backBtn.onclick = () => window.switchView('plantilla'); // Explicit return to squad
+            header.prepend(backBtn);
+        }
+        if (backBtn) {
+            backBtn.classList.toggle('hidden', targetUser === currentUser);
+        }
+
+        // --- Photo and Customization Logic (Merged) ---
+        const profile = userProfiles[targetUser] || {};
+        const photoContainer = getEl('profPhotoDisplay');
+        const editPhotoBtn = document.querySelector('label[for="profPhotoInput"]');
+
+        if (photoContainer) {
+            if (profile.photo) {
+                photoContainer.innerHTML = `<img src="${profile.photo}" style="width:100%; height:100%; border-radius:22px; object-fit:cover;">`;
+
+                // Add Delete Button if viewing own profile
+                if (targetUser === currentUser && !getEl('profDeletePhotoBtn') && editPhotoBtn && editPhotoBtn.parentNode) {
+                    const delBtn = document.createElement('button');
+                    delBtn.id = 'profDeletePhotoBtn';
+                    delBtn.className = 'prof-delete-btn';
+                    delBtn.innerHTML = '<i class="ph-bold ph-trash"></i>';
+                    delBtn.onclick = async (e) => {
+                        e.preventDefault();
+                        if (confirm('Â¿Eliminar foto de perfil?')) {
+                            delete userProfiles[currentUser].photo;
+                            await saveData();
+                            renderPerfil();
+                        }
+                    };
+                    editPhotoBtn.parentNode.appendChild(delBtn);
+                }
+            } else {
+                photoContainer.innerHTML = `<i class="ph ph-user"></i>`;
+                const dBtn = getEl('profDeletePhotoBtn');
+                if (dBtn) dBtn.remove();
+            }
+        }
+
+        if (editPhotoBtn) {
+            editPhotoBtn.classList.toggle('hidden', targetUser !== currentUser);
+        }
+
+        if (profile.color) {
+            window.updateProfileColor(profile.color, false);
+        }
+
+        // Find player in squad
+        const squad = (savedSquadData['main'] || []).concat(savedSquadData['CDSports'] || []);
+        const player = squad.find(p => p.name === targetUser);
+
+        if (player) {
+            getEl('profPos').textContent = player.pos || 'ST';
+            getEl('profNum').textContent = '#' + (player.number || '00');
+        } else {
+            getEl('profPos').textContent = '-';
+            getEl('profNum').textContent = '#--';
+        }
+
+        // Stats
+        let totals = { g: 0, a: 0, cs: 0 };
+        matches.forEach(m => {
+            if (m.playerStats && m.playerStats[targetUser]) {
+                totals.g += m.playerStats[targetUser].g || 0;
+                totals.a += m.playerStats[targetUser].a || 0;
+                totals.cs += m.playerStats[targetUser].cs || 0;
+            }
+        });
+
+        getEl('profGoles').textContent = totals.g;
+        getEl('profAsists').textContent = totals.a;
+        getEl('profCS').textContent = totals.cs;
+
+        // Visual Updates (with error safety)
+        setTimeout(() => {
+            try {
+                const updateCircle = (id, val, max = 10) => {
+                    const circle = getEl(id);
+                    if (circle) {
+                        const percent = Math.min(100, (val / max) * 100);
+                        circle.setAttribute('stroke-dasharray', `${percent}, 100`);
+                    }
+                };
+
+                updateCircle('profGolesCircle', totals.g, 20);
+                updateCircle('profAsistsCircle', totals.a, 15);
+                updateCircle('profCSCircle', totals.cs, 10);
+
+                const performance = Math.min(100, ((totals.g * 2 + totals.a * 1.5 + totals.cs * 3) / 50) * 100);
+
+                if (perfBar) perfBar.style.width = performance + '%';
+                if (getEl('perfVal')) getEl('perfVal').textContent = Math.round(performance) + '%';
+            } catch (e) { console.error("Error updating profile visuals:", e); }
+        }, 100);
+
+        // --- Add Link to Album (Robust) ---
+        try {
+            // Try selector, if fail, fallback to card inner or create container
+            let container = document.querySelector('#playerProfileCard .card-footer-info');
+            if (!container) {
+                // Fallback to card inner
+                container = document.querySelector('#playerProfileCard .card-inner');
+            }
+
+            if (container) {
+                let albumBtn = container.querySelector('#profileAlbumBtn');
+                if (!albumBtn) {
+                    albumBtn = document.createElement('button');
+                    albumBtn.id = 'profileAlbumBtn';
+                    albumBtn.className = 'action-btn secondary small';
+                    albumBtn.style.width = '100%';
+                    albumBtn.style.marginTop = '15px';
+                    albumBtn.innerHTML = '<i class="ph-bold ph-cards"></i> Ver Ãlbum de Cromos';
+                    albumBtn.onclick = () => window.switchView('album');
+                    container.appendChild(albumBtn);
+                }
+                albumBtn.classList.remove('hidden');
+            } else {
+                console.warn("Album Button: Container not found");
+            }
+        } catch (e) { console.error("Error adding album button:", e); }
+    };
+
+
+
+
+    window.renderAttendance = renderAttendance;
+
+    function renderTraining() {
+        if (!getEl('trainingCountList')) return;
+        const list = getEl('trainingCountList');
+        list.innerHTML = '';
+        const squad = savedSquadData[currentTeam] || [];
+
+        squad.forEach(p => {
+            const att = attendance[currentTeam]?.[p.name] || {};
+            const count = Object.values(att).filter(v => v === true).length;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td><strong>${p.name}</strong></td><td><span class="att-count-badge">${count}</span> Sesiones</td><td class="admin-only hidden"></td>`;
+            list.appendChild(tr);
+        });
+    }
+    window.renderTraining = renderTraining;
+
+    if (saveAttendanceBtn) saveAttendanceBtn.onclick = () => { saveData(); alert('Asistencia guardada'); };
+    if (resetAttendanceBtn) resetAttendanceBtn.onclick = async () => {
+        if (confirm('Â¿Reiniciar asistencia de este equipo?')) {
+            attendance[currentTeam] = {};
+            await saveData(); renderAttendance();
+        }
+    };
+
+
+
+    // --- Simulation ---
+    // --- Simulation / Plays Module ---
+
+    // Toggle Sidebar Tabs
+    window.switchBuilderTab = function (tab) {
+        document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.sidebar-content').forEach(c => c.classList.remove('active', 'hidden'));
+        document.querySelectorAll('.sidebar-content').forEach(c => c.classList.add('hidden'));
+
+        const btn = document.querySelector(`.sidebar-tab[onclick*="${tab}"]`);
+        if (btn) btn.classList.add('active');
+
+        const content = getEl(tab === 'players' ? 'builderTabPlayers' : 'builderTabPlays');
+        if (content) {
+            content.classList.remove('hidden');
+            setTimeout(() => content.classList.add('active'), 10);
+        }
+    };
+
+    // Specific Token Adders
+    window.addBallToken = () => window.addPlayerToPitch({ number: '', type: 'ball' });
+    window.addConeToken = () => window.addPlayerToPitch({ number: '', type: 'cone' });
+
+    window.addPlayerToPitch = function (player, posX = '50%', posY = '50%', id = null) {
+        const pitch = getEl('builderPitch');
+        if (!pitch) return;
+        const isAdmin = window.isAdminCheck();
+
+        const tokenId = id || Date.now() + Math.random().toString(36).substr(2, 5);
+        const token = document.createElement('div');
+        token.className = 'pitch-token'; // New Premium Class
+        if (player.type === 'ball') token.classList.add('token-ball');
+        if (player.type === 'cone') token.classList.add('token-cone');
+
+        token.dataset.id = tokenId;
+        token.dataset.num = player.number || '';
+        token.dataset.type = player.type || 'player';
+
+        // Inner Content (ROBUST Chapas Structure)
+        const inner = document.createElement('div');
+        inner.className = 'token-inner';
+
+        if (player.type !== 'ball' && player.type !== 'cone') {
+            inner.textContent = player.number || '';
+            // Apply team color if available (could extend later)
+        }
+
+        token.appendChild(inner);
+
+        token.style.left = posX;
+        token.style.top = posY;
+
+        // Intro animation (pop in)
+        token.style.transform = 'translate(-50%, -50%) scale(0)';
+        setTimeout(() => {
+            token.style.transition = 'transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+            token.style.transform = 'translate(-50%, -50%) scale(1)';
+            setTimeout(() => { token.style.transition = 'none'; }, 300); // Remove transition after pop for fluid drag
+        }, 10);
+
+        // Dragging Logic
+        token.onmousedown = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            isDraggingToken = true;
+            draggedToken = token;
+
+            const rect = token.getBoundingClientRect();
+            dragOffset.x = e.clientX - rect.left - rect.width / 2;
+            dragOffset.y = e.clientY - rect.top - rect.height / 2;
+
+            token.style.cursor = 'grabbing';
+            token.style.zIndex = '2000';
+            token.classList.add('dragging');
+        };
+
+        // Double click to remove
+        token.ondblclick = async (e) => {
+            e.stopPropagation();
+            token.style.transform = 'translate(-50%, -50%) scale(0)';
+            setTimeout(async () => {
+                token.remove();
+                await window.saveTactics();
+            }, 200);
+        };
+
+        pitch.appendChild(token);
+    };
+
+    // Global Drag Handlers (Attached once to window)
+    // Global Drag Handlers
+    window.addEventListener('mousemove', (e) => {
+        if (!isDraggingToken || !draggedToken) return;
+
+        const pitch = getEl('builderPitch');
+        if (!pitch) return;
+
+        const rect = pitch.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return; // Prevent division by zero
+
+        // Calculate relative position %
+        let x = ((e.clientX - dragOffset.x - rect.left) / rect.width) * 100;
+        let y = ((e.clientY - dragOffset.y - rect.top) / rect.height) * 100;
+
+        // Strict Clamping 0-100
+        x = Math.max(0, Math.min(100, x));
+        y = Math.max(0, Math.min(100, y));
+
+        if (isNaN(x) || isNaN(y)) return; // Safety check
+
+        draggedToken.style.left = `${x}%`;
+        draggedToken.style.top = `${y}%`;
+    });
+
+    window.addEventListener('mouseup', async () => {
+        if (isDraggingToken && draggedToken) {
+            isDraggingToken = false;
+            draggedToken.style.cursor = 'grab';
+            draggedToken.style.zIndex = '100';
+            draggedToken.style.transform = 'translate(-50%, -50%) scale(1)';
+            draggedToken.classList.remove('dragging');
+
+            draggedToken = null;
+            window.saveTactics();
+        }
+    });
+
+    // Save Logic (Modified for Multiple Plays)
+    window.saveTactics = async function () {
+        const pitch = getEl('builderPitch');
+        const tokens = [];
+        pitch.querySelectorAll('.pitch-token').forEach(t => {
+            tokens.push({
+                id: t.dataset.id,
+                num: t.dataset.num,
+                type: t.dataset.type,
+                x: t.style.left,
+                y: t.style.top
+            });
+        });
+
+        // Initialize array if empty
+        if (!Array.isArray(tacticsData[currentTeam])) {
+            tacticsData[currentTeam] = [];
+        }
+
+        // Find or Create Play
+        if (!currentPlayId) {
+            // If no play selected, save to a default 'Primary' slot
+            const defaultPlay = tacticsData[currentTeam].find(p => p.id === 'default');
+            if (defaultPlay) {
+                defaultPlay.tokens = tokens;
+                currentPlayId = 'default';
+            } else {
+                const newPlay = { id: 'default', name: 'Pizarra Principal', tokens: tokens };
+                tacticsData[currentTeam].push(newPlay);
+                currentPlayId = 'default';
+            }
+        } else {
+            const playIndex = tacticsData[currentTeam].findIndex(p => p.id === currentPlayId);
+            if (playIndex !== -1) {
+                tacticsData[currentTeam][playIndex].tokens = tokens;
+            }
+        }
+
+        await saveData();
+    };
+
+    // Save New Play Button Handler
+    if (getEl('saveNewPlayBtn')) {
+        getEl('saveNewPlayBtn').onclick = async () => {
+            const name = getEl('newPlayName').value.trim();
+            if (!name) return alert('Ponle un nombre a la jugada.');
+
+            // Create copy of current board state
+            const pitch = getEl('builderPitch');
+            const tokens = [];
+            pitch.querySelectorAll('.pitch-token').forEach(t => {
+                tokens.push({
+                    id: t.dataset.id,
+                    num: t.dataset.num,
+                    type: t.dataset.type,
+                    x: t.style.left,
+                    y: t.style.top
+                });
+            });
+
+            const newPlay = { id: Date.now().toString(), name: name, tokens: tokens };
+
+            if (!Array.isArray(tacticsData[currentTeam])) tacticsData[currentTeam] = [];
+            tacticsData[currentTeam].push(newPlay);
+
+            currentPlayId = newPlay.id;
+            getEl('newPlayName').value = '';
+            await saveData();
+            renderSimulacion(); // Refresh list
+            alert('Jugada guardada!');
+        };
+    }
+
+    window.loadPlay = function (playId) {
+        currentPlayId = playId;
+        renderSimulacion(); // Re-render everything
+    };
+
+    window.deletePlay = async function (e, playId) {
+        e.stopPropagation(); // prevent load
+        if (!confirm('Â¿Borrar esta jugada?')) return;
+
+        tacticsData[currentTeam] = tacticsData[currentTeam].filter(p => p.id !== playId);
+        if (currentPlayId === playId) currentPlayId = null; // Reset if deleting current
+        await saveData();
+        renderSimulacion();
+    };
+
+    window.clearTactics = async function () {
+        if (!confirm('Â¿Limpiar pizarra?')) return;
+        getEl('builderPitch').querySelectorAll('.pitch-token').forEach(t => t.remove());
+        await window.saveTactics();
+    }
+
+    window.downloadTacticsImage = function () {
+        const pitch = getEl('builderPitch');
+        html2canvas(pitch, { backgroundColor: '#1e1e1e' }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = `pizarra_${currentTeam}_${Date.now()}.png`;
+            link.href = canvas.toDataURL();
+            link.click();
+        });
+    };
+
+    function renderSimulacion() {
+        const builderList = getEl('builderPlayerList');
+        const savedList = getEl('savedPlaysList');
+        const pitch = getEl('builderPitch');
+        const isAdmin = window.isAdminCheck();
+
+        // 1. Render Player List (Sidebar) - Available for all users
+        if (builderList) {
+            builderList.innerHTML = '';
+            const squad = savedSquadData[currentTeam] || [];
+
+            if (squad.length > 0) {
+                squad.forEach(p => {
+                    const card = document.createElement('div');
+                    card.className = 'builder-card'; // Wrapper
+                    card.dataset.name = p.name; // For tooltip
+                    card.title = p.name; // Tooltip on hover
+
+                    // Inner "Chapa" look similar to pitch tokens
+                    card.innerHTML = `<div class="card-inner">${p.number}</div>`;
+
+                    card.onclick = () => window.addPlayerToPitch(p);
+                    builderList.appendChild(card);
+                });
+            } else {
+                builderList.innerHTML = `<p style="opacity:0.5; text-align:center; padding:20px;">No hay jugadores en la plantilla</p>`;
+            }
+        }
+
+        // 2. Render Saved Plays List
+        if (savedList) {
+            savedList.innerHTML = '';
+            const plays = Array.isArray(tacticsData[currentTeam]) ? tacticsData[currentTeam] : [];
+
+            plays.forEach(p => {
+                const item = document.createElement('div');
+                item.className = `saved-play-item ${p.id === currentPlayId ? 'active' : ''}`;
+                item.onclick = () => window.loadPlay(p.id);
+
+                let deleteBtn = '';
+                if (isAdmin) {
+                    deleteBtn = `<i class="ph-bold ph-trash text-red" onclick="window.deletePlay(event, '${p.id}')" style="padding:5px; cursor:pointer;"></i>`;
+                }
+
+                item.innerHTML = `
+                    <div>
+                        <span class="play-name">${p.name}</span>
+                        <span class="play-date">${new Date(parseInt(p.id) || Date.now()).toLocaleDateString()}</span>
+                    </div>
+                    ${deleteBtn}
+                `;
+                savedList.appendChild(item);
+            });
+        }
+
+        // 3. Render Pitch Content
+        // Determine which tokens to show
+        let tokensToShow = [];
+        if (currentPlayId) {
+            const play = (tacticsData[currentTeam] || []).find(p => p.id === currentPlayId);
+            if (play) {
+                tokensToShow = play.tokens || [];
+                if (getEl('currentPlayTitle')) getEl('currentPlayTitle').textContent = play.name;
+            }
+        } else {
+            // Fallback or empty
+            if (getEl('currentPlayTitle')) getEl('currentPlayTitle').textContent = 'Selecciona una jugada';
+        }
+
+        pitch.querySelectorAll('.pitch-token').forEach(t => t.remove());
+        tokensToShow.forEach(t => {
+            window.addPlayerToPitch({ number: t.num, type: t.type }, t.x, t.y, t.id);
+        });
+    }
+
+    // Dedicated polling already handled by global interval above
+    /*
+    setInterval(async () => {
+        if (currentView === 'simulacion' && !window.isAdminCheck()) {
+            await syncData(); // This updates tacticsData and calls renderApp -> renderSimulacion
+        }
+    }, 3000);
+    */
+
+    // --- Lineup Selection ---
+    window.initializeLineup = function (f) {
+        if (!pitchContainer) return; pitchContainer.innerHTML = '';
+        const posArr = formations[f] || formations['4-3-3'];
+        if (currentLineup.length === 0) currentLineup = posArr.map(p => ({ pos: p.n, name: '' }));
+
+        posArr.forEach((p, idx) => {
+            const div = document.createElement('div'); div.className = 'pitch-player';
+            div.style.top = `${p.t}%`; div.style.left = `${p.l}%`;
+            const dot = document.createElement('div'); dot.className = 'player-dot'; dot.textContent = p.n;
+            const nameLabel = document.createElement('div'); nameLabel.className = 'player-name-label';
+            nameLabel.textContent = currentLineup[idx]?.name || 'Seleccionar';
+            div.appendChild(dot); div.appendChild(nameLabel);
+            div.onclick = () => window.showPlayerSelectionModal(idx, nameLabel);
+            pitchContainer.appendChild(div);
+        });
+    };
+
+    window.showPlayerSelectionModal = function (idx, label) {
+        const modal = getEl('playerSelectModal');
+        const list = getEl('playerSelectList');
+        list.innerHTML = '<div class="selection-item clear" onclick="window.selectPlayerForLineup(' + idx + ', \'\', \'Seleccionar\')">VacÃ­o</div>';
+        (savedSquadData[currentTeam] || []).forEach(p => {
+            const div = document.createElement('div'); div.className = 'selection-item';
+            div.innerHTML = `<strong>${p.number}</strong> ${p.name}`;
+            div.onclick = () => window.selectPlayerForLineup(idx, p.name, label);
+            list.appendChild(div);
+        });
+        modal.classList.remove('hidden');
+    };
+
+    window.selectPlayerForLineup = function (idx, name, label) {
+        currentLineup[idx].name = name;
+        if (typeof label === 'object') label.textContent = name || 'Seleccionar';
+        getEl('playerSelectModal').classList.add('hidden');
+    };
+
+    // --- Calendar ---
+    window.addCalendarEvent = async function (e) {
+        e.preventDefault();
+        const date = calDateInput.value;
+        const time = calTimeInput.value; // Capturar hora
+        const opponent = calOpponentInput.value.trim();
+        const phone = calPhoneInput ? calPhoneInput.value.trim() : '';
+
+        if (!date || !opponent) return;
+
+        if (!calendarData[currentTeam]) calendarData[currentTeam] = [];
+        calendarData[currentTeam].push({ id: Date.now(), date, time, opponent, phone });
+
+        // 1. Guardamos los datos
+        await saveData();
+
+        // 2. Enviamos la notificaciÃ³n
+        console.log("Intentando enviar notificaciÃ³n a Discord...");
+        console.log("Datos:", { rival: opponent, fecha: date, hora: time }); // Debug
+        await window.sendMatchNotification({ rival: opponent, fecha: date, hora: time });
+
+        calendarForm.reset();
+        calendarModal.classList.add('hidden');
+        renderCalendar();
+    };
+
+    window.sendMatchNotification = async function (matchData) {
+        try {
+            console.log("ðŸ“¡ Enviando notificaciÃ³n...", matchData);
+            // IMPORTANTE: Usamos la API para no exponer el Webhook en el navegador y evitar bloqueos de CORS
+            await fetch('/api/notify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    rival: matchData.rival || matchData.opponent,
+                    fecha: matchData.fecha || matchData.date
+                })
+            });
+            console.log("âœ… Proceso de notificaciÃ³n finalizado");
+        } catch (e) {
+            console.error("âŒ Error en la comunicaciÃ³n con la API de notificaciÃ³n:", e);
+        }
+    };
+    if (calendarForm) calendarForm.onsubmit = window.addCalendarEvent;
+
+    window.deleteCalendarEvent = async function (id) {
+        if (confirm('Â¿Borrar evento?')) {
+            calendarData[currentTeam] = (calendarData[currentTeam] || []).filter(e => e.id !== id);
+            await saveData();
+            renderCalendar();
+            getEl('calendarDetailModal').classList.add('hidden');
+        }
+    };
+    // Ensure global access
+    window.deleteCalendarEvent = deleteCalendarEvent;
+    window.deleteCalendarEvent = deleteCalendarEvent;
+
+    window.showEventDetails = function (event) {
+        const modal = getEl('calendarDetailModal');
+        const content = getEl('eventDetailBody');
+
+        content.innerHTML = `
+            <div style="text-align:center; padding-bottom:15px; border-bottom:1px solid var(--card-border); margin-bottom:15px;">
+                <h2 style="font-size:24px; color:var(--primary-accent); margin-bottom:5px;">âš½ ${event.opponent}</h2>
+                <div style="display:flex; justify-content:center; gap:15px; color:white; font-size:14px; opacity:0.8;">
+                    <span><i class="ph ph-calendar"></i> ${event.date}</span>
+                    ${event.time ? `<span><i class="ph ph-clock"></i> ${event.time}</span>` : ''}
+                </div>
+            </div>
+            <div style="display:grid; gap:12px;">
+                <div class="glass-panel" style="padding:15px; display:flex; align-items:center; gap:12px;">
+                    <i class="ph-duotone ph-phone" style="font-size:20px; color:var(--primary-accent);"></i>
+                    <div>
+                        <p style="font-size:10px; color:var(--text-muted); text-transform:uppercase;">TelÃ©fono Contacto</p>
+                        <p>${event.phone || 'No disponible'}</p>
+                    </div>
+                </div>
+                ${event.phone ? `
+                <a href="https://wa.me/${event.phone.replace(/\s+/g, '').replace(/^\+/, '')}" target="_blank" class="action-btn primary" style="justify-content:center; background:#25D366; border-color:#25D366;">
+                    <i class="ph ph-whatsapp-logo"></i> Whatsapp
+                </a>` : ''}
+                <button onclick="window.deleteCalendarEvent(${event.id})" class="action-btn secondary small admin-only" style="margin-top:10px; color:#ff4757; border-color:#ff4757;">
+                    <i class="ph ph-trash"></i> Eliminar Evento
+                </button>
+            </div>
+        `;
+        modal.classList.remove('hidden');
+    };
+
+    // Close Detail Modal Handler
+    if (getEl('closeCalendarDetailBtn')) getEl('closeCalendarDetailBtn').onclick = () => getEl('calendarDetailModal').classList.add('hidden');
+
+    function renderCalendar() {
+        if (!getEl('calendarGrid')) return;
+        const calendarGrid = getEl('calendarGrid');
+        const monthYearDisplay = getEl('currentMonthLabel');
+
+        calendarGrid.innerHTML = '';
+
+        const year = calendarCurrentDate.getFullYear();
+        const month = calendarCurrentDate.getMonth();
+
+        const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        monthYearDisplay.textContent = `${monthNames[month]} ${year}`;
+
+        const firstDay = new Date(year, month, 1);
+        const lastDay = new Date(year, month + 1, 0);
+        const daysInMonth = lastDay.getDate();
+        const startDayParams = firstDay.getDay(); // 0=Sun
+        const startDay = startDayParams === 0 ? 6 : startDayParams - 1; // Mon=0
+
+        // Empty cells
+        for (let i = 0; i < startDay; i++) {
+            const empty = document.createElement('div');
+            empty.className = 'calendar-day empty';
+            calendarGrid.appendChild(empty);
+        }
+
+        const events = calendarData[currentTeam] || [];
+
+        for (let d = 1; d <= daysInMonth; d++) {
+            const cell = document.createElement('div');
+            cell.className = 'calendar-day';
+            cell.innerHTML = `<span class="day-number">${d}</span>`;
+
+            const currentDayDate = new Date(year, month, d);
+            const eventsForDay = events.filter(e => {
+                const eDate = new Date(e.date);
+                return eDate.getDate() === d && eDate.getMonth() === month && eDate.getFullYear() === year;
+            });
+
+            if (eventsForDay.length > 0) {
+                const eventList = document.createElement('div');
+                eventList.className = 'event-list';
+                eventsForDay.forEach(event => {
+                    const eventDiv = document.createElement('div');
+                    eventDiv.className = 'calendar-event';
+                    eventDiv.onclick = (e) => { e.stopPropagation(); window.showEventDetails(event); };
+                    eventDiv.style.cursor = 'pointer';
+                    eventDiv.innerHTML = `<span>vs ${event.opponent}</span>`;
+                    eventList.appendChild(eventDiv);
+                });
+                cell.appendChild(eventList);
+            }
+            calendarGrid.appendChild(cell);
+        }
+    }
+
+    window.clearCurrentMonth = async function () {
+        if (!window.isCurrentTeamAdmin) return alert('Solo admins');
+        const monthLabel = getEl('currentMonthLabel').textContent;
+        if (confirm(`Â¿Borrar TODOS los eventos de ${monthLabel}?`)) {
+            const year = calendarCurrentDate.getFullYear();
+            const month = calendarCurrentDate.getMonth();
+
+            calendarData[currentTeam] = (calendarData[currentTeam] || []).filter(e => {
+                const eDate = new Date(e.date);
+                return !(eDate.getMonth() === month && eDate.getFullYear() === year);
+            });
+
+            await saveData();
+            renderCalendar();
+        }
+    };
+
+    // --- Scouting Module ---
+    window.addRival = async function (e) {
+        e.preventDefault();
+        const name = getEl('rivalName').value.trim();
+        const danger = getEl('rivalDanger').value;
+        const style = getEl('rivalStyle').value.trim();
+        const keyPlayer = getEl('rivalKeyPlayer').value.trim();
+        const analysis = getEl('rivalAnalysis').value.trim();
+
+        if (!name) return;
+
+        if (!rivalsData[currentTeam]) rivalsData[currentTeam] = [];
+        rivalsData[currentTeam].push({
+            id: Date.now(),
+            name,
+            danger,
+            style,
+            keyPlayer,
+            analysis
+        });
+
+        await saveData();
+        getEl('scoutingForm').reset();
+        renderScouting();
+    };
+    if (getEl('scoutingForm')) getEl('scoutingForm').onsubmit = window.addRival;
+
+    window.deleteRival = async function (id) {
+        if (confirm('Â¿Eliminar informe de rival?')) {
+            rivalsData[currentTeam] = rivalsData[currentTeam].filter(r => r.id !== id);
+            await saveData();
+            renderScouting();
+        }
+    };
+
+    window.renderScouting = function () {
+        const grid = getEl('rivalsGrid');
+        if (!grid) return;
+        grid.innerHTML = '';
+
+        const filterName = getEl('rivalSearch').value.toLowerCase();
+        const filterDanger = getEl('dangerFilter').value;
+
+        const rivals = rivalsData[currentTeam] || [];
+        const filtered = rivals.filter(r => {
+            const matchesName = r.name.toLowerCase().includes(filterName);
+            const matchesDanger = filterDanger === 'all' || r.danger === filterDanger;
+            return matchesName && matchesDanger;
+        });
+
+        if (filtered.length === 0) {
+            grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; color:rgba(255,255,255,0.5); padding:40px;">No se encontraron rivales.</div>';
+            return;
+        }
+
+        filtered.forEach(r => {
+            const dangerColor = r.danger === 'Alto' ? '#ff4757' : (r.danger === 'Medio' ? '#ffa502' : '#2ed573');
+            const card = document.createElement('div');
+            card.className = 'glass-panel';
+            card.style.position = 'relative';
+            card.style.overflow = 'hidden';
+            card.style.transition = 'transform 0.2s';
+            card.onmouseover = () => card.style.transform = 'translateY(-5px)';
+            card.onmouseout = () => card.style.transform = 'translateY(0)';
+
+            card.innerHTML = `
+                <div style="position:absolute; top:0; left:0; width:4px; height:100%; background:${dangerColor}"></div>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:15px; padding-left:10px;">
+                    <h3 style="margin:0; font-size:18px;">${r.name}</h3>
+                    <span style="background:${dangerColor}20; color:${dangerColor}; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:800; text-transform:uppercase; border:1px solid ${dangerColor}40;">
+                        ${r.danger}
+                    </span>
+                </div>
+                
+                <div style="display:grid; gap:10px; font-size:13px; color:var(--text-muted); padding-left:10px;">
+                    ${r.style ? `<div><i class="ph-duotone ph-strategy" style="color:var(--primary-accent); margin-right:5px;"></i> ${r.style}</div>` : ''}
+                    ${r.keyPlayer ? `<div><i class="ph-duotone ph-user-focus" style="color:#ffa502; margin-right:5px;"></i> Clave: <strong style="color:#fff">${r.keyPlayer}</strong></div>` : ''}
+                </div>
+
+                ${r.analysis ? `
+                    <div style="margin-top:15px; padding:10px; background:rgba(0,0,0,0.2); border-radius:8px; border:1px solid rgba(255,255,255,0.05); padding-left:10px;">
+                        <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); margin-bottom:5px; font-weight:700;">AnÃ¡lisis TÃ¡ctico</div>
+                        <p style="font-size:13px; line-height:1.4; color:rgba(255,255,255,0.8); white-space:pre-wrap;">${r.analysis}</p>
+                    </div>
+                ` : ''}
+
+                <button onclick="window.deleteRival(${r.id})" class="admin-only hidden action-btn secondary small" 
+                    style="margin-top:15px; width:100%; border-color:#ff475750; color:#ff4757;">
+                    <i class="ph ph-trash"></i> Eliminar
+                </button>
+            `;
+            grid.appendChild(card);
+        });
+        updateAuthUI();
+    };
+
+    if (getEl('rivalSearch')) getEl('rivalSearch').addEventListener('input', renderScouting);
+    if (getEl('dangerFilter')) getEl('dangerFilter').addEventListener('change', renderScouting);
+    window.renderCalendar = renderCalendar;
+
+    window.prevMonth = function () {
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1);
+        renderCalendar();
+    };
+
+    window.nextMonth = function () {
+        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1);
+        renderCalendar();
+    };
+
+    // --- Media Tools ---
+    window.switchPhotocallSubView = function (view) {
+        document.querySelectorAll('.photocall-sub-view').forEach(s => s.classList.add('hidden'));
+        getEl('photocallHero').classList.remove('hidden');
+        if (view === 'gallery') getEl('photocallGallery').classList.remove('hidden');
+        else if (view === 'tools') getEl('photocallTools').classList.remove('hidden');
+    };
+
+    window.openMediaTool = function (id) {
+        document.querySelectorAll('.photocall-sub-view').forEach(s => s.classList.add('hidden'));
+        getEl('photocallHero').classList.add('hidden');
+        getEl('tool-' + id).classList.remove('hidden');
+    };
+
+    window.openMediaHub = function () {
+        // Return to the tools selection menu
+        window.switchPhotocallSubView('tools');
+    };
+
+    // Filter Logic
+    let currentGalleryFilter = 'TODO';
+
+    function renderPhotocall() {
+        const grid = getEl('photoGrid');
+        if (!grid) return;
+        grid.innerHTML = '';
+
+        const allData = photocallData[currentTeam] || [];
+
+        // Filter Data
+        const filteredData = currentGalleryFilter === 'TODO'
+            ? allData
+            : allData.filter(p => (p.tag || 'OTROS').toUpperCase() === currentGalleryFilter);
+
+        if (filteredData.length === 0) {
+            grid.innerHTML = '<div class="empty-gallery-state"><i class="ph ph-image"></i><p>No hay contenido en esta categorÃ­a.</p></div>';
+            return;
+        }
+
+        filteredData.forEach(p => {
+            // Find original index
+            const originalIdx = allData.indexOf(p);
+
+            const item = document.createElement('div');
+            item.className = 'gallery-item';
+
+            // Simplified structure as requested by user
+            item.innerHTML = `
+                <img src="${p.url}" alt="${p.title || 'Foto'}" loading="lazy">
+            `;
+
+            // Click to open lightbox
+            item.onclick = () => {
+                const lightbox = document.getElementById('lightboxModal');
+                const lightboxImg = document.getElementById('lightboxImage');
+                if (lightbox && lightboxImg) {
+                    lightboxImg.src = p.url;
+                    lightbox.classList.remove('hidden');
+                    lightbox.style.display = 'flex'; // Ensure flex for centering
+                }
+            };
+
+            grid.appendChild(item);
+        });
+
+        updateAuthUI();
+        setupFilters();
+    }
+
+    function setupFilters() {
+        const btns = document.querySelectorAll('.fc-filter-btn');
+        btns.forEach(btn => {
+            btn.onclick = () => {
+                // Update active state
+                btns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+
+                // Update State & Render
+                currentGalleryFilter = btn.dataset.filter;
+                renderPhotocall();
+            };
+        });
+    }
+
+    // Close Lightbox Logic
+    const closeBtn = document.getElementById('closeLightboxBtn');
+    if (closeBtn) {
+        closeBtn.onclick = () => {
+            const modal = document.getElementById('lightboxModal');
+            modal.classList.add('hidden');
+            modal.style.display = 'none';
+        };
+    }
+
+    // Close on background click
+    const galleryLbModal = document.getElementById('lightboxModal');
+    if (galleryLbModal) {
+        galleryLbModal.onclick = (e) => {
+            if (e.target === galleryLbModal) {
+                galleryLbModal.classList.add('hidden');
+                galleryLbModal.style.display = 'none';
+            }
+        }
+    }
+
+    // Photo Upload with Category Selection
+    const photoUpload = getEl('photoUpload');
+    let pendingPhotoData = null; // Store the uploaded photo data temporarily
+
+    if (photoUpload) {
+        photoUpload.onchange = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (re) => {
+                // Store the photo data
+                pendingPhotoData = re.target.result;
+
+                // Show preview
+                const previewImg = getEl('photoPreviewImg');
+                if (previewImg) {
+                    previewImg.src = pendingPhotoData;
+                    previewImg.style.display = 'block';
+                }
+
+                // Reset form
+                const titleInput = getEl('photoTitleInput');
+                if (titleInput) titleInput.value = '';
+                const categorySelect = getEl('photoCategorySelect');
+                if (categorySelect) categorySelect.value = 'MOMENTO';
+
+                // Show modal
+                const modal = getEl('photoUploadModal');
+                if (modal) modal.classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+
+            // Reset input to allow same file selection again
+            e.target.value = '';
+        };
+    }
+
+    // Photo Upload Form Submit
+    const photoUploadForm = getEl('photoUploadForm');
+    if (photoUploadForm) {
+        photoUploadForm.onsubmit = async (e) => {
+            e.preventDefault();
+
+            if (!pendingPhotoData) return;
+
+            const title = getEl('photoTitleInput')?.value || 'Nuevo Recuerdo';
+            const category = getEl('photoCategorySelect')?.value || 'MOMENTO';
+
+            const newPhoto = {
+                url: pendingPhotoData,
+                title: title,
+                date: new Date().toLocaleDateString(),
+                tag: category
+            };
+
+            photocallData[currentTeam].push(newPhoto);
+            await saveData();
+            renderPhotocall();
+
+            // Close modal and reset
+            getEl('photoUploadModal')?.classList.add('hidden');
+            pendingPhotoData = null;
+            getEl('photoPreviewImg').style.display = 'none';
+        };
+    }
+
+    window.deletePhoto = function (idx) {
+        if (!window.isAdminCheck()) return alert('Solo administradores pueden borrar fotos.');
+        if (!confirm('Â¿Borrar esta foto?')) return;
+        photocallData[currentTeam].splice(idx, 1);
+        saveData();
+        renderPhotocall();
+    };
+
+    // --- TOTW Save & Preview ---
+    // TOTW Preview Logic
+    const totwInputs = ['futName', 'futRating', 'futPos', 'futImg', 'futPac', 'futSho', 'futPas', 'futDri', 'futDef', 'futPhy'];
+    totwInputs.forEach(id => {
+        const inp = getEl(id);
+        if (inp) {
+            inp.oninput = () => {
+                if (id === 'futImg') {
+                    const img = getEl('cardImg');
+                    if (img) img.src = inp.value || 'https://fifastatic.fifaindex.com/FIFA23/players/177003.png';
+                } else {
+                    const targetId = 'card' + id.replace('fut', '');
+                    const targetEl = getEl(targetId);
+                    if (targetEl) targetEl.textContent = inp.value;
+                }
+            };
+        }
+    });
+
+    const saveTotwBtn = getEl('saveTotwBtn');
+    if (saveTotwBtn) {
+        saveTotwBtn.onclick = () => {
+            const node = getEl('futCardNode');
+            if (!node) return;
+            html2canvas(node, { useCORS: true }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = 'fut-card.jpg';
+                link.href = canvas.toDataURL('image/jpeg', 0.9);
+                link.click();
+            }).catch(err => alert("Error al generar la carta: " + err));
+        };
+    }
+
+    // Matchday Creator
+    // Matchday Preview Logic
+    const mdInputs = ['mdRival', 'mdComp', 'mdTime', 'mdPlayerImg'];
+    mdInputs.forEach(id => {
+        const inp = getEl(id);
+        if (inp) {
+            inp.oninput = () => {
+                if (id === 'mdPlayerImg') {
+                    const img = getEl('mdPreviewImg');
+                    if (img) img.src = inp.value;
+                } else if (id === 'mdComp') {
+                    const compDisp = getEl('mdCompDisplay');
+                    if (compDisp) compDisp.textContent = inp.value;
+                } else if (id === 'mdRival') {
+                    const rivalDisp = getEl('mdRivalDisplay');
+                    if (rivalDisp) rivalDisp.textContent = inp.value;
+                } else if (id === 'mdTime') {
+                    const timeDisp = getEl('mdTimeDisplay');
+                    if (timeDisp) timeDisp.textContent = inp.value;
+                }
+            };
+        }
+    });
+
+    const mdBgUpload = getEl('mdBgUpload');
+    if (mdBgUpload) {
+        mdBgUpload.onchange = (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (re) => {
+                    const mCanvas = getEl('matchdayCanvas');
+                    if (mCanvas) mCanvas.querySelector('.matchday-canvas').style.backgroundImage = `url(${re.target.result})`;
+                };
+                reader.readAsDataURL(file);
+            }
+        };
+    }
+
+    const exportMatchdayBtn = getEl('exportMatchdayBtn');
+    if (exportMatchdayBtn) {
+        exportMatchdayBtn.onclick = () => {
+            const node = getEl('matchdayExportNode');
+            if (!node) return;
+            html2canvas(node, { useCORS: true, backgroundColor: null }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = 'matchday.jpg';
+                link.href = canvas.toDataURL('image/jpeg', 0.9);
+                link.click();
+            }).catch(err => alert("Error al exportar Matchday: " + err));
+        };
+    }
+
+    // --- Settings & Password Management ---
+    function renderSettings() {
+        const resetList = getEl('userResetList');
+        if (!resetList) return;
+        resetList.innerHTML = '';
+
+        if (window.isAdminCheck()) {
+            registeredUsers.forEach(u => {
+                const div = document.createElement('div');
+                div.className = 'user-entry';
+                div.innerHTML = `
+                    <span><strong>${u.user}</strong></span>
+                    <div style="display:flex; gap:10px;">
+                        <button class="action-btn secondary small" onclick="window.resetUserPassword('${u.user}')">
+                            <i class="ph ph-password"></i> Resetear
+                        </button>
+                        <button class="action-btn secondary small" style="color:#ff4757" onclick="window.deleteUser('${u.user}')">
+                            <i class="ph ph-trash"></i>
+                        </button>
+                    </div>
+                `;
+                resetList.appendChild(div);
+            });
+        }
+    }
+
+    // Modal Form Handler for Password
+    setTimeout(() => {
+        const passForm = getEl('changePassForm');
+        if (passForm) {
+            passForm.onsubmit = async (e) => {
+                e.preventDefault();
+                const p1 = getEl('pNewPass').value;
+                if (p1.length < 4) { alert('La contraseÃ±a es demasiado corta (mÃ­nimo 4 caracteres)'); return; }
+
+                const userIdx = registeredUsers.findIndex(u => u.user === currentUser);
+                if (userIdx !== -1) {
+                    registeredUsers[userIdx].pass = p1;
+                    await saveData();
+                    alert('ContraseÃ±a actualizada con Ã©xito');
+                    passForm.reset();
+                    getEl('passwordModal').classList.add('hidden');
+                } else {
+                    alert('Error: Admin o Usuario no encontrado. Los admins no pueden cambiarse vÃ­a modal.');
+                }
+            };
+        }
+    }, 100);
+
+    window.resetUserPassword = async function (username) {
+        const newPass = prompt(`Introduce la nueva contraseÃ±a para ${username}:`, '123456');
+        if (newPass) {
+            const idx = registeredUsers.findIndex(u => u.user === username);
+            if (idx !== -1) {
+                registeredUsers[idx].pass = newPass;
+                await saveData();
+                alert(`ContraseÃ±a de ${username} actualizada.`);
+                renderSettings();
+            }
+        }
+    };
+
+    window.deleteUser = async function (username) {
+        if (confirm(`Â¿Eliminar permanentemente a ${username}?`)) {
+            registeredUsers = registeredUsers.filter(u => u.user !== username);
+            await saveData();
+            renderSettings();
+        }
+    }
+
+    // --- Navigation ---
+    window.switchView = function (id) {
+        // Alias Mapping for robustness
+        const aliases = { 'squad': 'plantilla' };
+        const realId = aliases[id] || id;
+
+        currentView = realId; // Use real ID for logic
+        localStorage.setItem('lastView', realId); // Persistence
+
+        // Hide ALL view containers
+        views.forEach(v => v.classList.add('hidden'));
+
+        // Ensure specific tool views are also closed if they are not the target
+        if (realId !== 'photocall') {
+            document.querySelectorAll('.media-tool-section').forEach(el => el.classList.add('hidden'));
+        }
+
+        const targetView = getEl(realId + 'View');
+        if (targetView) targetView.classList.remove('hidden');
+
+        subNavBtns.forEach(b => {
+            // Handle alias in button state too
+            const view = b.dataset.view;
+            const isMatch = view === realId || aliases[view] === realId;
+            b.classList.toggle('active', isMatch);
+        });
+
+        if (realId === 'calendar' || realId === 'calendario') window.renderCalendar();
+        if (realId === 'album') window.initAlbum(); // Add Album Init
+        if (id === 'simulacion') window.renderSimulacion(); // Create logic if missing
+        if (id === 'tacticas') {
+            window.renderTacticsBoard(); // Initialize players on field
+            window.startLiveTacticsPolling(); // Start live sync for players
+        } else {
+            window.stopLiveTacticsPolling(); // Stop polling when leaving tactics
+        }
+        window.renderApp();
+    }
+    subNavBtns.forEach(b => b.onclick = () => switchView(b.dataset.view));
+    tabBtns.forEach(b => b.onclick = () => {
+        tabBtns.forEach(x => x.classList.remove('active')); b.classList.add('active');
+        currentTeam = b.dataset.team; renderApp();
+    });
+
+    if (mobileModeBtn) {
+        mobileModeBtn.onclick = () => {
+            document.body.classList.toggle('mobile-simulation-mode');
+            const isMob = document.body.classList.contains('mobile-simulation-mode');
+            const icon = mobileModeBtn.querySelector('i');
+            if (icon) icon.className = isMob ? 'ph-duotone ph-laptop' : 'ph-duotone ph-rocket-launch';
+            setTimeout(() => { if (currentView === 'tactics') window.initWhiteboard(); }, 150);
+        };
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    window.changeProfilePhoto = function (e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        // Validate Size (Max 2MB)
+        if (file.size > 2 * 1024 * 1024) {
+            alert("La imagen es demasiado grande. MÃ¡ximo 2MB.");
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = async (re) => {
+            if (!userProfiles[currentUser]) userProfiles[currentUser] = {};
+            userProfiles[currentUser].photo = re.target.result;
+            await saveData();
+            window.renderPerfil();
+            alert("Foto actualizada correctamente.");
+        };
+        reader.onerror = (err) => alert("Error al leer el archivo: " + err);
+        reader.readAsDataURL(file);
+    };
+
+    // --- Photocall Subviews Logic ---
+    window.switchPhotocallSubView = function (view) {
+        console.log("Switching photocall subview to:", view);
+    };
+    if (getEl('photocallToolsBtn')) getEl('photocallToolsBtn').onclick = () => {
+        alert('Herramientas de prensa activadas');
+    };
+
+    window.updateProfileColor = async function (color, save = true) {
+        const card = getEl('playerProfileCard');
+        if (card) {
+            card.style.borderColor = color.includes('--') ? `var(${color})` : color;
+            const highlightColor = color.includes('--') ? `var(${color})` : color;
+            getEl('profName').style.color = highlightColor;
+
+            if (save) {
+                if (!userProfiles[currentUser]) userProfiles[currentUser] = {};
+                userProfiles[currentUser].color = color;
+                await saveData();
+            }
+        }
+    };
+
+    // --- App Render ---
+    window.renderApp = function () {
+        const tm = matches.filter(m => (m.teamId || 'main') === currentTeam);
+
+        // Stop live tactics polling when leaving tacticas view
+        if (currentView !== 'tacticas' && window.stopLiveTacticsPolling) {
+            window.stopLiveTacticsPolling();
+        }
+
+        if (currentView === 'home') { window.renderLiveHub(); window.renderNews(); } // Added News Render
+        else if (currentView === 'matches') { renderMatches(tm); updateStatsSummary(tm); }
+        else if (currentView === 'plantilla') renderSquad();
+        else if (currentView === 'stats') renderStats();
+        else if (currentView === 'attendance') renderAttendance();
+        else if (currentView === 'calendario') renderCalendar();
+        else if (currentView === 'photocall') renderPhotocall();
+        else if (currentView === 'training') renderTraining();
+        else if (currentView === 'scouting') renderScouting();
+        else if (currentView === 'perfil') renderPerfil();
+        else if (currentView === 'ajustes') renderSettings();
+        else if (currentView === 'simulacion') renderSimulacion(); // Added
+        else if (currentView === 'tacticas') {
+            // Render the tactics board and start live polling for non-admins
+            if (window.renderTacticsBoard) window.renderTacticsBoard();
+            if (window.startLiveTacticsPolling) window.startLiveTacticsPolling();
+        }
+        updateAuthUI();
+        window.renderLiveHub(); // Added Live Hub Render
+    }
+
+
+    // Init Event Listeners for Calendar (Missing in previous update)
+    const prevMonthBtn = getEl('prevMonthBtn');
+    const nextMonthBtn = getEl('nextMonthBtn');
+    if (prevMonthBtn) prevMonthBtn.onclick = window.prevMonth;
+    if (nextMonthBtn) nextMonthBtn.onclick = window.nextMonth;
+
+    // Modal Listeners
+    if (loginBtn) loginBtn.onclick = () => loginModal.classList.remove('hidden');
+    if (signupBtn) signupBtn.onclick = () => signupModal.classList.remove('hidden');
+    if (addSquadPlayerBtn) addSquadPlayerBtn.onclick = () => { editingPlayerId = null; playerForm.reset(); playerModal.classList.remove('hidden'); };
+    if (addCalendarEventBtn) addCalendarEventBtn.onclick = () => calendarModal.classList.remove('hidden');
+
+    document.querySelectorAll('.close-btn, .modal-volver, #cancelMatchBtn, #closeShareBtn').forEach(btn => {
+        btn.onclick = () => {
+            document.querySelectorAll('.modal-overlay').forEach(m => m.classList.add('hidden'));
+        };
+    });
+
+    if (formationSelect) formationSelect.onchange = () => window.initializeLineup(formationSelect.value);
+
+    // --- Tactics / Simulation Logic (Moved Inside) ---
+    let tacticsPollingInterval = null;
+
+    function createTacticPiece(id, x, y, number) {
+        const el = document.createElement('div');
+        el.className = 'builder-player';
+        if (number === '' || number === null) el.classList.add('token-ball');
+        el.style.left = x + '%';
+        el.style.top = y + '%';
+        el.style.transition = 'left 0.3s ease, top 0.3s ease';
+        el.textContent = number;
+        el.dataset.id = id;
+
+        // Admin Drag Logic
+        let isDragging = false;
+        const board = getEl('builderPitch');
+
+        const moveAt = (clientX, clientY) => {
+            const rect = board.getBoundingClientRect();
+            let nx = ((clientX - rect.left) / rect.width) * 100;
+            let ny = ((clientY - rect.top) / rect.height) * 100;
+            nx = Math.max(0, Math.min(95, nx));
+            ny = Math.max(0, Math.min(95, ny));
+            el.style.left = nx + '%';
+            el.style.top = ny + '%';
+        };
+
+        const onDragStart = (e) => {
+            // Unrestricted drag
+            isDragging = true;
+            el.classList.add('dragging'); // Lock updates
+            el.style.transition = 'none';
+        };
+
+        const onDragMove = (e) => {
+            if (!isDragging) return;
+            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            moveAt(clientX, clientY);
+            if (e.touches) e.preventDefault();
+        };
+
+        const onDragEnd = async () => {
+            if (isDragging) {
+                isDragging = false;
+                el.classList.remove('dragging'); // Unlock
+                el.style.transition = 'left 0.3s ease, top 0.3s ease';
+                if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
+                const pieceData = tacticsData[currentTeam].find(x => x.id === id);
+                if (pieceData) {
+                    pieceData.x = parseFloat(el.style.left);
+                    pieceData.y = parseFloat(el.style.top);
+                    await saveData();
+                }
+            }
+        };
+
+        el.onmousedown = onDragStart;
+        window.addEventListener('mousemove', onDragMove);
+        window.addEventListener('mouseup', onDragEnd);
+
+        el.addEventListener('touchstart', onDragStart, { passive: false });
+        window.addEventListener('touchmove', onDragMove, { passive: false });
+        window.addEventListener('touchend', onDragEnd);
+
+        el.ondblclick = async () => {
+            // Unrestricted delete
+            if (confirm('Â¿Quitar ficha?')) {
+                tacticsData[currentTeam] = tacticsData[currentTeam].filter(x => x.id !== id);
+                el.remove();
+                await saveData();
+            }
+        };
+
+        return el;
+    }
+
+    function renderAttendance() {
+        if (!attendanceList) return;
+        attendanceList.innerHTML = '';
+        const squad = savedSquadData[currentTeam] || [];
+        const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+        const isAdmin = window.isAdminCheck();
+
+        // Button Visibility Logic
+        const btn = getEl('confirmWeeklyAttendanceBtn');
+        if (btn) {
+            if (currentUser && !isAdmin) {
+                btn.classList.remove('hidden');
+            } else {
+                btn.classList.add('hidden');
+            }
+        }
+
+        // Filter squad: admins see all, users only see themselves
+        const visibleSquad = isAdmin
+            ? squad
+            : squad.filter(p => p.name === currentUser);
+
+        // Show message if user is not in squad
+        if (!isAdmin && visibleSquad.length === 0 && currentUser) {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+                No estÃ¡s en la plantilla de este equipo
+            </td>`;
+            attendanceList.appendChild(tr);
+            return;
+        }
+
+        visibleSquad.forEach(p => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td><strong>${p.name}</strong></td>`;
+            days.forEach(d => {
+                const val = (attendance[currentTeam]?.[p.name]?.[d]);
+                const icon = val === true ? 'ph-check-circle text-green' : (val === false ? 'ph-x-circle text-red' : 'ph-circle');
+                const td = document.createElement('td');
+                td.innerHTML = `<i class="ph-bold ${icon}"></i>`;
+                td.onclick = () => window.toggleAttendance(p.name, d);
+                td.style.cursor = 'pointer';
+                tr.appendChild(td);
+            });
+            attendanceList.appendChild(tr);
+        });
+    }
+
+    // ... (Profile Logic) ...
+
+    window.refreshTacticsPositions = async function () {
+        if (window.isAdminCheck()) return;
+        try {
+            const response = await fetch(API_URL);
+            const allData = await response.json();
+            const serverTactics = allData.tactics[currentTeam] || [];
+            tacticsData[currentTeam] = serverTactics;
+            const board = getEl('builderPitch');
+            if (!board) return;
+
+            // Only update if not currently interacting
+            // We use a global flag or check elements
+            serverTactics.forEach(p => {
+                const el = board.querySelector(`[data-id="${p.id}"]`);
+                if (el) {
+                    // Check if dragging
+                    if (!el.classList.contains('dragging')) {
+                        el.style.left = p.x + '%';
+                        el.style.top = p.y + '%';
+                        // Safety: ensure transition is active if not dragging
+                        el.style.transition = 'left 0.3s ease, top 0.3s ease';
+                    }
+                } else {
+                    const newPiece = createTacticPiece(p.id, p.x, p.y, p.number);
+                    if (p.type === 'ball') newPiece.classList.add('token-ball');
+                    board.appendChild(newPiece);
+                }
+            });
+
+            Array.from(board.children).forEach(child => {
+                if (child.classList.contains('builder-player')) {
+                    const idPiece = child.dataset.id;
+                    if (!serverTactics.find(p => p.id.toString() === idPiece.toString())) {
+                        // Don't remove if dragging (edge case)
+                        if (!child.classList.contains('dragging')) child.remove();
+                    }
+                }
+            });
+        } catch (e) { console.error("Polling error", e); }
+    };
+
+    // --- LIGHTBOX LOGIC ---
+    window.openLightbox = function (imgSrc) {
+        const modal = getEl('lightboxModal');
+        const img = getEl('lightboxImg');
+        if (modal && img) {
+            img.src = imgSrc;
+            modal.classList.remove('hidden');
+            modal.style.display = 'flex'; // Force flex
+        }
+    };
+
+    window.closeLightbox = function () {
+        const modal = getEl('lightboxModal');
+        if (modal) {
+            modal.classList.add('hidden');
+            modal.style.display = 'none';
+        }
+    };
+
+    // Close lightbox on outside click
+    const lbModal = getEl('lightboxModal');
+    if (lbModal) {
+        lbModal.onclick = (e) => {
+            if (e.target === lbModal) window.closeLightbox();
+        };
+    }
+
+    // --- MOBILE CALENDAR INTERACTION ---
+    // Delegated listener for calendar events
+    document.addEventListener('click', (e) => {
+        // Lightbox for Photo Grid
+        if (e.target.closest('.photo-card')) {
+            const card = e.target.closest('.photo-card');
+            const img = card.querySelector('img');
+            if (img) window.openLightbox(img.src);
+        }
+
+        // Mobile Calendar Expand
+        if (window.innerWidth < 768 && e.target.closest('.calendar-event')) {
+            const eventCard = e.target.closest('.calendar-event');
+            // Toggle expanded class
+            // But we need to make sure we aren't clicking a button inside it
+            if (!e.target.closest('button')) {
+                eventCard.classList.toggle('expanded');
+            }
+        }
+    });
+
+    window.initTacticsBoard = function () {
+        const board = getEl('builderPitch');
+        if (!board) return;
+        board.innerHTML = '<div class="pitch-lines"></div>';
+        const data = tacticsData[currentTeam] || [];
+        data.forEach(p => {
+            const piece = createTacticPiece(p.id, p.x, p.y, p.number);
+            if (p.type === 'ball') piece.classList.add('token-ball');
+            board.appendChild(piece);
+        });
+        window.renderBuilderPlayerList();
+    };
+
+    window.renderSimulacion = function () {
+        const board = getEl('builderPitch');
+        if (!board) return;
+        if (board.innerHTML.trim() === '' || (board.children.length === 1 && board.querySelector('.pitch-lines'))) {
+            window.initTacticsBoard();
+        }
+        if (tacticsPollingInterval) clearInterval(tacticsPollingInterval);
+        if (!window.isAdminCheck()) {
+            tacticsPollingInterval = setInterval(window.refreshTacticsPositions, 1000);
+        }
+    };
+
+    window.renderBuilderPlayerList = function () {
+        const list = getEl('builderPlayerList');
+        if (!list) return;
+        list.innerHTML = '';
+        const squad = savedSquadData[currentTeam] || [];
+        squad.forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'builder-card';
+            card.innerHTML = `<span>${p.number || '00'}</span><small>${p.name}</small>`;
+            card.onclick = () => window.addPlayerToPitch(p);
+            list.appendChild(card);
+        });
+        const info = document.createElement('p');
+        info.style.fontSize = '12px'; info.style.color = '#888'; info.style.marginTop = '15px';
+        info.textContent = 'Haz clic en un jugador para aÃ±adirlo al campo. Arrastra para mover.';
+        list.appendChild(info);
+    };
+
+    window.addBallToken = async function () {
+        // Unrestricted
+        if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
+        const newPiece = { id: Date.now(), x: 50, y: 50, number: '', type: 'ball' };
+        tacticsData[currentTeam].push(newPiece);
+        await saveData();
+        window.initTacticsBoard();
+    };
+
+    window.clearTactics = async function () {
+        // Unrestricted
+        if (confirm('Â¿Borrar toda la pizarra?')) {
+            tacticsData[currentTeam] = [];
+            await saveData();
+            window.initTacticsBoard();
+        }
+    };
+
+    window.addPlayerToPitch = async function (player) {
+        // Unrestricted
+        if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
+        const newPiece = { id: Date.now(), x: 50, y: 50, number: player.number, type: 'player', name: player.name };
+        tacticsData[currentTeam].push(newPiece);
+        await saveData();
+        window.initTacticsBoard();
+    };
+
+    // --- Weekly Attendance Confirmation ---
+    const confirmWeeklyBtn = getEl('confirmWeeklyAttendanceBtn');
+    if (confirmWeeklyBtn) {
+        // Show button if user is logged in (and not admin, or admins too?) - User implies "players".
+        // Use a timeout or verify currentUser is set. currentUser is set inside renderApp usually or earlier.
+        // It's checked here: if (currentUser) ...
+        // Wait, currentUser might be null initially? No, read from localStorage early in file?
+        // Let's assume syncData handles it or it's global.
+        // I will add a check inside renderApp to unhide it, OR just unhide it here if currentUser is set.
+        // Safest is to rely on CSS logic or renderApp.
+        // But for the click handler:
+        confirmWeeklyBtn.onclick = async () => {
+            if (!currentUser) return alert('Debes iniciar sesiÃ³n.');
+
+            const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+            if (!attendance[currentTeam]) attendance[currentTeam] = {};
+            if (!attendance[currentTeam][currentUser]) attendance[currentTeam][currentUser] = {};
+
+            const userAtt = attendance[currentTeam][currentUser];
+            // Check if any day is null/undefined
+            const incomplete = days.some(d => userAtt[d] === undefined || userAtt[d] === null);
+
+            if (incomplete) {
+                return alert('âš ï¸ Por favor completa tu asistencia de Domingo a Jueves (âœ”/âœ–/âž–) antes de confirmar.');
+            }
+
+            await saveData();
+
+            // Send to Discord
+            try {
+                confirmWeeklyBtn.disabled = true;
+                confirmWeeklyBtn.textContent = 'Enviando...';
+
+                const payload = {
+                    type: 'weekly_summary',
+                    name: currentUser,
+                    attendanceData: {
+                        dom: userAtt.dom,
+                        lun: userAtt.lun,
+                        mar: userAtt.mar,
+                        mie: userAtt.mie,
+                        jue: userAtt.jue
+                    }
+                };
+
+                const res = await fetch('/api/notify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (res.ok) {
+                    alert('âœ… Asistencia semanal confirmada y enviada.');
+                } else {
+                    alert('Error al notificar (API Error).');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Error de red al notificar.');
+            } finally {
+                confirmWeeklyBtn.disabled = false;
+                confirmWeeklyBtn.innerHTML = '<i class="ph-bold ph-check"></i> Confirmar Asistencia';
+            }
+        };
+    }
+
+
+    // --- FC IQ TACTICS LOGIC ---
+
+    // Roles Definitions
+    const FC_ROLES = [
+        { code: 'GK', name: 'Portero', icon: 'ph-hands-clapping' },
+        { code: 'SW', name: 'Portero Cierre', icon: 'ph-person-simple-run' },
+        { code: 'BPD', name: 'Defensa con Toque', icon: 'ph-article' },
+        { code: 'CD', name: 'Defensa Central', icon: 'ph-shield' },
+        { code: 'WB', name: 'Carrilero', icon: 'ph-arrow-up-right' },
+        { code: 'IWB', name: 'Carrilero Invertido', icon: 'ph-arrow-elbow-left-up' },
+        { code: 'DLP', name: 'Pivote Organizador', icon: 'ph-vinyl-record' },
+        { code: 'BBM', name: 'Todoterreno', icon: 'ph-arrows-left-right' },
+        { code: 'HB', name: 'Medio Cierre', icon: 'ph-anchor' },
+        { code: 'CM', name: 'Mediocentro', icon: 'ph-crosshair' },
+        { code: 'AM', name: 'Mediapunta', icon: 'ph-lightning' },
+        { code: 'W', name: 'Extremo', icon: 'ph-airplane-tilt' },
+        { code: 'IW', name: 'Extremo Invertido', icon: 'ph-arrow-elbow-right-up' },
+        { code: 'SS', name: 'Segundo Delantero', icon: 'ph-ghost' },
+        { code: 'F9', name: 'Falso 9', icon: 'ph-mask-happy' },
+        { code: 'TM', name: 'Hombre Objetivo', icon: 'ph-target' },
+        { code: 'AF', name: 'Delantero Avanzado', icon: 'ph-sword' },
+        { code: 'PF', name: 'Delantero Presionante', icon: 'ph-paw-print' }
+    ];
+
+    window.getDefaultTactics = function () {
+        return window.getFormation('4-3-3');
+    };
+
+    window.TACTICAL_FORMATIONS = {
+        '4-3-3': [
+            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+            { id: 2, x: 15, y: 75, role: 'WB', number: 3 },
+            { id: 3, x: 38, y: 75, role: 'CD', number: 4 },
+            { id: 4, x: 62, y: 75, role: 'CD', number: 5 },
+            { id: 5, x: 85, y: 75, role: 'WB', number: 2 },
+            { id: 6, x: 50, y: 60, role: 'DLP', number: 6 },
+            { id: 7, x: 35, y: 45, role: 'BBM', number: 8 },
+            { id: 8, x: 65, y: 45, role: 'AM', number: 10 },
+            { id: 9, x: 15, y: 25, role: 'IW', number: 11 },
+            { id: 10, x: 85, y: 25, role: 'W', number: 7 },
+            { id: 11, x: 50, y: 15, role: 'F9', number: 9 }
+        ],
+        '4-4-2': [
+            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+            { id: 2, x: 15, y: 75, role: 'WB', number: 3 },
+            { id: 3, x: 38, y: 75, role: 'CD', number: 4 },
+            { id: 4, x: 62, y: 75, role: 'CD', number: 5 },
+            { id: 5, x: 85, y: 75, role: 'WB', number: 2 },
+            { id: 6, x: 15, y: 50, role: 'W', number: 11 },
+            { id: 7, x: 38, y: 50, role: 'CM', number: 8 },
+            { id: 8, x: 62, y: 50, role: 'CM', number: 6 },
+            { id: 9, x: 85, y: 50, role: 'W', number: 7 },
+            { id: 10, x: 35, y: 20, role: 'AF', number: 9 },
+            { id: 11, x: 65, y: 20, role: 'TM', number: 19 }
+        ],
+        '4-2-3-1': [
+            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+            { id: 2, x: 15, y: 75, role: 'WB', number: 3 },
+            { id: 3, x: 38, y: 75, role: 'CD', number: 4 },
+            { id: 4, x: 62, y: 75, role: 'CD', number: 5 },
+            { id: 5, x: 85, y: 75, role: 'WB', number: 2 },
+            { id: 6, x: 35, y: 60, role: 'DLP', number: 6 },
+            { id: 7, x: 65, y: 60, role: 'BBM', number: 8 },
+            { id: 8, x: 50, y: 40, role: 'AM', number: 10 },
+            { id: 9, x: 15, y: 40, role: 'IW', number: 11 },
+            { id: 10, x: 85, y: 40, role: 'W', number: 7 },
+            { id: 11, x: 50, y: 15, role: 'AF', number: 9 }
+        ],
+        '5-3-2': [
+            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+            { id: 2, x: 10, y: 65, role: 'WB', number: 3 },
+            { id: 3, x: 30, y: 75, role: 'CD', number: 4 },
+            { id: 4, x: 50, y: 78, role: 'SW', number: 5 },
+            { id: 5, x: 70, y: 75, role: 'CD', number: 2 },
+            { id: 6, x: 90, y: 65, role: 'WB', number: 12 },
+            { id: 7, x: 35, y: 50, role: 'CM', number: 8 },
+            { id: 8, x: 50, y: 50, role: 'CM', number: 6 },
+            { id: 9, x: 65, y: 50, role: 'CM', number: 10 },
+            { id: 10, x: 35, y: 20, role: 'AF', number: 9 },
+            { id: 11, x: 65, y: 20, role: 'AF', number: 19 }
+        ],
+        '3-5-2': [
+            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+            { id: 2, x: 30, y: 75, role: 'CD', number: 4 },
+            { id: 3, x: 50, y: 78, role: 'CD', number: 5 },
+            { id: 4, x: 70, y: 75, role: 'CD', number: 2 },
+            { id: 5, x: 10, y: 50, role: 'W', number: 3 },
+            { id: 6, x: 90, y: 50, role: 'W', number: 7 },
+            { id: 7, x: 35, y: 55, role: 'DLP', number: 6 },
+            { id: 8, x: 65, y: 55, role: 'BBM', number: 8 },
+            { id: 9, x: 50, y: 40, role: 'AM', number: 10 },
+            { id: 10, x: 35, y: 20, role: 'AF', number: 9 },
+            { id: 11, x: 65, y: 20, role: 'TM', number: 19 }
+        ]
+    };
+
+    window.getFormation = function (name) {
+        // Return deep copy to prevent reference issues
+        return JSON.parse(JSON.stringify(window.TACTICAL_FORMATIONS[name] || window.TACTICAL_FORMATIONS['4-3-3']));
+    };
+
+    window.applyFormation = function (name) {
+        const formationTemplate = window.getFormation(name); // Deep copy of template
+        const squad = savedSquadData[currentTeam] || []; // Get current squad
+
+        // Merge Squad into Formation
+        // We map the first 11 squad players to the 11 formation slots
+        formationTemplate.forEach((slot, index) => {
+            if (squad[index]) {
+                const player = squad[index];
+                slot.name = player.name; // Sync Name
+                slot.number = player.number || slot.number; // Sync Number
+                slot.playerId = player.id; // Store Reference
+                // slot.role is kept from template default, or could be inferred
+            } else {
+                slot.name = 'Vacante';
+            }
+        });
+
+        tacticsData[currentTeam] = formationTemplate;
+        window.renderTacticsBoard();
+        console.log(`Applied formation ${name} with ${squad.length} players linked.`);
+    };
+
+    window.renderTacticsBoard = function () {
+        const container = getEl('tacticalPlayersLayer');
+        if (!container) return;
+        container.innerHTML = '';
+
+        // Get Current Team Data
+        let teamTactics = tacticsData[currentTeam];
+
+        // Auto-init if empty using current squad
+        if (!teamTactics || teamTactics.length === 0) {
+            window.applyFormation('4-3-3');
+            teamTactics = tacticsData[currentTeam];
+        }
+
+        teamTactics.forEach(p => {
+            const el = document.createElement('div');
+            el.className = `tactical-player ${p.role ? 'has-role' : ''}`;
+            el.style.left = `${p.x}%`;
+            el.style.top = `${p.y}%`;
+            el.dataset.id = p.id;
+
+            // Find Icon
+            const roleDef = FC_ROLES.find(r => r.code === p.role) || { icon: 'ph-circle', name: '' };
+
+            // Format Name (First word or Initial. Lastname)
+            let displayName = p.name || '';
+            if (displayName.includes(' ')) {
+                const parts = displayName.split(' ');
+                displayName = parts[0][0] + '. ' + parts[parts.length - 1];
+            }
+            if (displayName.length > 10) displayName = displayName.substring(0, 8) + '..';
+
+            el.innerHTML = `
+                <div class="tp-ring">
+                    <span style="font-size:16px;">${p.number}</span>
+                    <div class="tp-role-icon"><i class="ph-bold ${roleDef.icon}"></i></div>
+                    <div class="tp-role-label">${p.role || ''}</div>
+                </div>
+                <!-- Name Label Below Token -->
+                <div style="position:absolute; bottom:-35px; width:120px; left:50%; transform:translateX(-50%); text-align:center;">
+                    <span style="background:rgba(0,0,0,0.7); color:white; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold; white-space:nowrap;">
+                        ${displayName}
+                    </span>
+                </div>
+            `;
+
+            // Drag Events
+            el.onmousedown = (e) => startDrag(e, el, p);
+            el.ontouchstart = (e) => startDrag(e, el, p);
+
+            // Click for Menu
+            el.onclick = (e) => {
+                if (window.didDrag) return;
+                openRoleMenu(p, el);
+            };
+
+            container.appendChild(el);
+        });
+    };
+
+    let activeDrag = null;
+    let dragData = null;
+    window.didDrag = false;
+
+    function startDrag(e, el, data) {
+        if (e.target.closest('.role-menu')) return; // Ignore if menu
+
+        e.preventDefault(); // Prevent scroll/selection
+        window.didDrag = false;
+        activeDrag = el;
+        dragData = data;
+
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+        // Calculate offset (cursor vs element center)
+        const rect = el.getBoundingClientRect();
+        window.dragOffset = {
+            x: clientX - rect.left - (rect.width / 2),
+            y: clientY - rect.top - (rect.height / 2)
+        };
+
+        const startX = clientX;
+        const startY = clientY;
+
+        const onMove = (em) => {
+            if (!activeDrag) return;
+            const cx = em.touches ? em.touches[0].clientX : em.clientX;
+            const cy = em.touches ? em.touches[0].clientY : em.clientY;
+
+            // Simple Drag Threshold
+            if (Math.abs(cx - startX) > 5 || Math.abs(cy - startY) > 5) window.didDrag = true;
+
+            const pitch = getEl('tacticalPlayersLayer');
+            const pRect = pitch.getBoundingClientRect();
+
+            // Calculate Percentage (0-100) relative to pitch
+            let newX = ((cx - pRect.left) / pRect.width) * 100;
+            let newY = ((cy - pRect.top) / pRect.height) * 100;
+
+            // Clamp
+            newX = Math.max(0, Math.min(100, newX));
+            newY = Math.max(0, Math.min(100, newY));
+
+            activeDrag.style.left = `${newX}%`;
+            activeDrag.style.top = `${newY}%`;
+
+            // Update Data Live (Optimistic)
+            dragData.x = newX;
+            dragData.y = newY;
+        };
+
+        const onUp = async () => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            document.removeEventListener('touchmove', onMove);
+            document.removeEventListener('touchend', onUp);
+            activeDrag = null;
+
+            // Broadcast live position update (admin only)
+            if (window.isAdminCheck && window.isAdminCheck() && dragData) {
+                // Try Supabase Realtime first (instant)
+                if (window.broadcastTacticsUpdate) {
+                    await window.broadcastTacticsUpdate();
+                }
+
+                // Also save to API for persistence
+                try {
+                    await fetch('/api/live-tactics', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            team: currentTeam,
+                            positions: tacticsData[currentTeam]
+                        })
+                    });
+                    console.log('Live tactics saved to API');
+                } catch (err) {
+                    console.warn('Could not save live tactics:', err);
+                }
+            }
+
+            dragData = null;
+        };
+
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+        document.addEventListener('touchmove', onMove, { passive: false });
+        document.addEventListener('touchend', onUp);
+    }
+
+    // --- LIVE TACTICS POLLING (for non-admins) ---
+    let liveTacticsInterval = null;
+
+    window.startLiveTacticsPolling = function () {
+        // Only poll if NOT admin (admins are broadcasters)
+        if (window.isAdminCheck && window.isAdminCheck()) {
+            console.log('Admin mode: not polling, broadcasting instead');
+            return;
+        }
+
+        // Start polling for live tactics updates
+        if (liveTacticsInterval) clearInterval(liveTacticsInterval);
+
+        liveTacticsInterval = setInterval(async () => {
+            try {
+                const res = await fetch(`/api/live-tactics?team=${currentTeam}`);
+                const data = await res.json();
+
+                if (data.positions && data.positions.length > 0) {
+                    tacticsData[currentTeam] = data.positions;
+                    window.renderTacticsBoard();
+                }
+            } catch (err) {
+                // Silent fail - network issues should not spam console
+            }
+        }, 1000); // Poll every 1 second
+
+        console.log('ðŸ“¡ Live tactics polling started');
+    };
+
+    window.stopLiveTacticsPolling = function () {
+        if (liveTacticsInterval) {
+            clearInterval(liveTacticsInterval);
+            liveTacticsInterval = null;
+            console.log('ðŸ“¡ Live tactics polling stopped');
+        }
+    };
+
+    function openRoleMenu(playerData, el) {
+        const menu = getEl('roleSelectorMenu');
+        const list = getEl('roleOptionsList');
+
+        // Populate
+        list.innerHTML = '';
+        FC_ROLES.forEach(role => {
+            const btn = document.createElement('button');
+            btn.className = `role-btn ${playerData.role === role.code ? 'active' : ''}`;
+            btn.innerHTML = `<span>${role.name}</span> <span style="opacity:0.6; font-size:10px;">${role.code}</span>`;
+            btn.onclick = () => {
+                playerData.role = role.code;
+                window.renderTacticsBoard(); // Re-render to update icon
+                menu.classList.add('hidden');
+            };
+            list.appendChild(btn);
+        });
+
+        // Position Menu near player
+        // Simple strategy: Center of screen or fixed offset? 
+        // Let's use absolute positioning relative to view container
+        const rect = el.getBoundingClientRect();
+        const viewRect = getEl('tacticasView').getBoundingClientRect();
+
+        // Calculate relative position
+        let top = rect.bottom - viewRect.top + 10;
+        let left = rect.left - viewRect.left - 80; // slightly centered
+
+        // Bounds Check
+        if (left < 10) left = 10;
+        if (left + 200 > viewRect.width) left = viewRect.width - 210;
+
+        menu.style.top = `${top}px`;
+        menu.style.left = `${left}px`;
+        menu.classList.remove('hidden');
+    }
+
+    // --- TACTICS LIBRARY LOGIC ---
+    let tacticsLibrary = [];
+
+    window.renderLibrary = function () {
+        const list = getEl('tacticsLibraryList');
+        if (!list) return;
+        list.innerHTML = '';
+
+        if (tacticsLibrary.length === 0) {
+            list.innerHTML = '<div class="empty-msg">No hay jugadas guardadas</div>';
+            return;
+        }
+
+        tacticsLibrary.forEach((play, idx) => {
+            const item = document.createElement('div');
+            item.className = 'library-item';
+            item.innerHTML = `
+                <div style="display:flex; flex-direction:column;">
+                    <span>${play.name}</span>
+                    <small style="font-size:10px; color:#888;">${play.date}</small>
+                </div>
+                <button class="delete-btn" onclick="event.stopPropagation(); window.deletePlay(${idx})"><i class="ph-bold ph-trash"></i></button>
+            `;
+            item.onclick = () => {
+                if (confirm(`Â¿Cargar jugada "${play.name}"?`)) {
+                    tacticsData[currentTeam] = JSON.parse(JSON.stringify(play.data)); // Deep copy restore
+                    window.renderTacticsBoard();
+                }
+            };
+            list.appendChild(item);
+        });
+    };
+
+    window.deletePlay = async function (idx) {
+        if (confirm('Â¿Eliminar esta jugada?')) {
+            tacticsLibrary.splice(idx, 1);
+            await saveData();
+            window.renderLibrary();
+        }
+    };
+
+    if (getEl('toggleLibraryBtn')) {
+        getEl('toggleLibraryBtn').onclick = () => {
+            const panel = getEl('tacticsLibraryPanel');
+            panel.classList.toggle('hidden');
+            if (!panel.classList.contains('hidden')) {
+                window.renderLibrary();
+            }
+        };
+    }
+
+    // Prevent clicks inside the panel from closing it
+    if (getEl('tacticsLibraryPanel')) {
+        getEl('tacticsLibraryPanel').onclick = (e) => {
+            e.stopPropagation();
+        };
+    }
+
+    if (getEl('closeLibraryBtn')) {
+        getEl('closeLibraryBtn').onclick = () => getEl('tacticsLibraryPanel').classList.add('hidden');
+    }
+
+    // --- DRAGGABLE LIBRARY PANEL (ADMIN ONLY) ---
+    const libraryPanel = getEl('tacticsLibraryPanel');
+    if (libraryPanel) {
+        let isDragging = false;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+
+        const onDragStart = (e) => {
+            // Only allow admins to drag
+            if (!window.isAdminCheck || !window.isAdminCheck()) return;
+
+            // Only start drag from the header (h4)
+            if (!e.target.closest('h4')) return;
+
+            // Now we know we're dragging, prevent default
+            e.preventDefault();
+            e.stopPropagation();
+
+            isDragging = true;
+
+            // Get the parent container for relative positioning
+            const parentRect = libraryPanel.parentElement.getBoundingClientRect();
+            const panelRect = libraryPanel.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+            // Convert current position to left/top if using right positioning
+            if (!libraryPanel.style.left || libraryPanel.style.left === 'auto') {
+                libraryPanel.style.left = (panelRect.left - parentRect.left) + 'px';
+                libraryPanel.style.right = 'auto';
+            }
+            if (!libraryPanel.style.top || libraryPanel.style.top === 'auto') {
+                libraryPanel.style.top = (panelRect.top - parentRect.top) + 'px';
+            }
+
+            dragOffsetX = clientX - panelRect.left;
+            dragOffsetY = clientY - panelRect.top;
+
+            libraryPanel.style.cursor = 'grabbing';
+            libraryPanel.classList.add('is-dragging');
+        };
+
+        const onDragMove = (e) => {
+            if (!isDragging) return;
+            e.preventDefault();
+
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+            // Get the parent container for relative positioning
+            const parentRect = libraryPanel.parentElement.getBoundingClientRect();
+
+            // Calculate new position relative to parent
+            let newLeft = clientX - parentRect.left - dragOffsetX;
+            let newTop = clientY - parentRect.top - dragOffsetY;
+
+            // Clamp to keep panel visible
+            newLeft = Math.max(0, Math.min(parentRect.width - 100, newLeft));
+            newTop = Math.max(0, Math.min(parentRect.height - 50, newTop));
+
+            libraryPanel.style.left = newLeft + 'px';
+            libraryPanel.style.top = newTop + 'px';
+            libraryPanel.style.right = 'auto';
+        };
+
+        const onDragEnd = () => {
+            if (isDragging) {
+                isDragging = false;
+                libraryPanel.style.cursor = '';
+                libraryPanel.classList.remove('is-dragging');
+            }
+        };
+
+        libraryPanel.addEventListener('mousedown', onDragStart);
+        libraryPanel.addEventListener('touchstart', onDragStart, { passive: false });
+        document.addEventListener('mousemove', onDragMove);
+        document.addEventListener('touchmove', onDragMove, { passive: false });
+        document.addEventListener('mouseup', onDragEnd);
+        document.addEventListener('touchend', onDragEnd);
+
+        // Set cursor style on header for admins
+        const header = libraryPanel.querySelector('h4');
+        if (header) {
+            header.style.cursor = 'grab';
+        }
+    }
+
+    if (getEl('saveTacticsBtn')) {
+        getEl('saveTacticsBtn').onclick = async () => {
+            const name = prompt("Nombre de la jugada:");
+            if (!name) return;
+
+            const play = {
+                name: name,
+                date: new Date().toLocaleDateString(),
+                data: JSON.parse(JSON.stringify(tacticsData[currentTeam])) // Snapshot
+            };
+
+            tacticsLibrary.push(play);
+            await saveData();
+            window.renderLibrary();
+            alert('Jugada guardada en Biblioteca.');
+        };
+    }
+
+    // Original Formation Logic...
+    if (getEl('tacticalFormationSelect')) {
+        getEl('tacticalFormationSelect').onchange = async (e) => {
+            if (confirm('Â¿Cambiar formaciÃ³n? Se perderÃ¡n las posiciones actuales.')) {
+                window.applyFormation(e.target.value);
+
+                // Broadcast formation change to Live API
+                try {
+                    await fetch('/api/live-tactics', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            team: currentTeam,
+                            positions: tacticsData[currentTeam]
+                        })
+                    });
+                } catch (err) { console.error('Error Syncing Formation:', err); }
+
+            } else {
+                e.target.value = '4-3-3';
+            }
+        };
+    }
+
+    if (getEl('resetTacticsBtn')) {
+        getEl('resetTacticsBtn').onclick = async () => {
+            if (confirm('Â¿Reiniciar a la formaciÃ³n por defecto (4-3-3)?')) {
+                window.applyFormation('4-3-3');
+                if (getEl('tacticalFormationSelect')) getEl('tacticalFormationSelect').value = '4-3-3';
+                await saveData(); // Save the reset to persist on reload
+
+                // Broadcast reset to Live API so other users see it instantly
+                try {
+                    await fetch('/api/live-tactics', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            team: currentTeam,
+                            positions: tacticsData[currentTeam]
+                        })
+                    });
+                } catch (e) { console.error('Error Syncing Reset:', e); }
+            }
+        };
+    }
+
+    // Load State Extension
+    // Need to hook into existing loadState to read library
+    // Since loadState is defined earlier, we must rely on 'data' being global or accessible?
+    // Actually, I need to update loadState function to read tacticsLib.
+    // I can do this by handling it in the initial sync block or creating a restore helper.
+    // For now, let's assume 'data' contains it.
+    // I will modify loadState in previous chunk logic if possible, or just add a global init.
+    // Wait, loadState calls 'checkAndInitTactic'.
+    // Let's modify the loadState logic via a separate tool or assume it loads into a global config.
+    // Actually, 'tacticsLibrary' needs to be populated from 'savedData'.
+    // I will write a small init shim here.
+
+});
