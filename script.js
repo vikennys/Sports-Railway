@@ -1617,7 +1617,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             div.className = `match-card ${m.status}`;
             const isAdmin = window.isAdminCheck();
             div.innerHTML = `
-                <div class="match-main" onclick="window.viewMatch(${m.id})" style="cursor:pointer;">
+                <div class="match-main" onclick="window.viewMatch('${m.id}')" style="cursor:pointer;">
                     <div class="match-info">
                         <span class="match-opponent">vs ${m.opponent}</span>
                         <span class="match-date">${m.date || ''}</span>
@@ -1625,9 +1625,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <strong>${m.myScore}-${m.opponentScore}</strong>
                 </div>
                 <div class="match-actions ${isAdmin ? '' : 'hidden'}">
-                    <button onclick="editMatch(${m.id})" class="action-btn secondary small circle"><i class="ph ph-pencil"></i></button>
-                    <button onclick="deleteMatch(${m.id})" class="action-btn secondary small circle"><i class="ph ph-trash"></i></button>
-                    <button onclick="window.shareMatch(${JSON.stringify(m).replace(/"/g, '&quot;')})" class="action-btn secondary small circle"><i class="ph ph-share-network"></i></button>
+                    <button onclick="editMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-pencil"></i></button>
+                    <button onclick="deleteMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-trash"></i></button>
+                    <button onclick='window.shareMatch(${JSON.stringify(m)})' class="action-btn secondary small circle"><i class="ph ph-share-network"></i></button>
                 </div>
             `;
             matchesList.appendChild(div);
@@ -2043,13 +2043,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         const profile = userProfiles[targetUser] || {};
         const photoContainer = getEl('profPhotoDisplay');
         const editPhotoBtn = document.querySelector('label[for="profPhotoInput"]');
+        const sidePanels = getEl('profSidePanels');
+        const securityPanel = getEl('profSecurityPanel');
+
+        const isOwn = (targetUser === currentUser);
 
         if (photoContainer) {
             if (profile.photo) {
                 photoContainer.innerHTML = `<img src="${profile.photo}" style="width:100%; height:100%; border-radius:22px; object-fit:cover;">`;
 
                 // Add Delete Button if viewing own profile
-                if (targetUser === currentUser && !getEl('profDeletePhotoBtn') && editPhotoBtn && editPhotoBtn.parentNode) {
+                if (isOwn && !getEl('profDeletePhotoBtn') && editPhotoBtn && editPhotoBtn.parentNode) {
                     const delBtn = document.createElement('button');
                     delBtn.id = 'profDeletePhotoBtn';
                     delBtn.className = 'prof-delete-btn';
@@ -2071,9 +2075,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        if (editPhotoBtn) {
-            editPhotoBtn.classList.toggle('hidden', targetUser !== currentUser);
-        }
+        if (editPhotoBtn) editPhotoBtn.classList.toggle('hidden', !isOwn);
+        if (sidePanels) sidePanels.classList.toggle('hidden', !isOwn);
+        if (securityPanel) securityPanel.classList.toggle('hidden', !isOwn);
 
         if (profile.color) {
             window.updateProfileColor(profile.color, false);
@@ -2130,58 +2134,50 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 const performance = Math.min(100, ((totals.g * 2 + totals.a * 1.5 + totals.cs * 3) / 50) * 100);
 
-                if (perfBar) perfBar.style.width = performance + '%';
+                if (typeof perfBar !== 'undefined' && perfBar) perfBar.style.width = performance + '%';
                 if (getEl('perfVal')) getEl('perfVal').textContent = Math.round(performance) + '%';
             } catch (e) { console.error("Error updating profile visuals:", e); }
         }, 100);
 
         // --- Add Link to Album (Robust) ---
         try {
-            // New Target: Right next to or inside the main info block
-            let container = document.querySelector('#playerProfileCard .player-main-info');
-
-            if (container) {
-                let albumBtn = container.querySelector('#profileAlbumBtn');
-                // Remove if it exists elsewhere (legacy cleanup)
-                const oldBtn = document.getElementById('profileAlbumBtn');
-                if (oldBtn && oldBtn.parentElement !== container) oldBtn.remove();
-
+            let infoPanel = document.querySelector('.player-main-info');
+            if (infoPanel) {
+                let albumBtn = getEl('profileAlbumBtn');
                 if (!albumBtn) {
                     albumBtn = document.createElement('button');
                     albumBtn.id = 'profileAlbumBtn';
                     albumBtn.className = 'action-btn';
                     albumBtn.style.cssText = `
-                            margin-left: 20px;
-                            vertical-align: middle;
-                            background: linear-gradient(135deg, #ffd700, #ffaa00);
-                            color: #000;
-                            font-weight: 800;
-                            text-transform: uppercase;
-                            letter-spacing: 1px;
-                            border: none;
-                            box-shadow: 0 4px 15px rgba(255, 215, 0, 0.4);
-                            display: inline-flex;
-                            align-items: center;
-                            gap: 8px;
-                            padding: 8px 16px;
-                            border-radius: 8px;
-                            cursor: pointer;
+                        background: linear-gradient(135deg, #ffd700, #ffaa00);
+                        color: #000;
+                        font-weight: 800;
+                        text-transform: uppercase;
+                        padding: 8px 16px;
+                        border-radius: 8px;
+                        cursor: pointer;
+                        border: none;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 8px;
+                        margin-top: 10px;
+                        box-shadow: 0 4px 15px rgba(255, 215, 0, 0.4);
                     `;
                     albumBtn.innerHTML = '<i class="ph-fill ph-package"></i> VER ÁLBUM';
                     albumBtn.onclick = () => {
                         window.initAlbum(targetUser);
                         window.switchView('album');
                     };
-                    container.appendChild(albumBtn);
+                    infoPanel.appendChild(albumBtn);
                 }
+                // Always ensure it's pointing to the correct user
+                albumBtn.onclick = () => {
+                    window.initAlbum(targetUser);
+                    window.switchView('album');
+                };
             }
-        } catch (e) {
-            console.error("Error adding album button:", e);
-        }
+        } catch (e) { console.error("Error adding album button:", e); }
     };
-
-
-
 
     window.renderAttendance = renderAttendance;
 
@@ -2195,7 +2191,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const att = attendance[currentTeam]?.[p.name] || {};
             const count = Object.values(att).filter(v => v === true).length;
             const tr = document.createElement('tr');
-            tr.innerHTML = `< td > <strong>${p.name}</strong></td ><td><span class="att-count-badge">${count}</span> Sesiones</td><td class="admin-only hidden"></td>`;
+            tr.innerHTML = `<td><strong>${p.name}</strong></td><td><span class="att-count-badge">${count}</span> Sesiones</td><td class="admin-only hidden"></td>`;
             list.appendChild(tr);
         });
         updateAuthUI();
@@ -2462,13 +2458,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     card.title = p.name; // Tooltip on hover
 
                     // Inner "Chapa" look similar to pitch tokens
-                    card.innerHTML = `< div class="card-inner" > ${p.number}</div > `;
+                    card.innerHTML = `<div class="card-inner">${p.number}</div>`;
 
                     card.onclick = () => window.addPlayerToPitch(p);
                     builderList.appendChild(card);
                 });
             } else {
-                builderList.innerHTML = `< p style = "opacity:0.5; text-align:center; padding:20px;" > No hay jugadores en la plantilla</p > `;
+                builderList.innerHTML = `<p style="opacity:0.5; text-align:center; padding:20px;">No hay jugadores en la plantilla</p>`;
             }
         }
 
@@ -2479,19 +2475,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             plays.forEach(p => {
                 const item = document.createElement('div');
-                item.className = `saved - play - item ${p.id === currentPlayId ? 'active' : ''} `;
+                item.className = `saved-play-item ${p.id === currentPlayId ? 'active' : ''}`;
                 item.onclick = () => window.loadPlay(p.id);
 
                 let deleteBtn = '';
                 if (isAdmin) {
-                    deleteBtn = `< i class="ph-bold ph-trash text-red" onclick = "window.deletePlay(event, '${p.id}')" style = "padding:5px; cursor:pointer;" ></i > `;
+                    deleteBtn = `<i class="ph-bold ph-trash text-red" onclick="window.deletePlay(event, '${p.id}')" style="padding:5px; cursor:pointer;"></i>`;
                 }
 
                 item.innerHTML = `
-                    < div >
+                    <div>
                         <span class="play-name">${p.name}</span>
                         <span class="play-date">${new Date(parseInt(p.id) || Date.now()).toLocaleDateString()}</span>
-                    </div >
+                    </div>
                     ${deleteBtn}
                 `;
                 savedList.appendChild(item);
@@ -2551,7 +2547,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         list.innerHTML = '<div class="selection-item clear" onclick="window.selectPlayerForLineup(' + idx + ', \'\', \'Seleccionar\')">Vacío</div>';
         (savedSquadData[currentTeam] || []).forEach(p => {
             const div = document.createElement('div'); div.className = 'selection-item';
-            div.innerHTML = `< strong > ${p.number}</strong > ${p.name} `;
+            div.innerHTML = `<strong>${p.number}</strong> ${p.name}`;
             div.onclick = () => window.selectPlayerForLineup(idx, p.name, label);
             list.appendChild(div);
         });
@@ -2626,13 +2622,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const content = getEl('eventDetailBody');
 
         content.innerHTML = `
-                    < div style = "text-align:center; padding-bottom:15px; border-bottom:1px solid var(--card-border); margin-bottom:15px;" >
+            <div style="text-align:center; padding-bottom:15px; border-bottom:1px solid var(--card-border); margin-bottom:15px;">
                 <h2 style="font-size:24px; color:var(--primary-accent); margin-bottom:5px;">⚽ ${event.opponent}</h2>
                 <div style="display:flex; justify-content:center; gap:15px; color:white; font-size:14px; opacity:0.8;">
                     <span><i class="ph ph-calendar"></i> ${event.date}</span>
                     ${event.time ? `<span><i class="ph ph-clock"></i> ${event.time}</span>` : ''}
                 </div>
-            </div >
+            </div>
                     <div style="display:grid; gap:12px;">
                         <div class="glass-panel" style="padding:15px; display:flex; align-items:center; gap:12px;">
                             <i class="ph-duotone ph-phone" style="font-size:20px; color:var(--primary-accent);"></i>
@@ -2689,7 +2685,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         for (let d = 1; d <= daysInMonth; d++) {
             const cell = document.createElement('div');
             cell.className = 'calendar-day';
-            cell.innerHTML = `< span class="day-number" > ${d}</span > `;
+            cell.innerHTML = `<span class="day-number">${d}</span>`;
 
             const currentDayDate = new Date(year, month, d);
             const eventsForDay = events.filter(e => {
@@ -2705,7 +2701,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     eventDiv.className = 'calendar-event';
                     eventDiv.onclick = (e) => { e.stopPropagation(); window.showEventDetails(event); };
                     eventDiv.style.cursor = 'pointer';
-                    eventDiv.innerHTML = `< span > vs ${event.opponent}</span > `;
+                    eventDiv.innerHTML = `<span>vs ${event.opponent}</span>`;
                     eventList.appendChild(eventDiv);
                 });
                 cell.appendChild(eventList);
@@ -2797,7 +2793,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             card.onmouseout = () => card.style.transform = 'translateY(0)';
 
             card.innerHTML = `
-                    < div style = "position:absolute; top:0; left:0; width:4px; height:100%; background:${dangerColor}" ></div >
+                    <div style="position:absolute; top:0; left:0; width:4px; height:100%; background:${dangerColor}"></div>
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:15px; padding-left:10px;">
                     <h3 style="margin:0; font-size:18px;">${r.name}</h3>
                     <span style="background:${dangerColor}20; color:${dangerColor}; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:800; text-transform:uppercase; border:1px solid ${dangerColor}40;">
@@ -2890,7 +2886,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Simplified structure as requested by user
             item.innerHTML = `
-                    < img src = "${p.url}" alt = "${p.title || 'Foto'}" loading = "lazy" >
+                    <img src="${p.url}" alt="${p.title || 'Foto'}" loading="lazy">
                         `;
 
             // Click to open lightbox
