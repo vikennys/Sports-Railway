@@ -3224,7 +3224,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         window.renderApp();
     }
-    subNavBtns.forEach(b => b.onclick = () => switchView(b.dataset.view));
+    subNavBtns.forEach(b => b.onclick = () => {
+        const target = b.dataset.view;
+        // If clicking 'perfil' tab directly, reset to own profile
+        if (target === 'perfil') {
+            currentProfileUser = null;
+        }
+        window.switchView(target);
+    });
     tabBtns.forEach(b => b.onclick = () => {
         tabBtns.forEach(x => x.classList.remove('active')); b.classList.add('active');
         currentTeam = b.dataset.team; renderApp();
