@@ -1032,16 +1032,33 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return;
                 }
             } else {
-                // Player login (local validation)
+                // Player login (Database validation)
                 console.log(`👤 [LOGIN] Intentando login de jugador`);
                 const username = loginUserInput ? loginUserInput.value.trim() : '';
-                const found = registeredUsers.find(u => u.user === username && u.pass === pass);
-                if (found) {
-                    console.log(`✅ [LOGIN] Jugador autenticado: ${username}`);
-                    currentUser = username;
-                } else {
-                    console.warn(`❌ [LOGIN] Credenciales incorrectas para jugador: ${username}`);
-                    loginError.textContent = 'Usuario o contraseña incorrectos';
+
+                try {
+                    const response = await fetch('/api/auth/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            slug: TEAM_SLUG,
+                            user: username,
+                            password: pass
+                        })
+                    });
+
+                    if (response.ok) {
+                        console.log(`✅ [LOGIN] Jugador autenticado: ${username}`);
+                        currentUser = username;
+                    } else {
+                        const error = await response.json().catch(() => ({ error: 'Usuario o contraseña incorrectos' }));
+                        loginError.textContent = error.error || 'Usuario o contraseña incorrectos';
+                        loginError.classList.remove('hidden');
+                        return;
+                    }
+                } catch (error) {
+                    console.error("Login error:", error);
+                    loginError.textContent = 'Error de conexión';
                     loginError.classList.remove('hidden');
                     return;
                 }
@@ -3091,53 +3108,85 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Settings & Password Management ---
-    function renderSettings() {
+    async function renderSettings() {
         const resetList = getEl('userResetList');
         if (!resetList) return;
-        resetList.innerHTML = '';
 
-        if (window.isAdminCheck()) {
-            registeredUsers.forEach(u => {
-                const div = document.createElement('div');
-                div.className = 'user-entry';
-                div.innerHTML = `
-                    <span><strong>${u.user}</strong></span>
-                    <div style="display:flex; gap:10px;">
-                        <button class="action-btn secondary small" onclick="window.resetUserPassword('${u.user}')">
-                            <i class="ph ph-password"></i> Resetear
-                        </button>
-                        <button class="action-btn secondary small" style="color:#ff4757" onclick="window.deleteUser('${u.user}')">
-                            <i class="ph ph-trash"></i>
-                        </button>
-                    </div>
-                `;
-                resetList.appendChild(div);
-            });
+        if (!window.isAdminCheck()) {
+            const adminSection = getEl('adminSettingsSection');
+            if (adminSection) adminSection.classList.add('hidden');
+            return;
+        }
+
+        resetList.innerHTML = '<p style="padding:10px; opacity:0.5;">Cargando jugadores...</p>';
+
+        try {
+            const res = await fetch(`/api/club/${window.currentClubId}/users`);
+            const users = await res.json();
+
+            resetList.innerHTML = '';
+            if (users.length === 0) {
+                resetList.innerHTML = '<p style="padding:10px; opacity:0.5;">No hay jugadores registrados.</p>';
+            } else {
+                users.forEach(u => {
+                    const div = document.createElement('div');
+                    div.className = 'user-entry';
+                    div.innerHTML = `
+                        <span><strong>${u.username}</strong></span>
+                        <div style="display:flex; gap:10px;">
+                            <button class="action-btn secondary small" onclick="window.resetUserPassword('${u.username}')">
+                                <i class="ph ph-password"></i> Resetear
+                            </button>
+                            <button class="action-btn secondary small" style="color:#ff4757" onclick="window.deleteUser('${u.username}')">
+                                <i class="ph ph-trash"></i>
+                            </button>
+                        </div>
+                    `;
+                    resetList.appendChild(div);
+                });
+            }
+        } catch (e) {
+            console.error(e);
+            resetList.innerHTML = '<p style="color:#ff4757; padding:10px;">Error al cargar jugadores.</p>';
         }
     }
 
-    // Modal Form Handler for Password
-    setTimeout(() => {
-        const passForm = getEl('changePassForm');
-        if (passForm) {
-            passForm.onsubmit = async (e) => {
-                e.preventDefault();
-                const p1 = getEl('pNewPass').value;
-                if (p1.length < 4) { alert('La contraseña es demasiado corta (mínimo 4 caracteres)'); return; }
+    // Modal Form Handler for Password (Unifying with Backend API)
+    const passForm = getEl('changePassForm');
+    if (passForm) {
+        passForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const oldPass = getEl('pOldPass').value;
+            const newPass = getEl('pNewPass').value;
 
-                const userIdx = registeredUsers.findIndex(u => u.user === currentUser);
-                if (userIdx !== -1) {
-                    registeredUsers[userIdx].pass = p1;
-                    await saveData();
-                    alert('Contraseña actualizada con éxito');
+            if (newPass.length < 6) { alert('La contraseña debe tener al menos 6 caracteres'); return; }
+
+            try {
+                const res = await fetch('/api/auth/change-password', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: currentUser,
+                        oldPassword: oldPass,
+                        newPassword: newPass,
+                        slug: TEAM_SLUG
+                    })
+                });
+
+                const data = await res.json();
+                if (res.ok) {
+                    alert('✅ Contraseña actualizada correctamente');
                     passForm.reset();
                     getEl('passwordModal').classList.add('hidden');
                 } else {
-                    alert('Error: Admin o Usuario no encontrado. Los admins no pueden cambiarse vía modal.');
+                    alert('❌ Error: ' + (data.error || 'No se pudo actualizar'));
                 }
-            };
-        }
-    }, 100);
+            } catch (err) {
+                console.error(err);
+                alert('Error de conexión');
+            }
+        };
+    }
 
     window.resetUserPassword = async function (username) {
         const newPass = prompt(`Introduce la nueva contraseña para ${username}:`, '123456');

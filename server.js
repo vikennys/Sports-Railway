@@ -385,6 +385,47 @@ app.put('/api/auth/change-password', async (req, res) => {
     }
 });
 
+// GET /api/club/:id/users - List users for a club
+app.get('/api/club/:id/users', async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT id, username, created_at FROM users 
+            WHERE club_id = $1
+            ORDER BY username ASC
+        `, [req.params.id]);
+        res.json(result.rows);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// DELETE /api/auth/user - Delete a user
+app.delete('/api/auth/user', async (req, res) => {
+    const { slug, username } = req.body;
+    try {
+        const clubId = await getClubId(slug);
+        await pool.query('DELETE FROM users WHERE club_id = $1 AND username = $2', [clubId, username]);
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// PUT /api/auth/reset-password - Admin reset password
+app.put('/api/auth/reset-password', async (req, res) => {
+    const { slug, username, newPassword } = req.body;
+    try {
+        const clubId = await getClubId(slug);
+        await pool.query(`
+            UPDATE users SET password = $1 
+            WHERE club_id = $2 AND username = $3
+        `, [newPassword, clubId, username]);
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // POST /api/auth/super-admin - Verificar contraseña de Super Admin
 app.post('/api/auth/super-admin', (req, res) => {
     const { password } = req.body;
@@ -397,6 +438,11 @@ app.post('/api/auth/super-admin', (req, res) => {
     }
 });
 
+
+// POST /api/notify - Endpoint dummy para evitar errores
+app.post('/api/notify', (req, res) => {
+    res.json({ success: true, message: 'Notifications disabled but call accepted' });
+});
 
 // Ruta principal
 app.get('/', (req, res) => {
