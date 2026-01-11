@@ -1,6 +1,9 @@
 import express from 'express';
 import pg from 'pg';
 import bcrypt from 'bcrypt';
+import cors from 'cors';
+import rateLimit from 'express-rate-limit';
+import jwt from 'jsonwebtoken';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -11,8 +14,53 @@ const __dirname = dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// JWT Secret (for Super Admin tokens)
+const JWT_SECRET = process.env.JWT_SECRET || process.env.SUPER_ADMIN_PASSWORD || 'dev-secret-change-in-prod';
+
+// CORS Configuration
+const allowedOrigins = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(',')
+    : ['http://localhost:3000', 'https://testeo-cd-real-production.up.railway.app'];
+
+app.use(cors({
+    origin: function (origin, callback) {
+        // Allow requests with no origin (mobile apps, curl, etc)
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+            return callback(null, true);
+        }
+        return callback(new Error('Not allowed by CORS'), false);
+    },
+    credentials: true
+}));
+
+// Rate Limiting for Auth endpoints (prevent brute force)
+const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 10, // 10 attempts per window
+    message: { error: 'Demasiados intentos de login. Intenta de nuevo en 15 minutos.' },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+// Stricter rate limit for password reset
+const passwordResetLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000, // 1 hour
+    max: 5, // 5 attempts per hour
+    message: { error: 'Demasiados intentos. Intenta de nuevo en 1 hora.' }
+});
+
+// General API rate limit
+const apiLimiter = rateLimit({
+    windowMs: 1 * 60 * 1000, // 1 minute
+    max: 100, // 100 requests per minute
+    message: { error: 'Demasiadas solicitudes. Espera un momento.' }
+});
+
 // Middleware
+app.set('trust proxy', 1); // Trust first proxy (Railway uses reverse proxy)
 app.use(express.json({ limit: '50mb' }));
+app.use('/api/', apiLimiter); // Apply general limit to all API routes
 
 // Root URL serves main team directly (no redirect needed)
 // The frontend script.js defaults TEAM_SLUG to 'main' when no parameter is provided
@@ -122,7 +170,7 @@ async function getClubId(slug) {
 }
 
 // --- AUTH (SaaS) ---
-app.post('/api/auth/signup', async (req, res) => {
+app.post('/api/auth/signup', authLimiter, async (req, res) => {
     const { slug, user, password } = req.body;
     try {
         const clubId = await getClubId(slug);
@@ -182,9 +230,27 @@ async function requireSuperAdmin(req, res, next) {
     const saToken = req.headers['x-sa-token'];
     const adminPass = req.headers['x-admin-password'];
 
-    if (adminPass === MASTER_PASSWORD || saToken) {
+    // 1. Direct password check (for initial login)
+    if (adminPass === MASTER_PASSWORD) {
         return next();
     }
+
+    // 2. JWT Token verification
+    if (saToken) {
+        try {
+            const decoded = jwt.verify(saToken, JWT_SECRET);
+            if (decoded.role === 'super_admin') {
+                return next();
+            }
+        } catch (err) {
+            // Token expired or invalid
+            if (err.name === 'TokenExpiredError') {
+                return res.status(401).json({ error: 'Token expirado. Inicia sesión de nuevo.' });
+            }
+            console.error('JWT verification failed:', err.message);
+        }
+    }
+
     return res.status(403).json({ error: 'Super Admin access required' });
 }
 
@@ -406,7 +472,7 @@ app.post('/api/tactics', requireAdmin, async (req, res) => {
 });
 
 // --- AUTH (Updated for Clubs Table) ---
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', authLimiter, async (req, res) => {
     if (!pool) return res.status(503).json({ error: 'DB not configured' });
     const { slug, password, user } = req.body; // user is optional for admin login
 
@@ -445,7 +511,7 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 // PUT /api/auth/change-password - Change user password
-app.put('/api/auth/change-password', async (req, res) => {
+app.put('/api/auth/change-password', passwordResetLimiter, async (req, res) => {
     const { username, oldPassword, newPassword, slug } = req.body;
     try {
         const clubId = await getClubId(slug);
@@ -533,10 +599,15 @@ app.delete('/api/admin/users/:id', requireSuperAdmin, async (req, res) => {
 });
 
 // POST /api/auth/super-admin - Verificar contraseña de Super Admin
-app.post('/api/auth/super-admin', (req, res) => {
+app.post('/api/auth/super-admin', authLimiter, (req, res) => {
     const { password } = req.body;
     if (password === MASTER_PASSWORD) {
-        const token = Buffer.from(`sa_${Date.now()}_${Math.random().toString(36)} `).toString('base64');
+        // Generate JWT token with 24h expiration
+        const token = jwt.sign(
+            { role: 'super_admin', iat: Math.floor(Date.now() / 1000) },
+            JWT_SECRET,
+            { expiresIn: '24h' }
+        );
         res.json({ success: true, token });
     } else {
         res.status(401).json({ success: false, error: 'Invalid password' });
