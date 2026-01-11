@@ -1352,12 +1352,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 2. OPTIMISTIC UI: Update UI immediately
         renderStats();
-        renderAutoNews();
+        if (typeof renderAutoNews === 'function') renderAutoNews();
 
         // 3. PERSISTENCE: Save to database in background
-        // Stats live in the 'players' table, so we use saveSquadPlayer logic
         try {
-            // Find player data to avoid overwriting with empty values
             const allPlayers = [
                 ...(savedSquadData['main'] || []),
                 ...(savedSquadData['CDSports'] || [])
@@ -1365,12 +1363,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             const pData = allPlayers.find(p => p.name === pid);
 
             if (pData) {
-                // saveSquadPlayer accepts a simplified object and handles the DB update
+                // Pass the object with CURRENT stats from playerStatsManual
                 window.saveSquadPlayer({
                     id: pData.id,
                     name: pData.name,
                     number: pData.number || pData.dorsal,
-                    pos: pData.pos || pData.position
+                    pos: pData.pos || pData.position,
+                    goals: s.g,
+                    assists: s.a,
+                    clean_sheets: s.cs,
+                    image_url: pData.image_url || ''
                 });
             } else {
                 console.warn(`⚠️ Jugador ${pid} no encontrado en plantilla para persistir stats.`);
@@ -1658,25 +1660,42 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    async function saveSquadPlayer(e) {
-        e.preventDefault();
-        const n = getEl('playerNameInput').value.trim();
-        const p = getEl('playerPosInput').value;
-        const num = getEl('playerNumberInput').value;
+    async function saveSquadPlayer(inputData) {
+        let playerObj;
 
-        // Recuperar datos actuales si estamos editando para no perder stats ni foto
-        let currentPlayer = (savedSquadData[currentTeam] || []).find(x => x.id === editingPlayerId);
+        // Check if it's an event (from form) or raw data (from programmatic call)
+        if (inputData && inputData.preventDefault) {
+            inputData.preventDefault();
+            const n = getEl('playerNameInput').value.trim();
+            const p = getEl('playerPosInput').value;
+            const num = getEl('playerNumberInput').value;
 
-        const playerObj = {
-            id: editingPlayerId, // null if creating new
-            name: n,
-            position: p,
-            dorsal: parseInt(num) || 0,
-            image_url: currentPlayer ? (currentPlayer.image_url || '') : '',
-            goals: currentPlayer ? (currentPlayer.goals || 0) : 0,
-            assists: currentPlayer ? (currentPlayer.assists || 0) : 0,
-            clean_sheets: currentPlayer ? (currentPlayer.clean_sheets || 0) : 0
-        };
+            // Recuperar datos actuales si estamos editando para no perder stats ni foto
+            let currentPlayer = (savedSquadData[currentTeam] || []).find(x => x.id === editingPlayerId);
+
+            playerObj = {
+                id: editingPlayerId, // null if creating new
+                name: n,
+                position: p,
+                dorsal: parseInt(num) || 0,
+                image_url: currentPlayer ? (currentPlayer.image_url || '') : '',
+                goals: currentPlayer ? (currentPlayer.goals || 0) : 0,
+                assists: currentPlayer ? (currentPlayer.assists || 0) : 0,
+                clean_sheets: currentPlayer ? (currentPlayer.clean_sheets || 0) : 0
+            };
+        } else {
+            // Programmatic update (like from updateStat)
+            playerObj = {
+                id: inputData.id,
+                name: inputData.name,
+                position: inputData.pos || inputData.position,
+                dorsal: parseInt(inputData.number || inputData.dorsal) || 0,
+                image_url: inputData.image_url || '',
+                goals: inputData.goals || 0,
+                assists: inputData.assists || 0,
+                clean_sheets: inputData.clean_sheets || 0
+            };
+        }
 
         try {
             const res = await fetch('/api/players', {
@@ -2070,11 +2089,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         // Stats: Combine match-level stats + manual adjustments from Stats tab
-        let totals = { g: 0, a: 0, cs: 0 };
+        let totals = { g: 0, a: 0, cs: 0, pj: 0 };
 
         // 1. Sum from individual match playerStats (if any)
         matches.forEach(m => {
-            if (m.playerStats && m.playerStats[targetUser]) {
+            const inLineup = m.lineup && m.lineup.some(lp => lp.name === targetUser);
+            const inLog = m.playerStats && m.playerStats[targetUser];
+
+            if (inLineup || inLog) {
+                totals.pj++;
+            }
+
+            if (inLog) {
                 totals.g += m.playerStats[targetUser].g || 0;
                 totals.a += m.playerStats[targetUser].a || 0;
                 totals.cs += m.playerStats[targetUser].cs || 0;
@@ -2090,6 +2116,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('profGoles').textContent = totals.g;
         getEl('profAsists').textContent = totals.a;
         getEl('profCS').textContent = totals.cs;
+        if (getEl('profPJ')) getEl('profPJ').textContent = totals.pj;
 
         // Visual Updates (with error safety)
         setTimeout(() => {
