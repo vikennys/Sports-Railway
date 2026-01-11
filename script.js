@@ -154,9 +154,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (galleryNameEl && galleryNameEl.textContent !== branding.name) galleryNameEl.textContent = branding.name;
 
         // Update gallery shield logo
-        const shieldLogo = document.querySelector('.hero-logo-shield');
+        const shieldLogo = getEl('heroShieldLogo');
         if (shieldLogo && branding.logo) {
-            shieldLogo.innerHTML = `<img src="${branding.logo}" style="width:100%; height:100%; object-fit:contain;">`;
+            shieldLogo.innerHTML = `<img src="${branding.logo}" style="width:70px; height:70px; object-fit:contain; filter: drop-shadow(0 0 10px rgba(0,255,136,0.5));">`;
         }
     }
 
@@ -379,9 +379,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (sloganEl) sloganEl.textContent = club.slogan;
 
         // También actualizar el logo de la galería (si existe el contenedor EA FC)
-        const shieldLogo = document.querySelector('.hero-logo-shield');
+        const shieldLogo = getEl('heroShieldLogo');
         if (shieldLogo && club.logo_url) {
-            shieldLogo.innerHTML = `<img src="${club.logo_url}" style="width:100%; height:100%; object-fit:contain;">`;
+            shieldLogo.innerHTML = `<img src="${club.logo_url}" style="width:70px; height:70px; object-fit:contain; filter: drop-shadow(0 0 10px rgba(0,255,136,0.5));">`;
         }
 
         // Guardar branding localmente para referencia
