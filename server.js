@@ -139,6 +139,33 @@ app.post('/api/auth/signup', async (req, res) => {
     }
 });
 
+// --- SECURITY MIDDLEWARE ---
+const MASTER_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
+
+async function requireAdmin(req, res, next) {
+    const slug = req.headers['x-team-slug'];
+    const adminPass = req.headers['x-admin-password'];
+    const saToken = req.headers['x-sa-token'];
+
+    // 1. Super Admin Bypass (Master Pass)
+    if (adminPass === MASTER_PASSWORD || saToken) {
+        // Simple token presence check for now, can be improved to verify saToken content
+        return next();
+    }
+
+    if (!slug || !adminPass) return res.status(401).json({ error: 'Faltan credenciales administrativas' });
+
+    try {
+        const result = await pool.query('SELECT admin_password FROM clubs WHERE slug = $1', [slug]);
+        if (result.rows.length > 0 && result.rows[0].admin_password === adminPass) {
+            return next();
+        }
+        res.status(403).json({ error: 'No autorizado para este equipo' });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+}
+
 // GET /api/init/:slug - Carga inicial (Public + Auth Check)
 app.get('/api/init/:slug', async (req, res) => {
     if (!pool) return res.status(503).json({ error: 'DB not configured' });
@@ -219,7 +246,7 @@ app.delete('/api/admin/teams/:slug', async (req, res) => {
 });
 
 // Update Club Branding
-app.put('/api/club/:id', async (req, res) => {
+app.put('/api/club/:id', requireAdmin, async (req, res) => {
     const { id } = req.params;
     const { name, slogan, logo_url, primary_color, secondary_color, config } = req.body;
 
@@ -251,7 +278,7 @@ app.get('/api/club/:id/players', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/players', async (req, res) => {
+app.post('/api/players', requireAdmin, async (req, res) => {
     const { club_id, player } = req.body; // player object
     try {
         // Upsert (Insert or Update)
@@ -273,7 +300,7 @@ app.post('/api/players', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/api/players/:id', async (req, res) => {
+app.delete('/api/players/:id', requireAdmin, async (req, res) => {
     try {
         await pool.query('DELETE FROM players WHERE id=$1', [req.params.id]);
         res.json({ success: true });
@@ -288,7 +315,7 @@ app.get('/api/club/:id/matches', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/matches', async (req, res) => {
+app.post('/api/matches', requireAdmin, async (req, res) => {
     const { club_id, match } = req.body;
     try {
         if (match.id && typeof match.id === 'string' && match.id.length > 20) { // UUID check lazy
@@ -306,7 +333,7 @@ app.post('/api/matches', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.delete('/api/matches/:id', async (req, res) => {
+app.delete('/api/matches/:id', requireAdmin, async (req, res) => {
     try {
         await pool.query('DELETE FROM matches WHERE id=$1', [req.params.id]);
         res.json({ success: true });
@@ -322,7 +349,7 @@ app.get('/api/club/:id/tactics', async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/tactics', async (req, res) => {
+app.post('/api/tactics', requireAdmin, async (req, res) => {
     const { club_id, tactic } = req.body;
     try {
         await pool.query(`
@@ -416,7 +443,7 @@ app.delete('/api/auth/user', async (req, res) => {
 });
 
 // PUT /api/auth/reset-password - Admin reset password
-app.put('/api/auth/reset-password', async (req, res) => {
+app.put('/api/auth/reset-password', requireAdmin, async (req, res) => {
     const { slug, username, newPassword, userId, useId } = req.body;
     try {
         if (useId && userId) {

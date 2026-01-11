@@ -8,7 +8,34 @@ const API_URL = `/api/data/${TEAM_SLUG}`;
 window.getEl = id => document.getElementById(id);
 const getEl = window.getEl;
 
-// Note: Using Neon database with polling for live tactics sync
+// --- SECURITY INTERCEPTOR ---
+const _origFetch = window.fetch;
+window.fetch = async (...args) => {
+    let [resource, config] = args;
+    if (!config) config = {};
+
+    // Ensure config.headers is at least an empty object
+    if (!config.headers) {
+        config.headers = {};
+    }
+
+    // Team and Security Headers
+    const teamSlug = (typeof TEAM_SLUG !== 'undefined') ? TEAM_SLUG : (new URLSearchParams(window.location.search).get('equipo') || 'real-sport');
+    const adminPass = localStorage.getItem(`adminPass_${teamSlug}`);
+    const saToken = localStorage.getItem('saToken');
+
+    if (typeof Headers !== 'undefined' && config.headers instanceof Headers) {
+        config.headers.set('X-Team-Slug', teamSlug);
+        if (adminPass) config.headers.set('X-Admin-Password', adminPass);
+        if (saToken) config.headers.set('X-SA-Token', saToken);
+    } else {
+        config.headers['X-Team-Slug'] = teamSlug;
+        if (adminPass) config.headers['X-Admin-Password'] = adminPass;
+        if (saToken) config.headers['X-SA-Token'] = saToken;
+    }
+
+    return _origFetch(resource, config);
+};
 
 document.addEventListener('DOMContentLoaded', async () => {
     // console.log("Script initializing..."); 
@@ -245,7 +272,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     let currentView = 'home';
     let matchLimit = 5;
     let currentLineup = [];
-    let currentUser = JSON.parse(localStorage.getItem('proClubsUser')) || null;
+
+    // --- Team-Specific Auth ---
+    let currentUser = JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`)) || null;
+
     let calendarCurrentDate = new Date();
     let editingMatchId = null;
     let editingPlayerId = null;
@@ -934,12 +964,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- ADMIN LOGIC UNIFIED ---
     window.isAdminCheck = function () {
-        // Check various sources for admin status
         if (!currentUser) return false;
-        const cUser = currentUser.toString().toLowerCase();
-        const isUserAdmin = (cUser === 'admin' || cUser === 'administrador');
-        const isSessionAdmin = sessionStorage.getItem('isAdmin') === 'true'; // Fallback
-        return isUserAdmin || isSessionAdmin;
+        // Admin status now relies on having the specific password stored for this slug
+        const hasPass = localStorage.getItem(`adminPass_${TEAM_SLUG}`);
+        const isMaster = localStorage.getItem('saToken'); // Super Admin
+        return currentUser === 'admin' && (hasPass || isMaster);
     };
 
     // --- Auth UI ---
@@ -1082,8 +1111,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             // Success - save and close
-            console.log(`💾 [LOGIN] Guardando sesión en localStorage`);
-            localStorage.setItem('proClubsUser', JSON.stringify(currentUser));
+            console.log(`💾 [LOGIN] Guardando sesión en localStorage para ${TEAM_SLUG}`);
+            if (mode === 'admin') {
+                localStorage.setItem(`adminPass_${TEAM_SLUG}`, pass);
+                currentUser = 'admin';
+            }
+            localStorage.setItem(`proClubsUser_${TEAM_SLUG}`, JSON.stringify(currentUser));
+
             loginModal.classList.add('hidden');
             loginForm.reset();
             renderApp();
@@ -1092,7 +1126,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (logoutBtn) logoutBtn.onclick = () => {
         currentUser = null;
-        localStorage.removeItem('proClubsUser');
+        localStorage.removeItem(`proClubsUser_${TEAM_SLUG}`);
+        localStorage.removeItem(`adminPass_${TEAM_SLUG}`);
         renderApp();
     };
 
@@ -5494,11 +5529,10 @@ window.verifySuperAdminPass = async function (e) {
 };
 // --- ADMIN LOGIC PATCH (Ensuring Availability) ---
 window.isAdminCheck = function () {
-    // Check various sources for admin status
-    const isUserAdmin = (typeof currentUser !== 'undefined' && (currentUser === 'Admin' || currentUser === 'Administrador'));
-    const isSessionAdmin = sessionStorage.getItem('isAdmin') === 'true';
-    const isLocalAdmin = localStorage.getItem('isAdmin') === 'true';
-    return isUserAdmin || isSessionAdmin || isLocalAdmin;
+    const user = JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`));
+    const pass = localStorage.getItem(`adminPass_${TEAM_SLUG}`);
+    const sa = localStorage.getItem('saToken');
+    return user === 'admin' && (pass || sa);
 };
 
 window.checkAdminVisibility = function () {
