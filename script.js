@@ -1111,7 +1111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             // Success - save and close
-            console.log(`💾 [LOGIN] Guardando sesión en localStorage para ${TEAM_SLUG}`);
+            console.log(`✅ [LOGIN] Guardando sesión para ${TEAM_SLUG}`);
             if (mode === 'admin') {
                 localStorage.setItem(`adminPass_${TEAM_SLUG}`, pass);
                 currentUser = 'admin';
@@ -1121,6 +1121,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             loginModal.classList.add('hidden');
             loginForm.reset();
             renderApp();
+
+            // Re-check admin visibility to show panels without reload
+            if (window.checkAdminVisibility) window.checkAdminVisibility();
         };
     }
 
@@ -1568,95 +1571,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // --- ROBUST LOGIN HANDLER (Offline Fallback) ---
-    if (getEl('loginForm')) {
-        getEl('loginForm').onsubmit = async (e) => {
-            e.preventDefault();
-            const user = getEl('loginUserInput').value.trim() || 'admin'; // Default to admin if empty (mode check?)
-            const pass = getEl('passwordInput').value;
-            const loginBtn = getEl('loginBtn');
-            if (!user || !pass) return;
-
-            const originalBtnText = loginBtn.innerHTML;
-            loginBtn.innerHTML = '<div class="spinner"></div>';
-            loginBtn.disabled = true;
-
-            try {
-                // Determine if Admin Login intent
-                const isAdminLogin = user.toLowerCase() === 'admin' || user.toLowerCase() === 'administrador';
-
-                // Payload adjustment
-                const payload = isAdminLogin
-                    ? { slug: TEAM_SLUG, password: pass } // Admin uses Team Slug
-                    : { slug: TEAM_SLUG, user: user, password: pass }; // Future Player Login?
-
-                // Try Server Login
-                const res = await fetch('/api/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                const data = await res.json();
-
-                if (res.ok && data.success) {
-                    // Server Login Success
-                    console.log("Login Success:", data);
-
-                    // Set User Context
-                    const token = data.token || 'session_token_placeholder';
-                    localStorage.setItem('proClubsToken', token);
-
-                    if (isAdminLogin || data.method === 'database' || data.method === 'master') {
-                        currentUser = 'Admin';
-                    } else {
-                        currentUser = user;
-                    }
-
-                    localStorage.setItem('proClubsUser', JSON.stringify(currentUser));
-                    window.location.reload();
-                } else {
-                    throw new Error(data.error || 'Error de autenticación');
-                }
-            } catch (err) {
-                console.warn("Login Error or Offline:", err);
-
-                // LOCAL FALLBACK
-                // Use a predefined local password for dev (user asked for '1234' or similar)
-                // Also check if user exists in local 'registeredUsers'
-                const localUser = registeredUsers.find(u => (u.user || u.username) === user);
-
-                // CRITICAL FIX: Allow hardcoded test user even if registeredUsers is empty (first load offline)
-                const isTestUser = (user === 'Vikennyss' && pass === '1234');
-
-                if ((localUser && localUser.pass === pass) || isTestUser) {
-                    alert("⚠️ Modo Offline: Iniciando sesión localmente como ADMIN.");
-                    currentUser = user;
-
-                    // Inject or Update user to ensure ADMIN privileges
-                    let targetUser = localUser;
-                    if (!targetUser) {
-                        targetUser = { user: 'Vikennyss', pass: '1234', isAdmin: true };
-                        registeredUsers.push(targetUser);
-                    } else {
-                        // Force admin for this specific user in local mode
-                        targetUser.isAdmin = true;
-                    }
-
-                    localStorage.setItem('proClubsUser', JSON.stringify(currentUser));
-                    // Simulate Token for local checks
-                    localStorage.setItem('proClubsToken', 'local-dev-token-' + Date.now());
-
-                    window.location.reload();
-                } else {
-                    getEl('loginError').textContent = 'Error: ' + err.message;
-                    getEl('loginError').classList.remove('hidden');
-                    loginBtn.innerHTML = originalBtnText;
-                    loginBtn.disabled = false;
-                }
-            }
-        };
-    }
+    // --- Obsolete Handlers (Removed because they conflict with multi-tenant flow) ---
 
     function renderMatches(tm) {
         if (!matchesList) return;
