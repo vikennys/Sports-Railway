@@ -1200,8 +1200,13 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer-classic" style="margin-top:0; border-top:1px solid rgba(255,255,255,0.1);">
-                <button id="publishMatchBtn" class="action-btn primary admin-only hidden" style="width:100%;">
+            <div class="modal-footer-classic"
+                style="margin-top:0; border-top:1px solid rgba(255,255,255,0.1); display:flex; gap:10px;">
+                <button id="editMatchFromDetailBtn" class="action-btn secondary admin-only hidden" style="flex:1;"
+                    onclick="window.editMatch(window.currentMatchId); document.getElementById('matchDetailModal').classList.add('hidden');">
+                    <i class="ph-bold ph-pencil"></i> EDITAR PARTIDO
+                </button>
+                <button id="publishMatchBtn" class="action-btn primary admin-only hidden" style="flex:1;">
                     <i class="ph-bold ph-newspaper"></i> PUBLICAR EN INICIO
                 </button>
             </div>
@@ -1542,7 +1547,7 @@
 
 
         <!-- Sticker Admin Modal (Dynamically Added) -->
-        <div id="stickerAdminModal" class="modal-overlay hidden">
+        <div id="stickerAdminModal" class="modal-overlay hidden" style="z-index: 1100;">
             <div class="modal-content glass-panel" style="max-width: 450px;">
                 <div class="modal-header">
                     <h3>Gestor de Cromos</h3>

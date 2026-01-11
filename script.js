@@ -288,7 +288,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // --- Formations ---
     const formations = {
         '4-3-3': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 50, l: 30, n: 'CM' }, { t: 55, l: 50, n: 'CDM' }, { t: 50, l: 70, n: 'CM' }, { t: 20, l: 20, n: 'LW' }, { t: 15, l: 50, n: 'ST' }, { t: 20, l: 80, n: 'RW' }],
+        '4-3-3-h': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 55, l: 50, n: 'CDM' }, { t: 45, l: 35, n: 'CM' }, { t: 45, l: 65, n: 'CM' }, { t: 20, l: 20, n: 'LW' }, { t: 15, l: 50, n: 'ST' }, { t: 20, l: 80, n: 'RW' }],
         '4-4-2': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 45, l: 15, n: 'LM' }, { t: 50, l: 40, n: 'CM' }, { t: 50, l: 60, n: 'CM' }, { t: 45, l: 85, n: 'RM' }, { t: 15, l: 35, n: 'ST' }, { t: 15, l: 65, n: 'ST' }],
+        '4-2-3-1': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 55, l: 35, n: 'CDM' }, { t: 55, l: 65, n: 'CDM' }, { t: 35, l: 20, n: 'LM' }, { t: 30, l: 50, n: 'CAM' }, { t: 35, l: 80, n: 'RM' }, { t: 15, l: 50, n: 'ST' }],
+        '3-5-2': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 25, n: 'CB' }, { t: 80, l: 50, n: 'CB' }, { t: 75, l: 75, n: 'CB' }, { t: 55, l: 10, n: 'LWB' }, { t: 50, l: 35, n: 'CM' }, { t: 55, l: 50, n: 'CDM' }, { t: 50, l: 65, n: 'CM' }, { t: 55, l: 90, n: 'RWB' }, { t: 15, l: 35, n: 'ST' }, { t: 15, l: 65, n: 'ST' }],
         '5-3-2': [{ t: 90, l: 50, n: 'GK' }, { t: 70, l: 15, n: 'LWB' }, { t: 75, l: 30, n: 'CB' }, { t: 80, l: 50, n: 'CB' }, { t: 75, l: 70, n: 'CB' }, { t: 70, l: 85, n: 'RWB' }, { t: 50, l: 35, n: 'CM' }, { t: 55, l: 50, n: 'CM' }, { t: 50, l: 65, n: 'CM' }, { t: 15, l: 35, n: 'ST' }, { t: 15, l: 65, n: 'ST' }]
     };
 
@@ -1601,8 +1604,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <strong>${m.myScore}-${m.opponentScore}</strong>
                 </div>
                 <div class="match-actions ${isAdmin ? '' : 'hidden'}">
-                    <button onclick="editMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-pencil"></i></button>
-                    <button onclick="deleteMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-trash"></i></button>
+                    <button onclick="window.editMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-pencil"></i></button>
+                    <button onclick="window.deleteMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-trash"></i></button>
                     <button onclick='window.shareMatch(${JSON.stringify(m)})' class="action-btn secondary small circle"><i class="ph ph-share-network"></i></button>
                 </div>
             `;
@@ -2017,19 +2020,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         // Back Button Logic
+        const profileHeader = document.querySelector('#perfilView .section-header');
         let backBtn = getEl('profileBackBtn');
-        if (!backBtn && header) {
+        if (!backBtn && profileHeader) {
             backBtn = document.createElement('button');
             backBtn.id = 'profileBackBtn';
             backBtn.className = 'circle-btn';
             backBtn.innerHTML = '<i class="ph-bold ph-arrow-left"></i>';
-            backBtn.style.marginRight = '15px';
-            backBtn.style.background = 'rgba(255,255,255,0.1)';
+            backBtn.style.cssText = 'margin-right:15px; background:rgba(255,255,255,0.1); border:none; width:40px; height:40px; border-radius:50%; color:white; cursor:pointer; display:flex; align-items:center; justify-content:center;';
             backBtn.onclick = () => window.switchView('plantilla'); // Explicit return to squad
-            header.prepend(backBtn);
+            profileHeader.prepend(backBtn);
         }
         if (backBtn) {
-            backBtn.classList.toggle('hidden', targetUser === currentUser);
+            backBtn.style.display = (targetUser === currentUser) ? 'none' : 'flex';
         }
 
         // --- Photo and Customization Logic (Merged) ---
