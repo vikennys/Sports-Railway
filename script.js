@@ -152,6 +152,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const galleryNameEl = getEl('galleryTeamName');
         if (homeNameEl && homeNameEl.textContent !== branding.name) homeNameEl.textContent = branding.name;
         if (galleryNameEl && galleryNameEl.textContent !== branding.name) galleryNameEl.textContent = branding.name;
+
+        // Update gallery shield logo
+        const shieldLogo = document.querySelector('.hero-logo-shield');
+        if (shieldLogo && branding.logo) {
+            shieldLogo.innerHTML = `<img src="${branding.logo}" style="width:100%; height:100%; object-fit:contain;">`;
+        }
     }
 
     // --- Branding Editor Functions ---
@@ -363,9 +369,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         const nameEl = getEl('teamNameDisplay');
         const sloganEl = getEl('teamSloganDisplay');
 
-        if (logoEl && club.logo_url) logoEl.src = club.logo_url;
+        // Aplicar logo con opacidad
+        if (logoEl && club.logo_url) {
+            logoEl.src = club.logo_url;
+            logoEl.style.opacity = '1'; // Asegurar visibilidad
+        }
+
         if (nameEl) nameEl.textContent = club.name;
         if (sloganEl) sloganEl.textContent = club.slogan;
+
+        // También actualizar el logo de la galería (si existe el contenedor EA FC)
+        const shieldLogo = document.querySelector('.hero-logo-shield');
+        if (shieldLogo && club.logo_url) {
+            shieldLogo.innerHTML = `<img src="${club.logo_url}" style="width:100%; height:100%; object-fit:contain;">`;
+        }
 
         // Guardar branding localmente para referencia
         teamBranding[currentTeam] = {
