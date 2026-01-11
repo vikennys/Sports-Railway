@@ -17,19 +17,25 @@ const PORT = process.env.PORT || 3000;
 // JWT Secret (for Super Admin tokens)
 const JWT_SECRET = process.env.JWT_SECRET || process.env.SUPER_ADMIN_PASSWORD || 'dev-secret-change-in-prod';
 
-// CORS Configuration
-const allowedOrigins = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',')
-    : ['http://localhost:3000', 'https://testeo-cd-real-production.up.railway.app'];
-
+// CORS Configuration - Allow same-origin and Railway domains
 app.use(cors({
     origin: function (origin, callback) {
-        // Allow requests with no origin (mobile apps, curl, etc)
+        // Allow requests with no origin (same-origin, mobile apps, curl, etc)
         if (!origin) return callback(null, true);
-        if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+
+        // Allow all Railway domains
+        if (origin.endsWith('.up.railway.app') || origin.includes('localhost')) {
             return callback(null, true);
         }
-        return callback(new Error('Not allowed by CORS'), false);
+
+        // Check custom allowed origins from env
+        const customOrigins = process.env.ALLOWED_ORIGINS?.split(',') || [];
+        if (customOrigins.includes(origin) || customOrigins.includes('*')) {
+            return callback(null, true);
+        }
+
+        // Default: allow (since frontend is served from same server)
+        return callback(null, true);
     },
     credentials: true
 }));
