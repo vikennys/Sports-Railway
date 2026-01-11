@@ -274,7 +274,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let currentLineup = [];
 
     // --- Team-Specific Auth ---
-    let currentUser = JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`)) || null;
+    window.currentUser = JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`)) || null;
+    let currentUser = window.currentUser; // Keep local ref for compatibility
 
     let calendarCurrentDate = new Date();
     let editingMatchId = null;
@@ -1059,6 +1060,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         const data = await response.json();
                         console.log(`✅ [LOGIN] Login exitoso para ${TEAM_SLUG}:`, data);
                         currentUser = 'admin';
+                        window.currentUser = 'admin';
                     } else {
                         const error = await response.json().catch(() => ({ error: 'Error desconocido' }));
                         console.error(`❌ [LOGIN] Login fallido para ${TEAM_SLUG}:`, error);
@@ -1096,6 +1098,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (response.ok) {
                         console.log(`✅ [LOGIN] Jugador autenticado: ${username}`);
                         currentUser = username;
+                        window.currentUser = username;
                     } else {
                         const error = await response.json().catch(() => ({ error: 'Usuario o contraseña incorrectos' }));
                         loginError.textContent = error.error || 'Usuario o contraseña incorrectos';
@@ -1114,8 +1117,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             console.log(`✅ [LOGIN] Guardando sesión para ${TEAM_SLUG}`);
             if (mode === 'admin') {
                 localStorage.setItem(`adminPass_${TEAM_SLUG}`, pass);
-                currentUser = 'admin';
+                window.currentUser = 'admin';
+            } else {
+                window.currentUser = currentUser; // Already set by player login block
             }
+            currentUser = window.currentUser;
             localStorage.setItem(`proClubsUser_${TEAM_SLUG}`, JSON.stringify(currentUser));
 
             loginModal.classList.add('hidden');
@@ -1128,6 +1134,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (logoutBtn) logoutBtn.onclick = () => {
+        window.currentUser = null;
         currentUser = null;
         localStorage.removeItem(`proClubsUser_${TEAM_SLUG}`);
         localStorage.removeItem(`adminPass_${TEAM_SLUG}`);
@@ -5460,7 +5467,8 @@ window.checkAdminVisibility = function () {
 
     // Toggle Auth-Only Elements (if needed)
     document.querySelectorAll('.auth-only').forEach(el => {
-        if (typeof currentUser !== 'undefined' && currentUser) el.classList.remove('hidden');
+        const isLogged = window.currentUser || JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`));
+        if (isLogged) el.classList.remove('hidden');
         else el.classList.add('hidden');
     });
 };
