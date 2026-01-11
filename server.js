@@ -1,5 +1,6 @@
 import express from 'express';
 import pg from 'pg';
+import bcrypt from 'bcrypt';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -127,10 +128,11 @@ app.post('/api/auth/signup', async (req, res) => {
         const clubId = await getClubId(slug);
         if (!clubId) return res.status(404).json({ error: 'Club not found' });
 
+        const hashedPassword = await bcrypt.hash(password, 10);
         await pool.query(`
             INSERT INTO users(club_id, username, password)
             VALUES($1, $2, $3)
-                `, [clubId, user, password]);
+                `, [clubId, user, hashedPassword]);
 
         res.json({ success: true });
     } catch (e) {
@@ -140,7 +142,16 @@ app.post('/api/auth/signup', async (req, res) => {
 });
 
 // --- SECURITY MIDDLEWARE ---
-const MASTER_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
+const MASTER_PASSWORD = process.env.SUPER_ADMIN_PASSWORD;
+if (!MASTER_PASSWORD) {
+    if (process.env.NODE_ENV === 'production') {
+        console.error('❌ CRITICAL: SUPER_ADMIN_PASSWORD environment variable is required in production!');
+        console.error('   Go to Railway → Variables → Add SUPER_ADMIN_PASSWORD');
+        process.exit(1);
+    } else {
+        console.warn('⚠️ SUPER_ADMIN_PASSWORD not set - using default for development');
+    }
+}
 
 async function requireAdmin(req, res, next) {
     const slug = req.headers['x-team-slug'];
@@ -164,6 +175,17 @@ async function requireAdmin(req, res, next) {
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
+}
+
+// Middleware for Super Admin endpoints
+async function requireSuperAdmin(req, res, next) {
+    const saToken = req.headers['x-sa-token'];
+    const adminPass = req.headers['x-admin-password'];
+
+    if (adminPass === MASTER_PASSWORD || saToken) {
+        return next();
+    }
+    return res.status(403).json({ error: 'Super Admin access required' });
 }
 
 // GET /api/init/:slug - Carga inicial (Public + Auth Check)
@@ -190,7 +212,7 @@ app.get('/api/init/:slug', async (req, res) => {
 
 // --- CLUBS ---
 // Listar todos los equipos (Super Admin Panel Sidebar)
-app.get('/api/admin/teams', async (req, res) => {
+app.get('/api/admin/teams', requireSuperAdmin, async (req, res) => {
     try {
         const result = await pool.query('SELECT slug, name, logo_url FROM clubs ORDER BY created_at DESC');
         res.json(result.rows);
@@ -235,7 +257,7 @@ app.put('/api/admin/teams/:slug', async (req, res) => {
 });
 
 // Delete Team (Super Admin)
-app.delete('/api/admin/teams/:slug', async (req, res) => {
+app.delete('/api/admin/teams/:slug', requireSuperAdmin, async (req, res) => {
     const { slug } = req.params;
     try {
         await pool.query('DELETE FROM clubs WHERE slug = $1', [slug]);
@@ -389,7 +411,6 @@ app.post('/api/auth/login', async (req, res) => {
     const { slug, password, user } = req.body; // user is optional for admin login
 
     // Master Pass
-    const MASTER_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
     if (password === MASTER_PASSWORD) return res.json({ success: true, method: 'master' });
 
     try {
@@ -404,12 +425,17 @@ app.post('/api/auth/login', async (req, res) => {
         // 2. Check Player Login (username + password + slug)
         const clubId = await getClubId(slug);
         const userResult = await pool.query(`
-        SELECT * FROM users 
-            WHERE club_id = $1 AND username = $2 AND password = $3
-            `, [clubId, user, password]);
+            SELECT * FROM users WHERE club_id = $1 AND username = $2
+        `, [clubId, user]);
 
         if (userResult.rows.length > 0) {
-            res.json({ success: true, method: 'user', role: 'player', data: userResult.rows[0] });
+            const validPassword = await bcrypt.compare(password, userResult.rows[0].password);
+            if (validPassword) {
+                const { password: _, ...safeUser } = userResult.rows[0];
+                res.json({ success: true, method: 'user', role: 'player', data: safeUser });
+            } else {
+                res.status(401).json({ error: 'Credenciales inválidas' });
+            }
         } else {
             res.status(401).json({ error: 'Credenciales inválidas' });
         }
@@ -423,18 +449,28 @@ app.put('/api/auth/change-password', async (req, res) => {
     const { username, oldPassword, newPassword, slug } = req.body;
     try {
         const clubId = await getClubId(slug);
-        const result = await pool.query(`
-            UPDATE users 
-            SET password = $1 
-            WHERE club_id = $2 AND username = $3 AND password = $4
-            RETURNING id
-            `, [newPassword, clubId, username, oldPassword]);
 
-        if (result.rows.length > 0) {
-            res.json({ success: true });
-        } else {
-            res.status(401).json({ error: 'Contraseña actual incorrecta o usuario no encontrado' });
+        // First verify old password with bcrypt
+        const userCheck = await pool.query(
+            'SELECT password FROM users WHERE club_id = $1 AND username = $2',
+            [clubId, username]
+        );
+        if (userCheck.rows.length === 0) {
+            return res.status(404).json({ error: 'Usuario no encontrado' });
         }
+        const validOld = await bcrypt.compare(oldPassword, userCheck.rows[0].password);
+        if (!validOld) {
+            return res.status(401).json({ error: 'Contraseña actual incorrecta' });
+        }
+
+        // Hash new password and update
+        const hashedNewPassword = await bcrypt.hash(newPassword, 10);
+        await pool.query(`
+            UPDATE users SET password = $1 
+            WHERE club_id = $2 AND username = $3
+        `, [hashedNewPassword, clubId, username]);
+
+        res.json({ success: true });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
@@ -470,14 +506,15 @@ app.delete('/api/auth/user', async (req, res) => {
 app.put('/api/auth/reset-password', requireAdmin, async (req, res) => {
     const { slug, username, newPassword, userId, useId } = req.body;
     try {
+        const hashedNewPassword = await bcrypt.hash(newPassword, 10);
         if (useId && userId) {
-            await pool.query('UPDATE users SET password = $1 WHERE id = $2', [newPassword, userId]);
+            await pool.query('UPDATE users SET password = $1 WHERE id = $2', [hashedNewPassword, userId]);
         } else {
             const clubId = await getClubId(slug);
             await pool.query(`
                 UPDATE users SET password = $1 
                 WHERE club_id = $2 AND username = $3
-            `, [newPassword, clubId, username]);
+            `, [hashedNewPassword, clubId, username]);
         }
         res.json({ success: true });
     } catch (e) {
@@ -486,7 +523,7 @@ app.put('/api/auth/reset-password', requireAdmin, async (req, res) => {
 });
 
 // DELETE /api/admin/users/:id - Delete a user (Super Admin)
-app.delete('/api/admin/users/:id', async (req, res) => {
+app.delete('/api/admin/users/:id', requireSuperAdmin, async (req, res) => {
     try {
         await pool.query('DELETE FROM users WHERE id = $1', [req.params.id]);
         res.json({ success: true });
@@ -498,8 +535,7 @@ app.delete('/api/admin/users/:id', async (req, res) => {
 // POST /api/auth/super-admin - Verificar contraseña de Super Admin
 app.post('/api/auth/super-admin', (req, res) => {
     const { password } = req.body;
-    const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
-    if (password === SUPER_ADMIN_PASSWORD) {
+    if (password === MASTER_PASSWORD) {
         const token = Buffer.from(`sa_${Date.now()}_${Math.random().toString(36)} `).toString('base64');
         res.json({ success: true, token });
     } else {
@@ -509,7 +545,7 @@ app.post('/api/auth/super-admin', (req, res) => {
 
 
 // GET /api/admin/users - List ALL users across all clubs (Super Admin)
-app.get('/api/admin/users', async (req, res) => {
+app.get('/api/admin/users', requireSuperAdmin, async (req, res) => {
     try {
         const result = await pool.query(`
             SELECT u.id, u.username, u.sport_coins, u.is_admin, c.name as club_name, c.slug as club_slug
@@ -524,11 +560,53 @@ app.get('/api/admin/users', async (req, res) => {
 });
 
 // PUT /api/admin/users/:id/coins - Update Sport Coins (Super Admin)
-app.put('/api/admin/users/:id/coins', async (req, res) => {
+app.put('/api/admin/users/:id/coins', requireSuperAdmin, async (req, res) => {
     const { amount } = req.body;
     try {
         await pool.query('UPDATE users SET sport_coins = sport_coins + $1 WHERE id = $2', [amount, req.params.id]);
         res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// POST /api/admin/migrate-passwords - Migrate plaintext passwords to bcrypt (Super Admin)
+app.post('/api/admin/migrate-passwords', requireSuperAdmin, async (req, res) => {
+    try {
+        // Get all users with plaintext passwords (not starting with $2b$)
+        const result = await pool.query(`
+            SELECT id, username, password FROM users 
+            WHERE password NOT LIKE '$2b$%' AND password IS NOT NULL
+        `);
+
+        const usersToMigrate = result.rows;
+
+        if (usersToMigrate.length === 0) {
+            return res.json({ success: true, message: 'All passwords already hashed', migrated: 0 });
+        }
+
+        let successCount = 0;
+        const errors = [];
+
+        for (const user of usersToMigrate) {
+            try {
+                const hashedPassword = await bcrypt.hash(user.password, 10);
+                await pool.query(
+                    'UPDATE users SET password = $1 WHERE id = $2',
+                    [hashedPassword, user.id]
+                );
+                successCount++;
+            } catch (err) {
+                errors.push({ username: user.username, error: err.message });
+            }
+        }
+
+        res.json({
+            success: true,
+            migrated: successCount,
+            total: usersToMigrate.length,
+            errors: errors.length > 0 ? errors : undefined
+        });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }

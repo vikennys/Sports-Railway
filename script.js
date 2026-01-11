@@ -1801,21 +1801,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     // --- Attendance ---
     // Dedicated function to save attendance (uses endpoint without admin auth)
     window.saveAttendanceData = async function () {
-        if (!window.currentClubId) return;
-        try {
-            const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ attendance })
-            });
-            if (!res.ok) throw new Error("Error saving attendance");
-            console.log("✅ Asistencia guardada correctamente");
-        } catch (e) {
-            console.error("❌ Error guardando asistencia:", e);
+        if (!window.currentClubId) {
+            console.warn("No club ID, cannot save attendance");
+            return;
         }
+
+        const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ attendance })
+        });
+
+        if (!res.ok) {
+            const errorData = await res.json().catch(() => ({}));
+            throw new Error(errorData.error || `HTTP ${res.status}`);
+        }
+
+        console.log("✅ Asistencia guardada correctamente");
+        return true;
     }
 
-    window.toggleAttendance = function (name, day) {
+    window.toggleAttendance = async function (name, day) {
         const isAdmin = window.isAdminCheck();
         if (!isAdmin && currentUser !== name) return;
 
@@ -1829,7 +1835,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderAttendance();
 
         // Save attendance using dedicated endpoint (no admin required)
-        window.saveAttendanceData();
+        try {
+            await window.saveAttendanceData();
+        } catch (e) {
+            console.error('Error saving attendance, retrying...', e);
+            // Retry once after a short delay
+            setTimeout(async () => {
+                try {
+                    await window.saveAttendanceData();
+                } catch (e2) {
+                    console.error('Retry failed:', e2);
+                }
+            }, 1000);
+        }
     };
 
     function renderStats() {
@@ -2225,11 +2243,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     window.renderTraining = renderTraining;
 
-    if (saveAttendanceBtn) saveAttendanceBtn.onclick = () => { saveData(); alert('Asistencia guardada'); };
+    if (saveAttendanceBtn) saveAttendanceBtn.onclick = async () => {
+        try {
+            await window.saveAttendanceData();
+            alert('Asistencia guardada correctamente');
+        } catch (e) {
+            alert('Error al guardar asistencia');
+            console.error(e);
+        }
+    };
     if (resetAttendanceBtn) resetAttendanceBtn.onclick = async () => {
         if (confirm('¿Reiniciar asistencia de este equipo?')) {
             attendance[currentTeam] = {};
-            await saveData(); renderAttendance();
+            try {
+                await window.saveAttendanceData();
+                renderAttendance();
+                alert('Asistencia reiniciada');
+            } catch (e) {
+                alert('Error al reiniciar asistencia');
+                console.error(e);
+            }
         }
     };
 
