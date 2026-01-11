@@ -102,6 +102,9 @@ async function initDB() {
                 UNIQUE(club_id, username)
             )
         `);
+
+        // Ensure sport_coins column exists if table was already there
+        await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS sport_coins INTEGER DEFAULT 0`);
         console.log('✅ Tabla users verificada');
 
     } catch (error) {
@@ -125,9 +128,9 @@ app.post('/api/auth/signup', async (req, res) => {
         if (!clubId) return res.status(404).json({ error: 'Club not found' });
 
         await pool.query(`
-            INSERT INTO users (club_id, username, password)
-            VALUES ($1, $2, $3)
-        `, [clubId, user, password]);
+            INSERT INTO users(club_id, username, password)
+            VALUES($1, $2, $3)
+                `, [clubId, user, password]);
 
         res.json({ success: true });
     } catch (e) {
@@ -145,7 +148,7 @@ app.get('/api/init/:slug', async (req, res) => {
         const result = await pool.query(`
             SELECT id, slug, name, logo_url, slogan, primary_color, secondary_color, config 
             FROM clubs WHERE slug = $1
-        `, [slug]);
+            `, [slug]);
 
         if (result.rows.length > 0) {
             res.json(result.rows[0]);
@@ -153,7 +156,7 @@ app.get('/api/init/:slug', async (req, res) => {
             res.status(404).json({ error: 'Club not found' });
         }
     } catch (e) {
-        console.error(`❌ Error /api/init/${slug}:`, e.message);
+        console.error(`❌ Error / api / init / ${slug}: `, e.message);
         res.status(500).json({ error: e.message });
     }
 });
@@ -178,8 +181,8 @@ app.post('/api/admin/create-team', async (req, res) => {
 
     try {
         await pool.query(`
-            INSERT INTO clubs (slug, name, admin_password) VALUES ($1, $2, $3)
-        `, [slug, name, password]);
+            INSERT INTO clubs(slug, name, admin_password) VALUES($1, $2, $3)
+            `, [slug, name, password]);
         res.json({ success: true, slug });
     } catch (e) {
         res.status(400).json({ error: 'Error creating club' });
@@ -224,14 +227,14 @@ app.put('/api/club/:id', async (req, res) => {
         // Enforce UUID check on id to avoid sql injection risks if not sanitized properly (pg handles it but good practice)
         await pool.query(`
             UPDATE clubs 
-            SET name = COALESCE(NULLIF($1, ''), name), 
-                slogan = COALESCE(NULLIF($2, ''), slogan), 
-                logo_url = COALESCE(NULLIF($3, ''), logo_url),
-                primary_color = COALESCE(NULLIF($4, ''), primary_color),
-                secondary_color = COALESCE(NULLIF($5, ''), secondary_color),
-                config = (CASE WHEN $6::jsonb IS NOT NULL THEN config || $6::jsonb ELSE config END)
+            SET name = COALESCE(NULLIF($1, ''), name),
+            slogan = COALESCE(NULLIF($2, ''), slogan),
+            logo_url = COALESCE(NULLIF($3, ''), logo_url),
+            primary_color = COALESCE(NULLIF($4, ''), primary_color),
+            secondary_color = COALESCE(NULLIF($5, ''), secondary_color),
+            config = (CASE WHEN $6:: jsonb IS NOT NULL THEN config || $6:: jsonb ELSE config END)
             WHERE id = $7
-        `, [name, slogan, logo_url, primary_color, secondary_color, config ? JSON.stringify(config) : null, id]);
+            `, [name, slogan, logo_url, primary_color, secondary_color, config ? JSON.stringify(config) : null, id]);
 
         res.json({ success: true });
     } catch (e) {
@@ -256,14 +259,14 @@ app.post('/api/players', async (req, res) => {
         if (player.id && String(player.id).length > 5) {
             // Update
             await pool.query(`
-                UPDATE players SET name=$1, dorsal=$2, position=$3, image_url=$4, goals=$5, assists=$6, clean_sheets=$7
-                WHERE id=$8 AND club_id=$9
+                UPDATE players SET name = $1, dorsal = $2, position = $3, image_url = $4, goals = $5, assists = $6, clean_sheets = $7
+                WHERE id = $8 AND club_id = $9
             `, [player.name, player.dorsal, player.position, player.image_url, player.goals, player.assists, player.clean_sheets, player.id, club_id]);
         } else {
             // Insert
             await pool.query(`
-                INSERT INTO players (club_id, name, dorsal, position, image_url, goals, assists, clean_sheets)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                INSERT INTO players(club_id, name, dorsal, position, image_url, goals, assists, clean_sheets)
+        VALUES($1, $2, $3, $4, $5, $6, $7, $8)
             `, [club_id, player.name, player.dorsal, player.position, player.image_url, player.goals, player.assists, player.clean_sheets]);
         }
         res.json({ success: true });
@@ -290,13 +293,13 @@ app.post('/api/matches', async (req, res) => {
     try {
         if (match.id && typeof match.id === 'string' && match.id.length > 20) { // UUID check lazy
             await pool.query(`
-                UPDATE matches SET opponent=$1, my_score=$2, opponent_score=$3, date=$4, status=$5, lineup=$6, stats_log=$7
-                WHERE id=$8
+                UPDATE matches SET opponent = $1, my_score = $2, opponent_score = $3, date = $4, status = $5, lineup = $6, stats_log = $7
+                WHERE id = $8
             `, [match.opponent, match.my_score, match.opponent_score, match.date, match.status, JSON.stringify(match.lineup), JSON.stringify(match.stats_log), match.id]);
         } else {
             await pool.query(`
-                INSERT INTO matches (club_id, opponent, my_score, opponent_score, date, status, lineup, stats_log)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                INSERT INTO matches(club_id, opponent, my_score, opponent_score, date, status, lineup, stats_log)
+        VALUES($1, $2, $3, $4, $5, $6, $7, $8)
             `, [club_id, match.opponent, match.my_score, match.opponent_score, match.date, match.status, JSON.stringify(match.lineup), JSON.stringify(match.stats_log)]);
         }
         res.json({ success: true });
@@ -323,8 +326,8 @@ app.post('/api/tactics', async (req, res) => {
     const { club_id, tactic } = req.body;
     try {
         await pool.query(`
-            INSERT INTO tactics (club_id, name, formation, tokens) VALUES ($1, $2, $3, $4)
-        `, [club_id, tactic.name, tactic.formation, JSON.stringify(tactic.tokens)]);
+            INSERT INTO tactics(club_id, name, formation, tokens) VALUES($1, $2, $3, $4)
+            `, [club_id, tactic.name, tactic.formation, JSON.stringify(tactic.tokens)]);
         res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -350,9 +353,9 @@ app.post('/api/auth/login', async (req, res) => {
         // 2. Check Player Login (username + password + slug)
         const clubId = await getClubId(slug);
         const userResult = await pool.query(`
-            SELECT * FROM users 
+        SELECT * FROM users 
             WHERE club_id = $1 AND username = $2 AND password = $3
-        `, [clubId, user, password]);
+            `, [clubId, user, password]);
 
         if (userResult.rows.length > 0) {
             res.json({ success: true, method: 'user', role: 'player', data: userResult.rows[0] });
@@ -374,7 +377,7 @@ app.put('/api/auth/change-password', async (req, res) => {
             SET password = $1 
             WHERE club_id = $2 AND username = $3 AND password = $4
             RETURNING id
-        `, [newPassword, clubId, username, oldPassword]);
+            `, [newPassword, clubId, username, oldPassword]);
 
         if (result.rows.length > 0) {
             res.json({ success: true });
@@ -393,7 +396,7 @@ app.get('/api/club/:id/users', async (req, res) => {
             SELECT id, username, created_at FROM users 
             WHERE club_id = $1
             ORDER BY username ASC
-        `, [req.params.id]);
+            `, [req.params.id]);
         res.json(result.rows);
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -446,7 +449,7 @@ app.post('/api/auth/super-admin', (req, res) => {
     const { password } = req.body;
     const SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD || 'VIKE_ADMIN_MASTER';
     if (password === SUPER_ADMIN_PASSWORD) {
-        const token = Buffer.from(`sa_${Date.now()}_${Math.random().toString(36)}`).toString('base64');
+        const token = Buffer.from(`sa_${Date.now()}_${Math.random().toString(36)} `).toString('base64');
         res.json({ success: true, token });
     } else {
         res.status(401).json({ success: false, error: 'Invalid password' });
@@ -501,9 +504,9 @@ app.get('/health', (req, res) => {
 
 // Iniciar servidor
 app.listen(PORT, async () => {
-    console.log(`🚀 Servidor corriendo en puerto ${PORT}`);
-    console.log(`📦 Variables de entorno detectadas:`);
-    console.log(`   - PORT: ${process.env.PORT || '3000 (default)'}`);
-    console.log(`   - DATABASE_URL: ${DATABASE_URL ? '***configurada***' : '❌ NO CONFIGURADA'}`);
+    console.log(`🚀 Servidor corriendo en puerto ${PORT} `);
+    console.log(`📦 Variables de entorno detectadas: `);
+    console.log(`   - PORT: ${process.env.PORT || '3000 (default)'} `);
+    console.log(`   - DATABASE_URL: ${DATABASE_URL ? '***configurada***' : '❌ NO CONFIGURADA'} `);
     await initDB();
 });
