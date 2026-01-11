@@ -3201,9 +3201,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (targetView) targetView.classList.remove('hidden');
 
         subNavBtns.forEach(b => {
-            // Handle alias in button state too
             const view = b.dataset.view;
-            const isMatch = view === realId || aliases[view] === realId;
+            let isMatch = view === realId || aliases[view] === realId;
+
+            // SPECIAL CASE: Only highlight 'perfil' tab if viewing own profile
+            if (view === 'perfil' && realId === 'perfil') {
+                const target = currentProfileUser || (currentUser && !currentUser.includes('admin') ? currentUser : null);
+                if (target !== currentUser) isMatch = false;
+            }
+
             b.classList.toggle('active', isMatch);
         });
 
