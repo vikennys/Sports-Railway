@@ -97,6 +97,7 @@ async function initDB() {
                 username TEXT NOT NULL,
                 password TEXT NOT NULL,
                 is_admin BOOLEAN DEFAULT false,
+                sport_coins INTEGER DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(club_id, username)
             )
@@ -413,13 +414,27 @@ app.delete('/api/auth/user', async (req, res) => {
 
 // PUT /api/auth/reset-password - Admin reset password
 app.put('/api/auth/reset-password', async (req, res) => {
-    const { slug, username, newPassword } = req.body;
+    const { slug, username, newPassword, userId, useId } = req.body;
     try {
-        const clubId = await getClubId(slug);
-        await pool.query(`
-            UPDATE users SET password = $1 
-            WHERE club_id = $2 AND username = $3
-        `, [newPassword, clubId, username]);
+        if (useId && userId) {
+            await pool.query('UPDATE users SET password = $1 WHERE id = $2', [newPassword, userId]);
+        } else {
+            const clubId = await getClubId(slug);
+            await pool.query(`
+                UPDATE users SET password = $1 
+                WHERE club_id = $2 AND username = $3
+            `, [newPassword, clubId, username]);
+        }
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// DELETE /api/admin/users/:id - Delete a user (Super Admin)
+app.delete('/api/admin/users/:id', async (req, res) => {
+    try {
+        await pool.query('DELETE FROM users WHERE id = $1', [req.params.id]);
         res.json({ success: true });
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -438,6 +453,32 @@ app.post('/api/auth/super-admin', (req, res) => {
     }
 });
 
+
+// GET /api/admin/users - List ALL users across all clubs (Super Admin)
+app.get('/api/admin/users', async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT u.id, u.username, u.sport_coins, u.is_admin, c.name as club_name, c.slug as club_slug
+            FROM users u
+            JOIN clubs c ON u.club_id = c.id
+            ORDER BY u.created_at DESC
+        `);
+        res.json(result.rows);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// PUT /api/admin/users/:id/coins - Update Sport Coins (Super Admin)
+app.put('/api/admin/users/:id/coins', async (req, res) => {
+    const { amount } = req.body;
+    try {
+        await pool.query('UPDATE users SET sport_coins = sport_coins + $1 WHERE id = $2', [amount, req.params.id]);
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
 
 // POST /api/notify - Endpoint dummy para evitar errores
 app.post('/api/notify', (req, res) => {

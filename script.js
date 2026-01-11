@@ -1283,15 +1283,39 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!playerStatsManual[pid]) playerStatsManual[pid] = { g: 0, a: 0, cs: 0 };
         const s = playerStatsManual[pid];
 
-        // Update value (Standardize on 'g', 'a', 'cs' to match legacy data structure)
+        // 1. Update value locally
         if (type === 'goals' || type === 'g') s.g = Math.max(0, (s.g || 0) + delta);
         if (type === 'assists' || type === 'a') s.a = Math.max(0, (s.a || 0) + delta);
         if (type === 'cs') s.cs = Math.max(0, (s.cs || 0) + delta);
 
-        await saveData();
+        // 2. OPTIMISTIC UI: Update UI immediately
         renderStats();
-        // Also update ticker if top scorer changes
         renderAutoNews();
+
+        // 3. PERSISTENCE: Save to database in background
+        // Stats live in the 'players' table, so we use saveSquadPlayer logic
+        try {
+            // Find player data to avoid overwriting with empty values
+            const allPlayers = [
+                ...(savedSquadData['main'] || []),
+                ...(savedSquadData['CDSports'] || [])
+            ];
+            const pData = allPlayers.find(p => p.name === pid);
+
+            if (pData) {
+                // saveSquadPlayer accepts a simplified object and handles the DB update
+                window.saveSquadPlayer({
+                    id: pData.id,
+                    name: pData.name,
+                    number: pData.number || pData.dorsal,
+                    pos: pData.pos || pData.position
+                });
+            } else {
+                console.warn(`⚠️ Jugador ${pid} no encontrado en plantilla para persistir stats.`);
+            }
+        } catch (e) {
+            console.error("Error persistiendo stats:", e);
+        }
     };
 
     // Global Stepper Handler
@@ -1593,7 +1617,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             div.className = `match-card ${m.status}`;
             const isAdmin = window.isAdminCheck();
             div.innerHTML = `
-                <div class="match-main" onclick="viewMatch(${m.id})">
+                <div class="match-main" onclick="window.viewMatch(${m.id})" style="cursor:pointer;">
                     <div class="match-info">
                         <span class="match-opponent">vs ${m.opponent}</span>
                         <span class="match-date">${m.date || ''}</span>
@@ -1800,15 +1824,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!playerStatsList) return;
         playerStatsList.innerHTML = '';
 
-        // 1. Fetch & Merge Data from BOTH teams for global club stats
-        const mainSquad = savedSquadData['main'] || [];
-        const cdSportsSquad = savedSquadData['CDSports'] || [];
-
-        // Add team identifiers
-        const allPlayers = [
-            ...mainSquad.map(p => ({ ...p, _team: 'main', _teamLabel: 'RS' })),
-            ...cdSportsSquad.map(p => ({ ...p, _team: 'CDSports', _teamLabel: 'CD' }))
-        ];
+        // 1. Fetch & Merge Data from ALL teams dynamicly
+        let allPlayers = [];
+        Object.keys(savedSquadData).forEach(teamKey => {
+            const squad = savedSquadData[teamKey] || [];
+            allPlayers = allPlayers.concat(squad.map(p => ({
+                ...p,
+                _team: teamKey,
+                _teamLabel: teamKey.substring(0, 2).toUpperCase()
+            })));
+        });
 
         // 2. Map Stats
         const stats = playerStatsManual;
@@ -1993,8 +2018,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         profName.textContent = targetUser;
 
         // ... (Header Title Logic) ...
-        const header = document.querySelector('#perfilView .section-header');
-        const headerTitle = header ? header.querySelector('h2') : null;
+        const headerTitle = getEl('profileViewTitle');
         if (headerTitle) {
             headerTitle.textContent = (targetUser === currentUser) ? 'Mi Perfil de Jugador' : `Perfil de ${targetUser}`;
         }
@@ -2125,10 +2149,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!albumBtn) {
                     albumBtn = document.createElement('button');
                     albumBtn.id = 'profileAlbumBtn';
-                    // Premium/Visual Style - Compact for Header
                     albumBtn.className = 'action-btn';
                     albumBtn.style.cssText = `
-                            margin-left: 20px; /* Increased separation */
+                            margin-left: 20px;
                             vertical-align: middle;
                             background: linear-gradient(135deg, #ffd700, #ffaa00);
                             color: #000;
@@ -2141,43 +2164,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                             align-items: center;
                             gap: 8px;
                             padding: 8px 16px;
-                            border-radius: 20px; /* Pill shape */
-                            transition: transform 0.2s, box-shadow 0.2s;
-                            font-size: 11px;
-                        `;
-                    albumBtn.innerHTML = '<i class="ph-bold ph-cards" style="font-size: 16px;"></i> ALBÚM';
-
-                    albumBtn.onmouseover = () => {
-                        albumBtn.style.transform = 'translateY(-2px) scale(1.05)';
-                        albumBtn.style.boxShadow = '0 6px 20px rgba(255, 215, 0, 0.6)';
+                            border-radius: 8px;
+                            cursor: pointer;
+                    `;
+                    albumBtn.innerHTML = '<i class="ph-fill ph-package"></i> VER ÁLBUM';
+                    albumBtn.onclick = () => {
+                        window.initAlbum(targetUser);
+                        window.switchView('album');
                     };
-                    albumBtn.onmouseout = () => {
-                        albumBtn.style.transform = 'translateY(0) scale(1)';
-                        albumBtn.style.boxShadow = '0 4px 15px rgba(255, 215, 0, 0.4)';
-                    };
-
-                    albumBtn.onclick = () => window.switchView('album');
-
-                    // Insert after name (before meta, or just append)
-                    // Structure: h1, div.player-meta. 
-                    // Let's insert after h1 to be "next to" or "under" name but before stats
-                    const nameEl = container.querySelector('#profName');
-                    if (nameEl) {
-                        nameEl.style.display = 'inline-block'; // Allow sitting beside?
-                        // Actually, let's just append to container, it will sit below name, above meta or below meta
-                        // User said "al lado". 
-                        // Creating a wrapper for Name + Button could work.
-                        // Simple approach: Insert before player-meta
-                        const meta = container.querySelector('.player-meta');
-                        if (meta) container.insertBefore(albumBtn, meta);
-                        else container.appendChild(albumBtn);
-                    } else {
-                        container.appendChild(albumBtn);
-                    }
+                    container.appendChild(albumBtn);
                 }
-                albumBtn.classList.remove('hidden');
             }
-        } catch (e) { console.error("Error adding album button:", e); }
+        } catch (e) {
+            console.error("Error adding album button:", e);
+        }
     };
 
 
@@ -2195,7 +2195,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const att = attendance[currentTeam]?.[p.name] || {};
             const count = Object.values(att).filter(v => v === true).length;
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td><strong>${p.name}</strong></td><td><span class="att-count-badge">${count}</span> Sesiones</td><td class="admin-only hidden"></td>`;
+            tr.innerHTML = `< td > <strong>${p.name}</strong></td ><td><span class="att-count-badge">${count}</span> Sesiones</td><td class="admin-only hidden"></td>`;
             list.appendChild(tr);
         });
         updateAuthUI();
@@ -2221,7 +2221,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.querySelectorAll('.sidebar-content').forEach(c => c.classList.remove('active', 'hidden'));
         document.querySelectorAll('.sidebar-content').forEach(c => c.classList.add('hidden'));
 
-        const btn = document.querySelector(`.sidebar-tab[onclick*="${tab}"]`);
+        const btn = document.querySelector(`.sidebar - tab[onclick *= "${tab}"]`);
         if (btn) btn.classList.add('active');
 
         const content = getEl(tab === 'players' ? 'builderTabPlayers' : 'builderTabPlays');
@@ -2322,8 +2322,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (isNaN(x) || isNaN(y)) return; // Safety check
 
-        draggedToken.style.left = `${x}%`;
-        draggedToken.style.top = `${y}%`;
+        draggedToken.style.left = `${x}% `;
+        draggedToken.style.top = `${y}% `;
     });
 
     window.addEventListener('mouseup', async () => {
@@ -2462,13 +2462,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     card.title = p.name; // Tooltip on hover
 
                     // Inner "Chapa" look similar to pitch tokens
-                    card.innerHTML = `<div class="card-inner">${p.number}</div>`;
+                    card.innerHTML = `< div class="card-inner" > ${p.number}</div > `;
 
                     card.onclick = () => window.addPlayerToPitch(p);
                     builderList.appendChild(card);
                 });
             } else {
-                builderList.innerHTML = `<p style="opacity:0.5; text-align:center; padding:20px;">No hay jugadores en la plantilla</p>`;
+                builderList.innerHTML = `< p style = "opacity:0.5; text-align:center; padding:20px;" > No hay jugadores en la plantilla</p > `;
             }
         }
 
@@ -2479,19 +2479,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             plays.forEach(p => {
                 const item = document.createElement('div');
-                item.className = `saved-play-item ${p.id === currentPlayId ? 'active' : ''}`;
+                item.className = `saved - play - item ${p.id === currentPlayId ? 'active' : ''} `;
                 item.onclick = () => window.loadPlay(p.id);
 
                 let deleteBtn = '';
                 if (isAdmin) {
-                    deleteBtn = `<i class="ph-bold ph-trash text-red" onclick="window.deletePlay(event, '${p.id}')" style="padding:5px; cursor:pointer;"></i>`;
+                    deleteBtn = `< i class="ph-bold ph-trash text-red" onclick = "window.deletePlay(event, '${p.id}')" style = "padding:5px; cursor:pointer;" ></i > `;
                 }
 
                 item.innerHTML = `
-                    <div>
+                    < div >
                         <span class="play-name">${p.name}</span>
                         <span class="play-date">${new Date(parseInt(p.id) || Date.now()).toLocaleDateString()}</span>
-                    </div>
+                    </div >
                     ${deleteBtn}
                 `;
                 savedList.appendChild(item);
@@ -2535,7 +2535,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         posArr.forEach((p, idx) => {
             const div = document.createElement('div'); div.className = 'pitch-player';
-            div.style.top = `${p.t}%`; div.style.left = `${p.l}%`;
+            div.style.top = `${p.t}% `; div.style.left = `${p.l}% `;
             const dot = document.createElement('div'); dot.className = 'player-dot'; dot.textContent = p.n;
             const nameLabel = document.createElement('div'); nameLabel.className = 'player-name-label';
             nameLabel.textContent = currentLineup[idx]?.name || 'Seleccionar';
@@ -2551,7 +2551,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         list.innerHTML = '<div class="selection-item clear" onclick="window.selectPlayerForLineup(' + idx + ', \'\', \'Seleccionar\')">Vacío</div>';
         (savedSquadData[currentTeam] || []).forEach(p => {
             const div = document.createElement('div'); div.className = 'selection-item';
-            div.innerHTML = `<strong>${p.number}</strong> ${p.name}`;
+            div.innerHTML = `< strong > ${p.number}</strong > ${p.name} `;
             div.onclick = () => window.selectPlayerForLineup(idx, p.name, label);
             list.appendChild(div);
         });
@@ -2626,30 +2626,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         const content = getEl('eventDetailBody');
 
         content.innerHTML = `
-            <div style="text-align:center; padding-bottom:15px; border-bottom:1px solid var(--card-border); margin-bottom:15px;">
+                    < div style = "text-align:center; padding-bottom:15px; border-bottom:1px solid var(--card-border); margin-bottom:15px;" >
                 <h2 style="font-size:24px; color:var(--primary-accent); margin-bottom:5px;">⚽ ${event.opponent}</h2>
                 <div style="display:flex; justify-content:center; gap:15px; color:white; font-size:14px; opacity:0.8;">
                     <span><i class="ph ph-calendar"></i> ${event.date}</span>
                     ${event.time ? `<span><i class="ph ph-clock"></i> ${event.time}</span>` : ''}
                 </div>
-            </div>
-            <div style="display:grid; gap:12px;">
-                <div class="glass-panel" style="padding:15px; display:flex; align-items:center; gap:12px;">
-                    <i class="ph-duotone ph-phone" style="font-size:20px; color:var(--primary-accent);"></i>
-                    <div>
-                        <p style="font-size:10px; color:var(--text-muted); text-transform:uppercase;">Teléfono Contacto</p>
-                        <p>${event.phone || 'No disponible'}</p>
-                    </div>
-                </div>
-                ${event.phone ? `
+            </div >
+                    <div style="display:grid; gap:12px;">
+                        <div class="glass-panel" style="padding:15px; display:flex; align-items:center; gap:12px;">
+                            <i class="ph-duotone ph-phone" style="font-size:20px; color:var(--primary-accent);"></i>
+                            <div>
+                                <p style="font-size:10px; color:var(--text-muted); text-transform:uppercase;">Teléfono Contacto</p>
+                                <p>${event.phone || 'No disponible'}</p>
+                            </div>
+                        </div>
+                        ${event.phone ? `
                 <a href="https://wa.me/${event.phone.replace(/\s+/g, '').replace(/^\+/, '')}" target="_blank" class="action-btn primary" style="justify-content:center; background:#25D366; border-color:#25D366;">
                     <i class="ph ph-whatsapp-logo"></i> Whatsapp
                 </a>` : ''}
-                <button onclick="window.deleteCalendarEvent(${event.id})" class="action-btn secondary small admin-only" style="margin-top:10px; color:#ff4757; border-color:#ff4757;">
-                    <i class="ph ph-trash"></i> Eliminar Evento
-                </button>
-            </div>
-        `;
+                        <button onclick="window.deleteCalendarEvent(${event.id})" class="action-btn secondary small admin-only" style="margin-top:10px; color:#ff4757; border-color:#ff4757;">
+                            <i class="ph ph-trash"></i> Eliminar Evento
+                        </button>
+                    </div>
+                `;
         // Ensure admin buttons are visible if user is admin
         updateAuthUI();
         modal.classList.remove('hidden');
@@ -2669,7 +2669,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const month = calendarCurrentDate.getMonth();
 
         const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-        monthYearDisplay.textContent = `${monthNames[month]} ${year}`;
+        monthYearDisplay.textContent = `${monthNames[month]} ${year} `;
 
         const firstDay = new Date(year, month, 1);
         const lastDay = new Date(year, month + 1, 0);
@@ -2689,7 +2689,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         for (let d = 1; d <= daysInMonth; d++) {
             const cell = document.createElement('div');
             cell.className = 'calendar-day';
-            cell.innerHTML = `<span class="day-number">${d}</span>`;
+            cell.innerHTML = `< span class="day-number" > ${d}</span > `;
 
             const currentDayDate = new Date(year, month, d);
             const eventsForDay = events.filter(e => {
@@ -2705,7 +2705,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     eventDiv.className = 'calendar-event';
                     eventDiv.onclick = (e) => { e.stopPropagation(); window.showEventDetails(event); };
                     eventDiv.style.cursor = 'pointer';
-                    eventDiv.innerHTML = `<span>vs ${event.opponent}</span>`;
+                    eventDiv.innerHTML = `< span > vs ${event.opponent}</span > `;
                     eventList.appendChild(eventDiv);
                 });
                 cell.appendChild(eventList);
@@ -2797,7 +2797,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             card.onmouseout = () => card.style.transform = 'translateY(0)';
 
             card.innerHTML = `
-                <div style="position:absolute; top:0; left:0; width:4px; height:100%; background:${dangerColor}"></div>
+                    < div style = "position:absolute; top:0; left:0; width:4px; height:100%; background:${dangerColor}" ></div >
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:15px; padding-left:10px;">
                     <h3 style="margin:0; font-size:18px;">${r.name}</h3>
                     <span style="background:${dangerColor}20; color:${dangerColor}; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:800; text-transform:uppercase; border:1px solid ${dangerColor}40;">
@@ -2815,13 +2815,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); margin-bottom:5px; font-weight:700;">Análisis Táctico</div>
                         <p style="font-size:13px; line-height:1.4; color:rgba(255,255,255,0.8); white-space:pre-wrap;">${r.analysis}</p>
                     </div>
-                ` : ''}
+                ` : ''
+                }
 
-                <button onclick="window.deleteRival(${r.id})" class="admin-only hidden action-btn secondary small" 
+                <button onclick="window.deleteRival(${r.id})" class="admin-only hidden action-btn secondary small"
                     style="margin-top:15px; width:100%; border-color:#ff475750; color:#ff4757;">
                     <i class="ph ph-trash"></i> Eliminar
                 </button>
-            `;
+                `;
             grid.appendChild(card);
         });
         updateAuthUI();
@@ -2889,8 +2890,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Simplified structure as requested by user
             item.innerHTML = `
-                <img src="${p.url}" alt="${p.title || 'Foto'}" loading="lazy">
-            `;
+                    < img src = "${p.url}" alt = "${p.title || 'Foto'}" loading = "lazy" >
+                        `;
 
             // Click to open lightbox
             item.onclick = () => {
@@ -3121,7 +3122,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         resetList.innerHTML = '<p style="padding:10px; opacity:0.5;">Cargando jugadores...</p>';
 
         try {
-            const res = await fetch(`/api/club/${window.currentClubId}/users`);
+            const res = await fetch(`/ api / club / ${window.currentClubId}/users`);
             const users = await res.json();
 
             resetList.innerHTML = '';
@@ -4319,32 +4320,37 @@ document.addEventListener('DOMContentLoaded', async () => {
         const albumOwner = targetUser || window.viewingAlbumUser || currentUser;
         window.viewingAlbumUser = albumOwner; // Store for persistence
 
-        // Show "back to my album" button if viewing someone else's
-        const backBtn = getEl('backToMyAlbumBtn');
+        // Show "back to profile" button if viewing someone else's
+        const backBtn = getEl('albumBackBtn');
         if (backBtn) {
             if (albumOwner && albumOwner !== currentUser) {
-                backBtn.classList.remove('hidden');
+                backBtn.style.display = 'flex';
                 backBtn.onclick = () => {
                     window.viewingAlbumUser = null;
-                    window.initAlbum();
+                    if (window.viewPlayerProfile) window.viewPlayerProfile(albumOwner);
+                    else window.switchView('perfil');
                 };
-                // Update header to show whose album
-                const albumTitle = getEl('albumOwnerTitle');
-                if (albumTitle) albumTitle.textContent = `Álbum de ${albumOwner}`;
-
-                // Hide personal actions for visitors
-                if (getEl('openPackBtn')) getEl('openPackBtn').style.display = 'none';
-                if (getEl('coinDisplayContainer')) getEl('coinDisplayContainer').style.display = 'none';
             } else {
-                backBtn.classList.add('hidden');
-                const albumTitle = getEl('albumOwnerTitle');
-                if (albumTitle) albumTitle.textContent = 'Mi Álbum';
-
-                // Restore personal actions
-                if (getEl('openPackBtn')) getEl('openPackBtn').style.display = '';
-                if (getEl('coinDisplayContainer')) getEl('coinDisplayContainer').style.display = '';
-                window.updateCoinDisplay(); // Ensure count is refreshed
+                backBtn.style.display = 'none';
             }
+        }
+
+        // Update header/title if elements exist
+        const albumTitle = getEl('albumOwnerTitle');
+        if (albumTitle) {
+            albumTitle.textContent = (albumOwner === currentUser) ? 'Mi Álbum' : `Álbum de ${albumOwner}`;
+        }
+
+        // Hide personal actions for visitors
+        const openPackBtn = getEl('openPackBtn');
+        const coinContainer = getEl('coinDisplayContainer');
+        if (albumOwner && albumOwner !== currentUser) {
+            if (openPackBtn) openPackBtn.style.display = 'none';
+            if (coinContainer) coinContainer.style.display = 'none';
+        } else {
+            if (openPackBtn) openPackBtn.style.display = '';
+            if (coinContainer) coinContainer.style.display = '';
+            window.updateCoinDisplay();
         }
 
         // Ensure collections object exists in global data
@@ -5074,99 +5080,135 @@ window.switchSATab = function (tab) {
     }
 };
 
-// Render Users List (Super Admin)
-window.renderSAUsersList = function () {
+// Render Users List (Super Admin - Neon DB Version)
+window.renderSAUsersList = async function () {
     const list = document.getElementById('saUsersList');
-    const search = document.getElementById('saUserSearch').value.toLowerCase();
+    const searchInput = document.getElementById('saUserSearch');
+    const search = searchInput ? searchInput.value.toLowerCase() : '';
     if (!list) return;
 
-    list.innerHTML = '';
-    const users = registeredUsers || [];
-    const squad = savedSquadData.main || [];
-    const map = new Map();
+    list.innerHTML = '<div style="text-align:center; padding:20px; color:#aaa;"><i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i> Cargando usuarios...</div>';
 
-    // 1. Squad
-    squad.forEach(p => {
-        const key = p.name.toLowerCase();
-        if (!map.has(key)) map.set(key, { name: p.name, inSquad: true, isRegistered: false, userObj: null });
-        else map.get(key).inSquad = true;
-    });
+    try {
+        const response = await fetch('/api/admin/users');
+        const users = await response.json();
 
-    // 2. Users
-    users.forEach(u => {
-        const name = u.user || u.username;
-        const key = name.toLowerCase();
-        if (!map.has(key)) map.set(key, { name: name, inSquad: false, isRegistered: true, userObj: u });
-        else {
-            const entry = map.get(key);
-            entry.isRegistered = true;
-            entry.userObj = u;
+        const filtered = users.filter(u =>
+            (u.username || '').toLowerCase().includes(search) ||
+            (u.club_name || '').toLowerCase().includes(search)
+        );
+
+        if (filtered.length === 0) {
+            list.innerHTML = '<div style="text-align:center; color:#ccc; padding:20px;">No hay usuarios registrados</div>';
+            return;
         }
-    });
 
-    const filtered = Array.from(map.values()).filter(item =>
-        item.name.toLowerCase().includes(search)
-    );
+        list.innerHTML = '';
+        filtered.forEach(u => {
+            const card = document.createElement('div');
+            card.className = 'sa-user-card glass-panel';
+            card.style.display = 'flex';
+            card.style.flexDirection = 'column';
+            card.style.padding = '12px';
+            card.style.gap = '10px';
+            card.style.border = '1px solid rgba(255,255,255,0.05)';
 
-    if (filtered.length === 0) {
-        list.innerHTML = '<div style="text-align:center; color:#ccc; padding:20px;">No hay resultados</div>';
-        return;
+            card.innerHTML = `
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <div class="user-avatar-sm" style="width:35px; height:35px; background:var(--primary-accent); border-radius:50%; display:flex; align-items:center; justify-content:center;">
+                            <i class="ph-bold ph-user" style="color:white;"></i>
+                        </div>
+                        <div>
+                            <div style="font-weight:bold; color:white; font-size:14px;">${u.username}</div>
+                            <div style="font-size:11px; color:#aaa;">Equipo: <span style="color:var(--primary-accent)">${u.club_name}</span></div>
+                        </div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div style="font-size:14px; color:#f1c40f; font-weight:bold; display:flex; align-items:center; gap:4px; justify-content:flex-end;">
+                            <i class="ph-fill ph-coins"></i> ${u.sport_coins || 0}
+                        </div>
+                        <div style="font-size:10px; color:#666;">Sport Coins</div>
+                    </div>
+                </div>
+                
+                <div style="display:flex; align-items:center; gap:8px; background:rgba(255,255,255,0.03); padding:8px; border-radius:8px;">
+                    <span style="font-size:11px; color:#aaa; flex-shrink:0;">Dar Monedas:</span>
+                    <input type="number" id="coinsInput_${u.id}" value="100" class="glass-input" style="width:70px; padding:4px 8px; font-size:12px; height:28px;">
+                    <button onclick="window.giveSportCoins('${u.id}')" class="action-btn success small" style="height:28px; padding:0 10px; font-size:11px;">
+                        <i class="ph-bold ph-plus"></i> Dar
+                    </button>
+                    <div style="margin-left:auto; display:flex; gap:5px;">
+                        <button onclick="window.editUserPassword('${u.id}', '${u.username}')" class="action-btn secondary small circle" style="color:#00d2ff; border-color:rgba(0,210,255,0.3);"><i class="ph-bold ph-pencil"></i></button>
+                        ${!u.is_admin ? `<button onclick="window.deleteUserById('${u.id}', '${u.username}')" class="action-btn secondary small circle" style="color:#ff4757; border-color:rgba(255,71,87,0.3);"><i class="ph-bold ph-trash"></i></button>` : ''}
+                    </div>
+                </div>
+            `;
+            list.appendChild(card);
+        });
+    } catch (err) {
+        console.error('Error loading users:', err);
+        list.innerHTML = '<div style="text-align:center; color:#ff4757; padding:20px;">Error al conectar con la DB</div>';
     }
+};
 
-    filtered.forEach(item => {
-        const name = item.name;
-        const u = item.userObj;
+window.giveSportCoins = async function (userId) {
+    const input = document.getElementById(`coinsInput_${userId}`);
+    const amount = parseInt(input.value);
+    if (isNaN(amount) || amount === 0) return;
 
-        let badge = '';
-        if (item.inSquad && item.isRegistered) {
-            badge = '<span style="background:rgba(0,255,128,0.2); color:#00ff80; padding:2px 8px; border-radius:10px; font-size:10px; border:1px solid rgba(0,255,128,0.3);">✅ Vinculado</span>';
-        } else if (item.isRegistered) {
-            badge = '<span style="background:rgba(0,210,255,0.2); color:#00d2ff; padding:2px 8px; border-radius:10px; font-size:10px; border:1px solid rgba(0,210,255,0.3);">👤 Solo Usuario</span>';
-        } else if (item.inSquad) {
-            badge = '<span style="background:rgba(255,159,67,0.2); color:#ff9f43; padding:2px 8px; border-radius:10px; font-size:10px; border:1px solid rgba(255,159,67,0.3);">⚽ Solo Plantilla</span>';
-        }
-
-        const pass = u ? (u.pass || '****') : '-';
-        const isAdmin = u && u.isAdmin;
-
-        const card = document.createElement('div');
-        card.className = 'sa-user-card glass-panel';
-        card.style.display = 'flex';
-        card.style.alignItems = 'center';
-        card.style.justifyContent = 'space-between';
-        card.style.padding = '10px';
-
-        let actions = '';
-        if (item.isRegistered) {
-            actions = `
-                <div style="display:flex; gap:5px;">
-                    <button onclick="window.editUser('${name}')" class="action-btn secondary small circle" style="color:#00d2ff; border-color:rgba(0,210,255,0.3);"><i class="ph-bold ph-pencil"></i></button>
-                    ${!isAdmin ? `<button onclick="window.deleteUser('${name}')" class="action-btn secondary small circle" style="color:#ff4757; border-color:rgba(255,71,87,0.3);"><i class="ph-bold ph-trash"></i></button>` : ''}
-                </div>
-             `;
+    try {
+        const res = await fetch(`/api/admin/users/${userId}/coins`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ amount })
+        });
+        if (res.ok) {
+            window.renderSAUsersList();
         } else {
-            actions = `<div style="opacity:0.5; font-size:10px; color:#aaa;">(No registrado)</div>`;
+            alert('Error al actualizar monedas');
         }
+    } catch (err) {
+        console.error(err);
+        alert('Error de conexión');
+    }
+};
 
-        card.innerHTML = `
-            <div style="display:flex; align-items:center; gap:10px;">
-                <div class="user-avatar-sm" style="width:30px; height:30px; background:${item.inSquad ? 'var(--primary-accent)' : '#555'}; border-radius:50%; display:flex; align-items:center; justify-content:center;">
-                    <i class="ph-bold ${item.isRegistered ? 'ph-user' : 'ph-t-shirt'}" style="color:white;"></i>
-                </div>
-                <div>
-                    <div style="display:flex; align-items:center; gap:5px;">
-                        <span style="font-weight:bold; color:white;">${name}</span>
-                        ${badge}
-                    </div>
-                    <div style="font-size:11px; color:#aaa;">
-                        ${item.isRegistered ? `Pass: ${pass} ${isAdmin ? '<span style="color:#ffd700;">(Admin)</span>' : ''}` : 'Jugador en plantilla'}
-                    </div>
-                </div>
-            </div>
-            ${actions}
-        `;
-        list.appendChild(card);
-    });
+window.editUserPassword = async function (userId, username) {
+    const newPass = prompt(`Nueva contraseña para ${username}:`);
+    if (!newPass) return;
+
+    try {
+        const res = await fetch(`/api/auth/reset-password`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                userId, // We can add userId support to this endpoint or use username + club context
+                username,
+                newPassword: newPass,
+                // We'll update the endpoint to use ID if provided
+                useId: true
+            })
+        });
+        if (res.ok) alert('Contraseña actualizada');
+        else alert('Error al actualizar');
+    } catch (err) {
+        console.error(err);
+        alert('Error de conexión');
+    }
+};
+
+window.deleteUserById = async function (userId, username) {
+    if (!confirm(`¿Eliminar permanentemente a ${username}?`)) return;
+
+    try {
+        const res = await fetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
+        if (res.ok) window.renderSAUsersList();
+        else alert('Error al eliminar');
+    } catch (err) {
+        console.error(err);
+        alert('Error de conexión');
+    }
 };
 
 // --- DATA RESCUE TOOL ---

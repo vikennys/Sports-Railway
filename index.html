@@ -510,7 +510,7 @@
         <div id="perfilView" class="view-container hidden">
             <section class="profile-section">
                 <div class="section-header" style="justify-content: center;">
-                    <h2>Mi Perfil de Jugador</h2>
+                    <h2 id="profileViewTitle">Perfil de Jugador</h2>
                 </div>
 
                 <div class="profile-layout">
@@ -636,6 +636,11 @@
         <div id="albumView" class="view-container hidden">
             <!-- Header with Stats -->
             <div class="album-header">
+                <button id="albumBackBtn" class="circle-btn"
+                    style="margin-right:15px; background:rgba(255,255,255,0.1); color:white; border:none; width:40px; height:40px; border-radius:50%; align-items:center; justify-content:center; display:none;"
+                    onclick="window.switchView('perfil')">
+                    <i class="ph-bold ph-arrow-left"></i>
+                </button>
                 <div class="album-stats">
                     <div class="album-stat-item">
                         <span class="album-stat-value" id="albumTotalCount">0</span>
@@ -1726,11 +1731,6 @@
                             <input type="text" id="saUserSearch" placeholder="Buscar usuario..." class="glass-input"
                                 style="width:100%;">
                         </div>
-                        <button onclick="window.rescueLegacyData()" class="action-btn warning small"
-                            title="Recuperar datos antiguos"
-                            style="background: rgba(255, 159, 67, 0.2); color: #ff9f43; border: 1px solid #ff9f43;">
-                            <i class="ph-bold ph-life-buoy"></i>
-                        </button>
                     </div>
                     <div id="saUsersList"
                         style="max-height:400px; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">
