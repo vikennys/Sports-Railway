@@ -245,6 +245,30 @@ app.delete('/api/admin/teams/:slug', async (req, res) => {
     }
 });
 
+// Update Attendance (No Admin Required - Players can update their own attendance)
+app.put('/api/club/:id/attendance', async (req, res) => {
+    const { id } = req.params;
+    const { attendance } = req.body;
+
+    if (!attendance) {
+        return res.status(400).json({ error: 'Attendance data required' });
+    }
+
+    try {
+        // Merge attendance into the config JSONB field
+        await pool.query(`
+            UPDATE clubs 
+            SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object('attendance', $1::jsonb)
+            WHERE id = $2
+        `, [JSON.stringify(attendance), id]);
+
+        res.json({ success: true });
+    } catch (e) {
+        console.error("Error saving attendance:", e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // Update Club Branding
 app.put('/api/club/:id', requireAdmin, async (req, res) => {
     const { id } = req.params;

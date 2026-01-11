@@ -1799,6 +1799,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Attendance ---
+    // Dedicated function to save attendance (uses endpoint without admin auth)
+    window.saveAttendanceData = async function () {
+        if (!window.currentClubId) return;
+        try {
+            const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ attendance })
+            });
+            if (!res.ok) throw new Error("Error saving attendance");
+            console.log("✅ Asistencia guardada correctamente");
+        } catch (e) {
+            console.error("❌ Error guardando asistencia:", e);
+        }
+    }
+
     window.toggleAttendance = function (name, day) {
         const isAdmin = window.isAdminCheck();
         if (!isAdmin && currentUser !== name) return;
@@ -1812,8 +1828,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Update UI immediately (optimistic update)
         renderAttendance();
 
-        // Save in background without waiting
-        saveData();
+        // Save attendance using dedicated endpoint (no admin required)
+        window.saveAttendanceData();
     };
 
     function renderStats() {
@@ -2168,16 +2184,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                         box-shadow: 0 4px 15px rgba(255, 215, 0, 0.4);
                     `;
                     albumBtn.innerHTML = '<i class="ph-fill ph-package"></i> VER ÁLBUM';
-                    albumBtn.onclick = () => {
-                        window.initAlbum(targetUser);
-                        window.switchView('album');
-                    };
                     infoPanel.appendChild(albumBtn);
                 }
                 // Always ensure it's pointing to the correct user
                 albumBtn.onclick = () => {
-                    window.initAlbum(targetUser);
-                    window.switchView('album');
+                    // Initialize album for target user
+                    if (window.initAlbum) window.initAlbum(targetUser);
+
+                    // Navigate to album view by clicking the nav button
+                    const albumNavBtn = document.querySelector('.sub-nav-btn[data-view="album"]');
+                    if (albumNavBtn) {
+                        albumNavBtn.click();
+                    } else {
+                        // Fallback: manually switch views
+                        document.querySelectorAll('.view-container').forEach(v => v.classList.add('hidden'));
+                        const albumView = document.getElementById('albumView');
+                        if (albumView) albumView.classList.remove('hidden');
+                    }
                 };
             }
         } catch (e) { console.error("Error adding album button:", e); }
@@ -3498,7 +3521,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const incomplete = days.some(d => userAtt[d] === undefined || userAtt[d] === null);
                 if (incomplete) return alert('⚠️ Por favor completa tu asistencia de Domingo a Jueves (✔/✖/➖) antes de confirmar.');
                 try {
-                    await saveData();
+                    await window.saveAttendanceData();
                     alert('✅ Asistencia confirmada y guardada correctamente.');
                 } catch (err) {
                     console.error(err);
