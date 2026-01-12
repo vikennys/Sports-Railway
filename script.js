@@ -571,6 +571,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // Init Call
+    window.initSaaS = initSaaS; // Expose to window for external calls
     setTimeout(initSaaS, 100); // Small delay to let DOM ready
 
     // --- NEWS & LIVE HUB LOGIC ---
