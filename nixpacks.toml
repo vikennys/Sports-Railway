@@ -1,11 +1,14 @@
+# Railway Nixpacks Configuration
+# This ensures the build step runs before deploy
+
 [phases.setup]
 nixPkgs = ["nodejs_18"]
 
 [phases.install]
-cmds = ["npm ci --include=dev"]
+cmds = ["npm install --include=dev"]
 
 [phases.build]
-cmds = ["node build.js"]
+cmds = ["npm run build:local"]
 
 [start]
 cmd = "node dist/server.js"
