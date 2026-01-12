@@ -4,6 +4,8 @@ import bcrypt from 'bcrypt';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
+import { body, param, validationResult } from 'express-validator';
+import helmet from 'helmet';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -65,6 +67,13 @@ const apiLimiter = rateLimit({
 
 // Middleware
 app.set('trust proxy', 1); // Trust first proxy (Railway uses reverse proxy)
+
+// Security Headers (Helmet)
+app.use(helmet({
+    contentSecurityPolicy: false, // Disable CSP (would break inline scripts)
+    crossOriginEmbedderPolicy: false // Allow embedding external content
+}));
+
 app.use(express.json({ limit: '50mb' }));
 app.use('/api/', apiLimiter); // Apply general limit to all API routes
 
@@ -175,8 +184,36 @@ async function getClubId(slug) {
     return res.rows.length > 0 ? res.rows[0].id : null;
 }
 
+// --- VALIDATION HELPER ---
+const validate = (req, res, next) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+    }
+    next();
+};
+
+// Common validation rules
+const authValidation = {
+    signup: [
+        body('slug').trim().notEmpty().withMessage('Slug requerido').escape(),
+        body('user').trim().isLength({ min: 3, max: 30 }).withMessage('Usuario: 3-30 caracteres').escape(),
+        body('password').isLength({ min: 6 }).withMessage('Contraseña: mínimo 6 caracteres')
+    ],
+    login: [
+        body('slug').trim().notEmpty().withMessage('Slug requerido').escape(),
+        body('password').notEmpty().withMessage('Contraseña requerida')
+    ],
+    changePassword: [
+        body('slug').trim().notEmpty().escape(),
+        body('username').trim().notEmpty().escape(),
+        body('oldPassword').notEmpty(),
+        body('newPassword').isLength({ min: 6 }).withMessage('Nueva contraseña: mínimo 6 caracteres')
+    ]
+};
+
 // --- AUTH (SaaS) ---
-app.post('/api/auth/signup', authLimiter, async (req, res) => {
+app.post('/api/auth/signup', authLimiter, authValidation.signup, validate, async (req, res) => {
     const { slug, user, password } = req.body;
     try {
         const clubId = await getClubId(slug);
@@ -222,8 +259,11 @@ async function requireAdmin(req, res, next) {
 
     try {
         const result = await pool.query('SELECT admin_password FROM clubs WHERE slug = $1', [slug]);
-        if (result.rows.length > 0 && result.rows[0].admin_password === adminPass) {
-            return next();
+        if (result.rows.length > 0) {
+            const validAdminPass = await bcrypt.compare(adminPass, result.rows[0].admin_password);
+            if (validAdminPass) {
+                return next();
+            }
         }
         res.status(403).json({ error: 'No autorizado para este equipo' });
     } catch (e) {
@@ -301,9 +341,11 @@ app.post('/api/admin/create-team', async (req, res) => {
     if (superSecret !== SUPER_ADMIN_PASSWORD) return res.status(403).json({ error: 'Unauthorized' });
 
     try {
+        // Hash the admin password before storing
+        const hashedAdminPass = await bcrypt.hash(password, 10);
         await pool.query(`
             INSERT INTO clubs(slug, name, admin_password) VALUES($1, $2, $3)
-            `, [slug, name, password]);
+            `, [slug, name, hashedAdminPass]);
         res.json({ success: true, slug });
     } catch (e) {
         res.status(400).json({ error: 'Error creating club' });
@@ -318,7 +360,8 @@ app.put('/api/admin/teams/:slug', async (req, res) => {
 
     try {
         if (password) {
-            await pool.query('UPDATE clubs SET name = $1, admin_password = $2 WHERE slug = $3', [name, password, slug]);
+            const hashedAdminPass = await bcrypt.hash(password, 10);
+            await pool.query('UPDATE clubs SET name = $1, admin_password = $2 WHERE slug = $3', [name, hashedAdminPass, slug]);
         } else {
             await pool.query('UPDATE clubs SET name = $1 WHERE slug = $2', [name, slug]);
         }
@@ -478,7 +521,7 @@ app.post('/api/tactics', requireAdmin, async (req, res) => {
 });
 
 // --- AUTH (Updated for Clubs Table) ---
-app.post('/api/auth/login', authLimiter, async (req, res) => {
+app.post('/api/auth/login', authLimiter, authValidation.login, validate, async (req, res) => {
     if (!pool) return res.status(503).json({ error: 'DB not configured' });
     const { slug, password, user } = req.body; // user is optional for admin login
 
@@ -489,8 +532,11 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
         // 1. Check if it's an Admin Login (only password provided + slug)
         if (!user || user.toLowerCase() === 'admin' || user.toLowerCase() === 'administrador') {
             const result = await pool.query('SELECT admin_password FROM clubs WHERE slug = $1', [slug]);
-            if (result.rows.length > 0 && result.rows[0].admin_password === password) {
-                return res.json({ success: true, method: 'database', role: 'admin' });
+            if (result.rows.length > 0 && result.rows[0].admin_password) {
+                const validAdminPass = await bcrypt.compare(password, result.rows[0].admin_password);
+                if (validAdminPass) {
+                    return res.json({ success: true, method: 'database', role: 'admin' });
+                }
             }
         }
 
@@ -517,7 +563,7 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
 });
 
 // PUT /api/auth/change-password - Change user password
-app.put('/api/auth/change-password', passwordResetLimiter, async (req, res) => {
+app.put('/api/auth/change-password', passwordResetLimiter, authValidation.changePassword, validate, async (req, res) => {
     const { username, oldPassword, newPassword, slug } = req.body;
     try {
         const clubId = await getClubId(slug);
@@ -682,6 +728,48 @@ app.post('/api/admin/migrate-passwords', requireSuperAdmin, async (req, res) => 
             success: true,
             migrated: successCount,
             total: usersToMigrate.length,
+            errors: errors.length > 0 ? errors : undefined
+        });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// POST /api/admin/migrate-admin-passwords - Migrate club admin passwords to bcrypt (Super Admin)
+app.post('/api/admin/migrate-admin-passwords', requireSuperAdmin, async (req, res) => {
+    try {
+        // Get all clubs with plaintext passwords (not starting with $2b$)
+        const result = await pool.query(`
+            SELECT id, slug, admin_password FROM clubs 
+            WHERE admin_password NOT LIKE '$2b$%' AND admin_password IS NOT NULL
+        `);
+
+        const clubsToMigrate = result.rows;
+
+        if (clubsToMigrate.length === 0) {
+            return res.json({ success: true, message: 'All admin passwords already hashed', migrated: 0 });
+        }
+
+        let successCount = 0;
+        const errors = [];
+
+        for (const club of clubsToMigrate) {
+            try {
+                const hashedPassword = await bcrypt.hash(club.admin_password, 10);
+                await pool.query(
+                    'UPDATE clubs SET admin_password = $1 WHERE id = $2',
+                    [hashedPassword, club.id]
+                );
+                successCount++;
+            } catch (err) {
+                errors.push({ slug: club.slug, error: err.message });
+            }
+        }
+
+        res.json({
+            success: true,
+            migrated: successCount,
+            total: clubsToMigrate.length,
             errors: errors.length > 0 ? errors : undefined
         });
     } catch (e) {
