@@ -4746,7 +4746,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.editSticker = (id) => {
-        const s = stickersDB.find(st => st.id === id);
+        const s = (window.stickersDB || []).find(st => st.id === id);
         if (!s) return;
         getEl('stkId').value = s.id;
         getEl('stkName').value = s.name;
@@ -4765,9 +4765,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.deleteSticker = async (id) => {
         if (!confirm("¿Seguro que quieres eliminar este cromo? Esto lo borrará de TODOS los usuarios.")) return;
 
-        // 1. Remove from DB
-        stickersDB = stickersDB.filter(s => s.id !== id);
-        window.stickersDB = stickersDB; // Sync for saving
+        // 1. Remove from DB (use window.stickersDB directly)
+        if (!window.stickersDB) window.stickersDB = [];
+        window.stickersDB = window.stickersDB.filter(s => s.id !== id);
+        // Also update local reference if it exists
+        if (typeof stickersDB !== 'undefined') stickersDB = window.stickersDB;
 
         // 2. Remove from ALL collections (Expensive operation but necessary)
         if (window.savedData && window.savedData.collections) {
@@ -4809,25 +4811,35 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
+        // Ensure stickersDB exists on window
+        if (!window.stickersDB) window.stickersDB = [];
+
         if (id) {
             // Update existing sticker
-            const idx = stickersDB.findIndex(s => s.id === id);
+            const idx = window.stickersDB.findIndex(s => s.id === id);
             if (idx !== -1) {
-                stickersDB[idx] = { ...stickersDB[idx], name, number, type, rarity, section, image };
+                window.stickersDB[idx] = { ...window.stickersDB[idx], name, number, type, rarity, section, image };
             }
         } else {
             // Create new sticker
             const newId = 'stk_' + Date.now();
-            stickersDB.push({ id: newId, name, number, type, rarity, section, image });
+            window.stickersDB.push({ id: newId, name, number, type, rarity, section, image });
         }
 
-        // Sync for saving
-        window.stickersDB = stickersDB;
+        // Also update local stickersDB if it exists in this scope
+        if (typeof stickersDB !== 'undefined') {
+            stickersDB = window.stickersDB;
+        }
 
-        // Save and close
-        await saveData();
-        window.closeStickerEditor();
-        alert(id ? 'Cromo actualizado.' : 'Cromo creado.');
+        // Save to backend
+        try {
+            await saveData();
+            window.closeStickerEditor();
+            alert(id ? 'Cromo actualizado.' : 'Cromo creado.');
+        } catch (e) {
+            console.error('Error guardando cromo:', e);
+            alert('Error al guardar el cromo. Intenta de nuevo.');
+        }
     };
 
     // --- SPORT COINS HELPERS ---
