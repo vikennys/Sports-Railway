@@ -4793,6 +4793,43 @@ document.addEventListener('DOMContentLoaded', async () => {
             div.innerHTML = '<span style="opacity:0.5; font-size:12px;">Vista Previa</span>';
         }
     };
+
+    // Save sticker (create or update)
+    window.saveSticker = async () => {
+        const id = getEl('stkId').value;
+        const name = getEl('stkName').value.trim();
+        const number = parseInt(getEl('stkNumber').value) || 0;
+        const type = getEl('stkType').value;
+        const rarity = getEl('stkRarity').value;
+        const section = getEl('stkSection').value;
+        const image = getEl('stkImage').value;
+
+        if (!name) {
+            alert('Por favor, introduce un nombre para el cromo.');
+            return;
+        }
+
+        if (id) {
+            // Update existing sticker
+            const idx = stickersDB.findIndex(s => s.id === id);
+            if (idx !== -1) {
+                stickersDB[idx] = { ...stickersDB[idx], name, number, type, rarity, section, image };
+            }
+        } else {
+            // Create new sticker
+            const newId = 'stk_' + Date.now();
+            stickersDB.push({ id: newId, name, number, type, rarity, section, image });
+        }
+
+        // Sync for saving
+        window.stickersDB = stickersDB;
+
+        // Save and close
+        await saveData();
+        window.closeStickerEditor();
+        alert(id ? 'Cromo actualizado.' : 'Cromo creado.');
+    };
+
     // --- SPORT COINS HELPERS ---
     window.getUserCoins = (username) => {
         if (!username) return 0;
@@ -5391,7 +5428,7 @@ window.renderSATeamList = async function () {
     list.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-muted);"><i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i> Cargando equipos...</div>';
 
     try {
-        const saToken = localStorage.getItem('saToken');
+        const saToken = sessionStorage.getItem('saToken') || localStorage.getItem('saToken');
         const response = await fetch('/api/admin/teams', {
             headers: {
                 'x-sa-token': saToken || ''
