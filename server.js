@@ -382,6 +382,21 @@ app.delete('/api/admin/teams/:slug', requireSuperAdmin, async (req, res) => {
     }
 });
 
+// List all users (Super Admin)
+app.get('/api/admin/users', requireSuperAdmin, async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT u.username, u.club_id, c.slug, c.name as club_name 
+            FROM users u 
+            LEFT JOIN clubs c ON u.club_id = c.id 
+            ORDER BY c.name, u.username
+        `);
+        res.json(result.rows);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // Update Attendance (No Admin Required - Players can update their own attendance)
 app.put('/api/club/:id/attendance', async (req, res) => {
     const { id } = req.params;

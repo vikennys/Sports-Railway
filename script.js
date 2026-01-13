@@ -479,6 +479,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Merge with profiles loaded from players table (if any)
             userProfiles = { ...userProfiles, ...cfg.userProfiles };
         }
+        // 6. Album Collections & Stickers
+        if (!window.savedData) window.savedData = {};
+        if (cfg.collections) window.savedData.collections = cfg.collections;
+        if (cfg.stickersDB) window.stickersDB = cfg.stickersDB;
+        if (cfg.coins) window.savedData.coins = cfg.coins;
+        // 7. Live Streaming Config
+        if (!window.liveStream) window.liveStream = {};
+        if (cfg.liveStream) window.liveStream = cfg.liveStream;
 
         renderApp();
     }
@@ -552,7 +560,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             calendarData,
             newsData: window.newsData,
             setPieces,
-            userProfiles
+            userProfiles,
+            // Album Data
+            collections: window.savedData?.collections || {},
+            stickersDB: window.stickersDB || [],
+            coins: window.savedData?.coins || {},
+            // Live Streaming Config
+            liveStream: window.liveStream || {}
         };
 
         try {
@@ -4378,7 +4392,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         { id: "m_002", name: "Paradón Final", type: "Moment", rarity: "gold", image: "https://placehold.co/300x400/000/fff?text=PARADON", number: 8, section: "Momentos" }
     ];
 
-    let stickersDB = defaultStickers; // Will be overwritten by loadState if saved data exists
+    // Use persisted stickersDB from server if available, else use defaults
+    let stickersDB = (window.stickersDB && window.stickersDB.length > 0) ? window.stickersDB : defaultStickers;
+    // Keep in sync with window for saving
+    window.stickersDB = stickersDB;
 
     // -- Functions --
     window.initAlbum = (targetUser = null) => {
@@ -4662,14 +4679,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // --- ADMIN STICKER LOGIC ---
     if (getEl('addStickerBtn')) {
         getEl('addStickerBtn').onclick = () => {
-            getEl('stickerAdminModal').classList.remove('hidden');
-            getEl('stickerForm').reset();
-            getEl('stkId').value = '';
-            getEl('deleteStickerBtn').classList.add('hidden');
-            // Auto-increment number suggestion
+            // Auto-increment number suggestion before opening
             const maxNum = stickersDB.reduce((max, s) => Math.max(max, s.number || 0), 0);
+            window.openNewSticker(); // Opens modal and hides album
             getEl('stkNumber').value = maxNum + 1;
-            window.previewStickerImg();
         };
     }
 
@@ -4694,6 +4707,44 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
+    // --- STICKER EDITOR OPEN/CLOSE HELPERS (hide album while editing) ---
+    window.openStickerEditor = () => {
+        // Hide album content while editing using the hidden class for consistency
+        const albumContent = getEl('albumView');
+        if (albumContent) albumContent.classList.add('hidden');
+        // Show modal
+        getEl('stickerAdminModal').classList.remove('hidden');
+    };
+
+    window.closeStickerEditor = () => {
+        // Hide modal
+        getEl('stickerAdminModal').classList.add('hidden');
+        // Re-show album view properly (using switchView instead of display manipulation)
+        if (window.switchView) {
+            window.switchView('album');
+        } else {
+            // Fallback: restore album content manually
+            const albumContent = getEl('albumView');
+            if (albumContent) albumContent.classList.remove('hidden');
+        }
+        // Re-render album to show changes
+        window.initAlbum();
+    };
+
+    window.openNewSticker = () => {
+        // Reset form for new sticker
+        getEl('stkId').value = '';
+        getEl('stkName').value = '';
+        getEl('stkNumber').value = '';
+        getEl('stkType').value = 'player';
+        getEl('stkRarity').value = 'common';
+        getEl('stkSection').value = 'CD Real Sport';
+        getEl('stkImage').value = '';
+        getEl('deleteStickerBtn').classList.add('hidden');
+        getEl('stkPreview').innerHTML = '<span style="font-size:10px; opacity:0.5;">Preview</span>';
+        window.openStickerEditor(); // Opens modal and hides album
+    };
+
     window.editSticker = (id) => {
         const s = stickersDB.find(st => st.id === id);
         if (!s) return;
@@ -4707,7 +4758,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         getEl('deleteStickerBtn').classList.remove('hidden');
         getEl('deleteStickerBtn').onclick = () => window.deleteSticker(s.id); // Bind delete action
-        getEl('stickerAdminModal').classList.remove('hidden');
+        window.openStickerEditor(); // Opens modal and hides album
         window.previewStickerImg();
     };
 
@@ -4716,6 +4767,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 1. Remove from DB
         stickersDB = stickersDB.filter(s => s.id !== id);
+        window.stickersDB = stickersDB; // Sync for saving
 
         // 2. Remove from ALL collections (Expensive operation but necessary)
         if (window.savedData && window.savedData.collections) {
@@ -4728,8 +4780,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 3. Save & Re-render
         await saveData();
-        window.initAlbum();
-        getEl('stickerAdminModal').classList.add('hidden');
+        window.closeStickerEditor(); // Closes modal and restores album
         alert("Cromo eliminado.");
     };
 
@@ -4854,9 +4905,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             stickersDB.sort((a, b) => a.number - b.number);
+            window.stickersDB = stickersDB; // Sync for saving
             await saveData();
-            window.initAlbum();
-            getEl('stickerAdminModal').classList.add('hidden');
+            window.closeStickerEditor(); // Closes modal and restores album
         };
     }
 
@@ -4865,9 +4916,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (confirm('¿Eliminar este cromo permanentemente?')) {
                 const id = getEl('stkId').value;
                 stickersDB = stickersDB.filter(s => s.id !== id);
+                window.stickersDB = stickersDB; // Sync for saving
                 await saveData();
-                window.initAlbum();
-                getEl('stickerAdminModal').classList.add('hidden');
+                window.closeStickerEditor(); // Closes modal and restores album
             }
         };
     }
@@ -5340,7 +5391,12 @@ window.renderSATeamList = async function () {
     list.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-muted);"><i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i> Cargando equipos...</div>';
 
     try {
-        const response = await fetch('/api/admin/teams');
+        const saToken = localStorage.getItem('saToken');
+        const response = await fetch('/api/admin/teams', {
+            headers: {
+                'x-sa-token': saToken || ''
+            }
+        });
         const data = await response.json();
 
         // Server returns array directly
@@ -5475,6 +5531,60 @@ window.deleteTeam = function (slug) {
         .catch(err => alert('❌ Error de conexión'));
 };
 
+// Render users list for Super Admin (fetches from server)
+window.renderSAUsersList = async function () {
+    const list = document.getElementById('saUsersList');
+    if (!list) return;
+
+    // Show loading
+    list.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-muted);"><i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i> Cargando usuarios...</div>';
+
+    try {
+        const saToken = localStorage.getItem('saToken') || sessionStorage.getItem('saToken');
+        const response = await fetch('/api/admin/users', {
+            headers: {
+                'x-sa-token': saToken || ''
+            }
+        });
+        const data = await response.json();
+
+        // Server returns array directly
+        const users = Array.isArray(data) ? data : (data.users || []);
+
+        if (users.length === 0) {
+            list.innerHTML = '<div style="text-align: center; padding: 30px; color: var(--text-muted);"><i class="ph-duotone ph-user-list" style="font-size: 2rem; opacity: 0.3; display: block; margin-bottom: 10px;"></i>No hay usuarios registrados</div>';
+            return;
+        }
+
+        list.innerHTML = '';
+
+        users.forEach(user => {
+            const card = document.createElement('div');
+            card.style.cssText = 'display: flex; align-items: center; gap: 12px; padding: 12px; background: rgba(0,0,0,0.2); border-radius: 10px; border: 1px solid rgba(255,255,255,0.08);';
+
+            card.innerHTML = `
+                <div style="width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, var(--primary-accent), #0066ff); display: flex; align-items: center; justify-content: center;">
+                    <i class="ph-bold ph-user" style="font-size: 16px; color: white;"></i>
+                </div>
+                <div style="flex: 1; min-width: 0;">
+                    <div style="font-weight: 600; color: white; font-size: 14px;">${user.username}</div>
+                    <div style="font-size: 11px; color: var(--text-muted);">${user.club_name || user.slug || 'Sin club'}</div>
+                </div>
+                <button onclick="window.editUser('${user.username}')" class="icon-btn" title="Editar" style="width: 28px; height: 28px; background: rgba(255,255,255,0.1); border: none; border-radius: 6px; color: #fff; cursor: pointer;">
+                    <i class="ph-bold ph-pencil" style="font-size: 12px;"></i>
+                </button>
+                <button onclick="window.deleteUser('${user.username}')" class="icon-btn" title="Eliminar" style="width: 28px; height: 28px; background: rgba(255,71,87,0.2); border: none; border-radius: 6px; color: #ff4757; cursor: pointer;">
+                    <i class="ph-bold ph-trash" style="font-size: 12px;"></i>
+                </button>
+            `;
+            list.appendChild(card);
+        });
+    } catch (err) {
+        console.error('Error loading users:', err);
+        list.innerHTML = '<div style="text-align: center; padding: 20px; color: #ff4757;"><i class="ph-bold ph-warning"></i> Error al conectar con la DB</div>';
+    }
+};
+
 // Enhanced open Super Admin
 window.openSuperAdmin = function () {
     const panel = document.getElementById('superAdminPanel');
@@ -5497,6 +5607,37 @@ window.closeSuperAdmin = function () {
         document.getElementById('saLoginScreen')?.classList.remove('hidden');
         document.getElementById('saMainContent')?.classList.add('hidden');
         document.getElementById('saPasswordInput').value = '';
+    }
+};
+
+// Switch Super Admin tabs
+window.switchSATab = function (tabName) {
+    // Hide all tabs
+    document.getElementById('saTeamsTab')?.classList.add('hidden');
+    document.getElementById('saUsersTab')?.classList.add('hidden');
+    document.getElementById('saCreateTab')?.classList.add('hidden');
+
+    // Reset tab button styles
+    document.querySelectorAll('.sa-tab').forEach(btn => {
+        btn.style.color = 'rgba(255,255,255,0.5)';
+        btn.style.borderBottom = '2px solid transparent';
+    });
+
+    // Show selected tab and update button style
+    const activeBtn = document.querySelector(`.sa-tab[data-tab="${tabName}"]`);
+    if (activeBtn) {
+        activeBtn.style.color = '#fff';
+        activeBtn.style.borderBottom = '2px solid var(--primary-accent)';
+    }
+
+    if (tabName === 'teams') {
+        document.getElementById('saTeamsTab')?.classList.remove('hidden');
+        window.renderSATeamList();
+    } else if (tabName === 'users') {
+        document.getElementById('saUsersTab')?.classList.remove('hidden');
+        window.renderSAUsersList();
+    } else if (tabName === 'create') {
+        document.getElementById('saCreateTab')?.classList.remove('hidden');
     }
 };
 

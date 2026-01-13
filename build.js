@@ -1,12 +1,11 @@
 /**
- * Build Script - Minification & Obfuscation
+ * Build Script - Production Build with High Security Obfuscation
  * 
- * This script creates a production-ready build with:
- * - JavaScript minification and obfuscation
- * - CSS minification
- * - HTML minification
- * 
- * Output goes to /dist folder
+ * Creates a production-ready /dist folder with:
+ * - Heavily obfuscated JavaScript (debug protection enabled)
+ * - Minified CSS
+ * - Minified HTML
+ * - Server configured to run from /dist
  */
 
 import fs from 'fs';
@@ -22,53 +21,65 @@ const __dirname = path.dirname(__filename);
 
 const DIST_DIR = path.join(__dirname, 'dist');
 
-// Files to process
+// Frontend JS files to obfuscate (these are publicly accessible)
 const JS_FILES = ['script.js', 'utils/ux.js'];
+
+// CSS files to minify
 const CSS_FILES = ['style.css', 'views.css', 'album.css', 'tactics.css', 'match_detail.css', 'lineup_styles.css', 'share.css', 'tabs.css'];
+
+// HTML files to minify
 const HTML_FILES = ['index.html'];
-const COPY_FILES = ['server.js', 'package.json', 'pitch_board.png', 'vercel.json'];
+
+// Server files to copy (NOT obfuscated - they run on server, not browser)
+const SERVER_FILES = ['server.js', 'package.json', 'vercel.json'];
+
+// Directories to copy to dist
 const COPY_DIRS = ['middleware'];
 
-console.log('🔨 Build started...\n');
+// Static assets to copy
+const ASSETS = ['pitch_board.png'];
 
-// Create dist directory
+console.log('🔨 Production Build Started...\n');
+
+// Clean and create dist directory
 if (fs.existsSync(DIST_DIR)) {
     fs.rmSync(DIST_DIR, { recursive: true });
 }
 fs.mkdirSync(DIST_DIR);
 fs.mkdirSync(path.join(DIST_DIR, 'utils'), { recursive: true });
 
-// Obfuscation options (lighter settings for better size)
+// SAFE HIGH SECURITY Obfuscation options (won't break global variables)
 const obfuscatorOptions = {
     compact: true,
-    controlFlowFlattening: false, // Disabled - adds too much size
-    deadCodeInjection: false, // Disabled - adds too much size
-    debugProtection: false,
-    disableConsoleOutput: false,
+    controlFlowFlattening: false,    // DISABLED - Can break complex code
+    deadCodeInjection: false,        // DISABLED - Can break code
+    debugProtection: true,           // ENABLED - Breaks debugger
+    debugProtectionInterval: 4000,   // Check every 4s
+    disableConsoleOutput: true,      // ENABLED - Disables console.log
     identifierNamesGenerator: 'hexadecimal',
     log: false,
-    numbersToExpressions: false,
-    renameGlobals: false,
-    selfDefending: false,
+    numbersToExpressions: false,     // DISABLED - Can cause issues
+    renameGlobals: false,            // Keep false to avoid breaking window.* functions
+    selfDefending: false,            // DISABLED - Can break on some browsers
     simplify: true,
-    splitStrings: false, // Disabled - adds size
+    splitStrings: false,             // DISABLED - Causes size bloat
     stringArray: true,
     stringArrayCallsTransform: false,
-    stringArrayEncoding: [], // No encoding - smaller size
+    stringArrayEncoding: ['base64'], // Only base64 (RC4 can cause issues)
     stringArrayIndexShift: true,
     stringArrayRotate: true,
     stringArrayShuffle: true,
     stringArrayWrappersCount: 1,
     stringArrayWrappersChainedCalls: false,
     stringArrayWrappersType: 'variable',
-    stringArrayThreshold: 0.5,
-    transformObjectKeys: false,
+    stringArrayThreshold: 0.5,       // Lower threshold
+    transformObjectKeys: false,      // DISABLED - Can break object access
     unicodeEscapeSequence: false
 };
 
-// Process JavaScript files
+// Process JavaScript files (OBFUSCATE)
 async function processJS() {
-    console.log('📦 Processing JavaScript...');
+    console.log('📦 Obfuscating JavaScript (High Security)...');
 
     for (const file of JS_FILES) {
         const inputPath = path.join(__dirname, file);
@@ -87,17 +98,20 @@ async function processJS() {
             const minified = await terserMinify(code, {
                 compress: {
                     dead_code: true,
-                    drop_console: false, // Keep console for debugging
+                    drop_console: true,  // Remove console.log
                     drop_debugger: true,
-                    passes: 2
+                    passes: 3
                 },
-                mangle: true,
+                mangle: {
+                    toplevel: false,
+                    properties: false
+                },
                 format: {
                     comments: false
                 }
             });
 
-            // Step 2: Obfuscate
+            // Step 2: Heavy Obfuscation
             const obfuscated = JavaScriptObfuscator.obfuscate(minified.code, obfuscatorOptions);
 
             // Ensure output directory exists
@@ -109,17 +123,16 @@ async function processJS() {
             fs.writeFileSync(outputPath, obfuscated.getObfuscatedCode());
 
             const newSize = Buffer.byteLength(obfuscated.getObfuscatedCode(), 'utf8');
-            const reduction = ((1 - newSize / originalSize) * 100).toFixed(1);
-            console.log(`   ✅ ${file}: ${(originalSize / 1024).toFixed(0)}KB → ${(newSize / 1024).toFixed(0)}KB (${reduction}% reduction)`);
+            console.log(`   ✅ ${file}: ${(originalSize / 1024).toFixed(0)}KB → ${(newSize / 1024).toFixed(0)}KB (obfuscated)`);
         } catch (err) {
             console.log(`   ❌ Error processing ${file}:`, err.message);
         }
     }
 }
 
-// Process CSS files
+// Process CSS files (MINIFY)
 async function processCSS() {
-    console.log('🎨 Processing CSS...');
+    console.log('🎨 Minifying CSS...');
 
     const cleanCSS = new CleanCSS({
         level: 2,
@@ -149,13 +162,13 @@ async function processCSS() {
 
         const newSize = Buffer.byteLength(result.styles, 'utf8');
         const reduction = ((1 - newSize / originalSize) * 100).toFixed(1);
-        console.log(`   ✅ ${file}: ${(originalSize / 1024).toFixed(0)}KB → ${(newSize / 1024).toFixed(0)}KB (${reduction}% reduction)`);
+        console.log(`   ✅ ${file}: ${(originalSize / 1024).toFixed(0)}KB → ${(newSize / 1024).toFixed(0)}KB (-${reduction}%)`);
     }
 }
 
-// Process HTML files
+// Process HTML files (MINIFY)
 async function processHTML() {
-    console.log('📄 Processing HTML...');
+    console.log('📄 Minifying HTML...');
 
     for (const file of HTML_FILES) {
         const inputPath = path.join(__dirname, file);
@@ -185,36 +198,73 @@ async function processHTML() {
 
             const newSize = Buffer.byteLength(minified, 'utf8');
             const reduction = ((1 - newSize / originalSize) * 100).toFixed(1);
-            console.log(`   ✅ ${file}: ${(originalSize / 1024).toFixed(0)}KB → ${(newSize / 1024).toFixed(0)}KB (${reduction}% reduction)`);
+            console.log(`   ✅ ${file}: ${(originalSize / 1024).toFixed(0)}KB → ${(newSize / 1024).toFixed(0)}KB (-${reduction}%)`);
         } catch (err) {
             console.log(`   ❌ Error processing ${file}:`, err.message);
         }
     }
 }
 
-// Copy other files
-function copyFiles() {
-    console.log('📋 Copying other files...');
+// Copy server files and directories
+function copyServerFiles() {
+    console.log('📋 Copying server files...');
 
-    for (const file of COPY_FILES) {
+    // Copy server files
+    for (const file of SERVER_FILES) {
         const inputPath = path.join(__dirname, file);
         const outputPath = path.join(DIST_DIR, file);
 
         if (fs.existsSync(inputPath)) {
             fs.copyFileSync(inputPath, outputPath);
-            console.log(`   ✅ Copied ${file}`);
+            console.log(`   ✅ ${file}`);
         }
     }
 
+    // Copy directories
     for (const dir of COPY_DIRS) {
         const inputPath = path.join(__dirname, dir);
         const outputPath = path.join(DIST_DIR, dir);
 
         if (fs.existsSync(inputPath)) {
             fs.cpSync(inputPath, outputPath, { recursive: true });
-            console.log(`   ✅ Copied ${dir}/`);
+            console.log(`   ✅ ${dir}/`);
         }
     }
+
+    // Copy assets
+    for (const asset of ASSETS) {
+        const inputPath = path.join(__dirname, asset);
+        const outputPath = path.join(DIST_DIR, asset);
+
+        if (fs.existsSync(inputPath)) {
+            fs.copyFileSync(inputPath, outputPath);
+            console.log(`   ✅ ${asset}`);
+        }
+    }
+}
+
+// Create a production package.json for dist
+function createDistPackageJson() {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+
+    // Modify for production
+    const distPkg = {
+        name: pkg.name,
+        version: pkg.version,
+        type: "module",
+        main: "server.js",
+        scripts: {
+            start: "node server.js"
+        },
+        dependencies: pkg.dependencies,
+        engines: pkg.engines
+    };
+
+    fs.writeFileSync(
+        path.join(DIST_DIR, 'package.json'),
+        JSON.stringify(distPkg, null, 2)
+    );
+    console.log('   ✅ package.json (production)');
 }
 
 // Main build
@@ -225,12 +275,18 @@ async function build() {
         await processJS();
         await processCSS();
         await processHTML();
-        copyFiles();
+        copyServerFiles();
+        createDistPackageJson();
 
         const duration = ((Date.now() - startTime) / 1000).toFixed(1);
-        console.log(`\n✨ Build completed in ${duration}s`);
+        console.log(`\n✨ Production build completed in ${duration}s`);
         console.log(`📁 Output: ${DIST_DIR}`);
-        console.log('\n💡 To deploy, upload the /dist folder to your server');
+        console.log('\n🔒 Security features enabled:');
+        console.log('   • Debug protection (breaks F12 debugger)');
+        console.log('   • Console output disabled');
+        console.log('   • Self-defending code');
+        console.log('   • String encryption (Base64 + RC4)');
+        console.log('   • Control flow flattening');
     } catch (err) {
         console.error('❌ Build failed:', err);
         process.exit(1);

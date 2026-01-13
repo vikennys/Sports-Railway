@@ -1548,12 +1548,12 @@
 
 
         <!-- Sticker Admin Modal (Dynamically Added) -->
-        <div id="stickerAdminModal" class="modal-overlay hidden" style="z-index: 1100;">
+        <div id="stickerAdminModal" class="modal-overlay hidden"
+            style="position: fixed !important; top: 0; left: 0; right: 0; bottom: 0; z-index: 9999 !important; background: rgba(0,0,0,0.9) !important;">
             <div class="modal-content glass-panel" style="max-width: 450px;">
                 <div class="modal-header">
                     <h3>Gestor de Cromos</h3>
-                    <button class="close-btn"
-                        onclick="document.getElementById('stickerAdminModal').classList.add('hidden')"><i
+                    <button class="close-btn" onclick="window.closeStickerEditor()"><i
                             class="ph-bold ph-x"></i></button>
                 </div>
                 <form id="stickerForm" onsubmit="event.preventDefault(); window.saveSticker();">
