@@ -4977,6 +4977,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         // In real impl, check if user is in 'attendanceList' today with status 'P'
         const today = new Date().toLocaleDateString();
         const packBadge = getEl('packBadge');
+        if (!packBadge) return; // Defensive
+
+        const lastDailyPack = window.savedData && window.savedData.lastDailyPack ? window.savedData.lastDailyPack : '';
         const hasClaimed = lastDailyPack === today;
 
         // Mock Attendance Check (assume true for admin/demo)
