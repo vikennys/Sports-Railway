@@ -458,10 +458,6 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
         console.error("Error update club:", e);
         res.status(500).json({ error: e.message });
     }
-} catch (e) {
-    console.error("Error update club:", e);
-    res.status(500).json({ error: e.message });
-}
 });
 
 // --- USER SYNC ENDPOINT ---
