@@ -300,6 +300,20 @@ async function requireSuperAdmin(req, res, next) {
     return res.status(403).json({ error: 'Super Admin access required' });
 }
 
+// User Auth Middleware
+async function requireUserAuth(req, res, next) {
+    const token = req.headers['authorization']?.split(' ')[1];
+    if (!token) return res.status(401).json({ error: 'Token requerido' });
+
+    try {
+        const decoded = jwt.verify(token, JWT_SECRET);
+        req.user = decoded; // { id, username, club_id, role }
+        next();
+    } catch (e) {
+        return res.status(403).json({ error: 'Token inválido' });
+    }
+}
+
 // GET /api/init/:slug - Carga inicial (Public + Auth Check)
 app.get('/api/init/:slug', async (req, res) => {
     if (!pool) return res.status(503).json({ error: 'DB not configured' });
@@ -444,6 +458,59 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
         console.error("Error update club:", e);
         res.status(500).json({ error: e.message });
     }
+} catch (e) {
+    console.error("Error update club:", e);
+    res.status(500).json({ error: e.message });
+}
+});
+
+// --- USER SYNC ENDPOINT ---
+app.post('/api/user/sync', requireUserAuth, async (req, res) => {
+    const { collections, coins, lastDailyPack } = req.body;
+    const { username, club_id, id: user_id } = req.user;
+
+    try {
+        // 1. Update User Coins (Single Source of Truth)
+        if (typeof coins === 'number') {
+            await pool.query('UPDATE users SET sport_coins = $1 WHERE id = $2', [coins, user_id]);
+        }
+
+        // 2. Update Club Config (Collections & Daily Pack)
+        // We use JSONB concat to merge or update specific keys for this user
+        // Note: syncing to a giant JSONB blob is not ideal for high scale but fits current architecture.
+
+        let updateQuery = 'config';
+
+        // Construct dynamic jsonb update
+        // We want to update: config.collections[username], config.coins[username], config.lastDailyPack[username]
+        // PostgreSQL jsonb_set is tedious for deep updates if keys don't exist.
+        // A simpler approach for this app size: Read config, patch, write back (with lock ideally)
+        // OR use robust concat syntax.
+
+        // Let's force a refetch and update to be safe against overwrites, 
+        // though strictly concurrent writes to same field might still race.
+        // Given low volume, we'll do a read-modify-write for the specific sub-objects.
+
+        const clubRes = await pool.query('SELECT config FROM clubs WHERE id = $1', [club_id]);
+        let config = clubRes.rows[0].config || {};
+
+        if (!config.collections) config.collections = {};
+        if (collections) config.collections[username] = collections;
+
+        if (!config.coins) config.coins = {};
+        if (typeof coins === 'number') config.coins[username] = coins; // Legacy sync
+
+        // New: User-specific Daily Pack tracking
+        if (!config.lastDailyPack || typeof config.lastDailyPack === 'string') config.lastDailyPack = {}; // Migrate if string
+        if (lastDailyPack) config.lastDailyPack[username] = lastDailyPack;
+
+        await pool.query('UPDATE clubs SET config = $1 WHERE id = $2', [JSON.stringify(config), club_id]);
+
+        res.json({ success: true });
+    } catch (e) {
+        console.error("Sync Error:", e);
+        res.status(500).json({ error: e.message });
+    }
 });
 
 // --- PLAYERS ---
@@ -565,7 +632,20 @@ app.post('/api/auth/login', authLimiter, authValidation.login, validate, async (
             const validPassword = await bcrypt.compare(password, userResult.rows[0].password);
             if (validPassword) {
                 const { password: _, ...safeUser } = userResult.rows[0];
-                res.json({ success: true, method: 'user', role: 'player', data: safeUser });
+
+                // Generate Player Token
+                const token = jwt.sign(
+                    {
+                        id: safeUser.id,
+                        username: safeUser.username,
+                        club_id: clubId,
+                        role: 'player'
+                    },
+                    JWT_SECRET,
+                    { expiresIn: '30d' }
+                );
+
+                res.json({ success: true, method: 'user', role: 'player', data: safeUser, token });
             } else {
                 res.status(401).json({ error: 'Credenciales inválidas' });
             }

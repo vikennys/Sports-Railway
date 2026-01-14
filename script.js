@@ -551,7 +551,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function saveData() {
         if (!window.currentClubId) return;
 
-        console.log("💾 Guardando datos misceláneos (Blob)...");
+        // --- NEW: USER SYNC CHANNEL ---
+        if (!window.isAdminCheck() && currentUser) {
+            console.log("💾 Sincronizando datos de usuario (Player Mode)...");
+            const token = localStorage.getItem(`authToken_${TEAM_SLUG}`);
+            if (!token) {
+                console.warn("⚠️ No auth token found, cannot save.");
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/user/sync', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        collections: window.savedData?.collections?.[currentUser],
+                        coins: window.savedData?.coins?.[currentUser],
+                        lastDailyPack: window.savedData?.lastDailyPack?.[currentUser]
+                    })
+                });
+                if (!res.ok) throw new Error('Error syncing user data');
+                console.log("✅ Datos de usuario sincronizados.");
+                return; // Stop here, do not attempt admin save
+            } catch (e) {
+                console.error("❌ Link Error:", e);
+                // Fallback? No, security prevents it.
+                return;
+            }
+        }
+
+        console.log("💾 Guardando datos misceláneos (Blob - ADMIN)...");
 
         const configBlob = {
             attendance,
@@ -565,6 +597,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             collections: window.savedData?.collections || {},
             stickersDB: window.stickersDB || [],
             coins: window.savedData?.coins || {},
+            lastDailyPack: window.savedData?.lastDailyPack || {}, // Updated
             // Live Streaming Config
             liveStream: window.liveStream || {}
         };
@@ -572,7 +605,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const res = await fetch(`/api/club/${window.currentClubId}`, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    // Add Admin Headers if available
+                    'x-team-slug': TEAM_SLUG,
+                    'x-admin-password': localStorage.getItem(`adminPass_${TEAM_SLUG}`)
+                },
                 body: JSON.stringify({
                     config: configBlob
                 })
@@ -1113,10 +1151,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                         })
                     });
 
+
                     if (response.ok) {
+                        const resData = await response.json();
                         console.log(`✅ [LOGIN] Jugador autenticado: ${username}`);
                         currentUser = username;
                         window.currentUser = username;
+
+                        // Store Token
+                        if (resData.token) {
+                            localStorage.setItem(`authToken_${TEAM_SLUG}`, resData.token);
+                        }
                     } else {
                         const error = await response.json().catch(() => ({ error: 'Usuario o contraseña incorrectos' }));
                         loginError.textContent = error.error || 'Usuario o contraseña incorrectos';
@@ -4979,8 +5024,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const packBadge = getEl('packBadge');
         if (!packBadge) return; // Defensive
 
-        const lastDailyPack = window.savedData && window.savedData.lastDailyPack ? window.savedData.lastDailyPack : '';
-        const hasClaimed = lastDailyPack === today;
+        // Multi-tenant safe check
+        const userLastPack = (window.savedData && window.savedData.lastDailyPack && window.savedData.lastDailyPack[currentUser])
+            ? window.savedData.lastDailyPack[currentUser]
+            : '';
+
+        const hasClaimed = userLastPack === today;
 
         // Mock Attendance Check (assume true for admin/demo)
         const isPresent = true;
@@ -5042,10 +5091,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 userCol[s.id] = (userCol[s.id] || 0) + 1;
             });
 
-            // Persist
+            // Persist (User Specific)
             const today = new Date().toLocaleDateString();
-            lastDailyPack = today;
-            localStorage.setItem('lastDailyPack', lastDailyPack);
+
+            if (!window.savedData.lastDailyPack) window.savedData.lastDailyPack = {};
+            window.savedData.lastDailyPack[currentUser] = today;
+
+            // localStorage backup (optional)
+            localStorage.setItem(`lastDailyPack_${currentUser}`, today);
             saveData().then(() => window.initAlbum()); // Save to DB and refresh UI
 
             // Audio Effect (Optional)
