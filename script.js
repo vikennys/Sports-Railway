@@ -4424,11 +4424,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
     // --- STICKER ALBUM LOGIC ---
-    // If empty (first load), init with defaults
-    let defaultStickers = [
+    // NOTE: window.stickersDB is populated by loadStateSaaS from server data.
+    // We define defaultStickers as a fallback, but always read from window.stickersDB.
+    const defaultStickers = [
         { id: "s_001", name: "Escudo Club", type: "Special", rarity: "holographic", image: "https://placehold.co/300x400/FFD700/000000?text=ESCUDO", number: 1, section: "CD Real Sport" },
         { id: "s_002", name: "Estadio", type: "Special", rarity: "gold", image: "https://placehold.co/300x400/008000/FFFFFF?text=ESTADIO", number: 2, section: "CD Real Sport" },
-        // Dynamic Player Stickers will be generated from squad if needed, for now placeholders
         { id: "p_001", name: "Capitán", type: "Player", rarity: "gold", image: "https://placehold.co/300x400/0000FF/FFFFFF?text=CAPITAN", number: 3, section: "CD Real Sport" },
         { id: "p_002", name: "Portero Top", type: "Player", rarity: "silver", image: "https://placehold.co/300x400/808080/FFFFFF?text=GK", number: 4, section: "CD Real Sport" },
         { id: "p_003", name: "Goleador", type: "Player", rarity: "holographic", image: "https://placehold.co/300x400/FF00FF/FFFFFF?text=GOLEADOR", number: 5, section: "CD Real Sport" },
@@ -4437,10 +4437,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         { id: "m_002", name: "Paradón Final", type: "Moment", rarity: "gold", image: "https://placehold.co/300x400/000/fff?text=PARADON", number: 8, section: "Momentos" }
     ];
 
-    // Use persisted stickersDB from server if available, else use defaults
-    let stickersDB = (window.stickersDB && window.stickersDB.length > 0) ? window.stickersDB : defaultStickers;
-    // Keep in sync with window for saving
-    window.stickersDB = stickersDB;
+    // Helper function to get stickers - always returns fresh data from window.stickersDB
+    function getStickersDB() {
+        if (!window.stickersDB || window.stickersDB.length === 0) {
+            window.stickersDB = defaultStickers;
+        }
+        return window.stickersDB;
+    }
 
     // -- Functions --
     window.initAlbum = (targetUser = null) => {
@@ -4500,11 +4503,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         albumGrid.innerHTML = '';
         momentsGrid.innerHTML = '';
 
-        let totalStickers = stickersDB.length;
+        let totalStickers = getStickersDB().length;
         let ownedCount = 0;
         let duplicatesCount = 0;
 
-        stickersDB.forEach(sticker => {
+        getStickersDB().forEach(sticker => {
             let count = myCollection[sticker.id] || 0;
 
             // Admin "God Mode": Visually possess all for interface consistency, but track real count for stats?
@@ -4725,7 +4728,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (getEl('addStickerBtn')) {
         getEl('addStickerBtn').onclick = () => {
             // Auto-increment number suggestion before opening
-            const maxNum = stickersDB.reduce((max, s) => Math.max(max, s.number || 0), 0);
+            const maxNum = getStickersDB().reduce((max, s) => Math.max(max, s.number || 0), 0);
             window.openNewSticker(); // Opens modal and hides album
             getEl('stkNumber').value = maxNum + 1;
         };
@@ -4813,8 +4816,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         // 1. Remove from DB (use window.stickersDB directly)
         if (!window.stickersDB) window.stickersDB = [];
         window.stickersDB = window.stickersDB.filter(s => s.id !== id);
-        // Also update local reference if it exists
-        if (typeof stickersDB !== 'undefined') stickersDB = window.stickersDB;
 
         // 2. Remove from ALL collections (Expensive operation but necessary)
         if (window.savedData && window.savedData.collections) {
@@ -4871,10 +4872,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             window.stickersDB.push({ id: newId, name, number, type, rarity, section, image });
         }
 
-        // Also update local stickersDB if it exists in this scope
-        if (typeof stickersDB !== 'undefined') {
-            stickersDB = window.stickersDB;
-        }
+        // stickersDB is now managed via window.stickersDB directly
 
         // Save to backend
         try {
@@ -4991,15 +4989,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (id) {
                 // Edit
-                const idx = stickersDB.findIndex(s => s.id === id);
-                if (idx !== -1) stickersDB[idx] = stickerData;
+                const idx = window.stickersDB.findIndex(s => s.id === id);
+                if (idx !== -1) window.stickersDB[idx] = stickerData;
             } else {
                 // New
-                stickersDB.push(stickerData);
+                window.stickersDB.push(stickerData);
             }
 
-            stickersDB.sort((a, b) => a.number - b.number);
-            window.stickersDB = stickersDB; // Sync for saving
+            window.stickersDB.sort((a, b) => a.number - b.number);
             await saveData();
             window.closeStickerEditor(); // Closes modal and restores album
         };
@@ -5009,8 +5006,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('deleteStickerBtn').onclick = async () => {
             if (confirm('¿Eliminar este cromo permanentemente?')) {
                 const id = getEl('stkId').value;
-                stickersDB = stickersDB.filter(s => s.id !== id);
-                window.stickersDB = stickersDB; // Sync for saving
+                window.stickersDB = window.stickersDB.filter(s => s.id !== id);
                 await saveData();
                 window.closeStickerEditor(); // Closes modal and restores album
             }
@@ -5123,9 +5119,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         // else bronze 85%
 
         // Filter DB by rarity
-        const pool = stickersDB.filter(s => s.rarity === rarity) || stickersDB;
+        const allStickers = getStickersDB();
+        const pool = allStickers.filter(s => s.rarity === rarity);
         // Fallback if no pool
-        const finalPool = pool.length > 0 ? pool : stickersDB;
+        const finalPool = pool.length > 0 ? pool : allStickers;
         return finalPool[Math.floor(Math.random() * finalPool.length)];
     }
     function renderDrops(drops) {
