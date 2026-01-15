@@ -1893,9 +1893,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const curr = attendance[currentTeam][name][day];
 
-        // LOCK: Non-admins cannot modify attendance once it's been set (true, false, or 'maybe')
-        if (!isAdmin && (curr === true || curr === false || curr === 'maybe')) {
-            alert("Tu asistencia ya ha sido registrada. Solo un administrador puede modificarla.");
+        // LOCK: Check if all 5 days have been marked (true, false, or 'maybe')
+        const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+        const userAttendance = attendance[currentTeam][name] || {};
+        const allDaysMarked = days.every(d =>
+            userAttendance[d] === true || userAttendance[d] === false || userAttendance[d] === 'maybe'
+        );
+
+        // Non-admins cannot modify ANY day once ALL 5 are marked
+        if (!isAdmin && allDaysMarked) {
+            alert("Tu asistencia semanal ya ha sido completada. Solo un administrador puede modificarla.");
             return;
         }
 
