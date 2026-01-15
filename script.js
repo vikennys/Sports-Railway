@@ -1898,9 +1898,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         const userAttendance = attendance[currentTeam][name] || {};
 
         // Helper function to check if a value is a "marked" state
-        const isMarked = (val) => val === true || val === false || val === 'maybe';
+        // Also handles string versions from JSON serialization issues
+        const isMarked = (val) => {
+            if (val === true || val === false || val === 'maybe') return true;
+            if (val === 'true' || val === 'false') return true; // String booleans
+            return false;
+        };
 
         const allDaysMarked = days.every(d => isMarked(userAttendance[d]));
+
+        // Debug log to see what's happening
+        console.log(`[Attendance Check] User: ${name}, AllMarked: ${allDaysMarked}`, userAttendance);
 
         // Non-admins cannot modify ANY day once ALL 5 are marked
         if (!isAdmin && allDaysMarked) {
@@ -1908,14 +1916,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        // Cycle: null -> true -> false -> 'maybe' -> null
+        // Cycle: undefined -> true -> false -> 'maybe' -> delete (removes property)
         let newVal;
         if (curr === null || curr === undefined) newVal = true;
         else if (curr === true) newVal = false;
         else if (curr === false) newVal = 'maybe';
-        else newVal = null; // 'maybe' -> null
+        else {
+            // 'maybe' -> remove property entirely (cleaner than null)
+            delete attendance[currentTeam][name][day];
+            newVal = undefined; // Signal that we deleted
+        }
 
-        attendance[currentTeam][name][day] = newVal;
+        if (newVal !== undefined) {
+            attendance[currentTeam][name][day] = newVal;
+        }
 
         // Update UI immediately (optimistic update)
         renderAttendance();
@@ -2075,6 +2089,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         const squad = savedSquadData[currentTeam] || [];
         const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
         const isAdmin = window.isAdminCheck();
+
+        // Button Visibility Logic and Click Handler for "Confirmar Asistencia" button
+        const btns = document.querySelectorAll('.confirm-weekly-btn');
+        btns.forEach(btn => {
+            if (currentUser && !isAdmin) {
+                btn.classList.remove('hidden');
+            } else {
+                btn.classList.add('hidden');
+            }
+
+            btn.onclick = async () => {
+                if (!currentUser) return alert('Debes iniciar sesión.');
+                if (!attendance[currentTeam]) attendance[currentTeam] = {};
+                if (!attendance[currentTeam][currentUser]) attendance[currentTeam][currentUser] = {};
+                const userAtt = attendance[currentTeam][currentUser];
+                const incomplete = days.some(d => userAtt[d] === undefined || userAtt[d] === null);
+                if (incomplete) return alert('⚠️ Por favor completa tu asistencia de Domingo a Jueves (✔/✖/➖) antes de confirmar.');
+                try {
+                    await window.saveAttendanceData();
+                    alert('✅ Asistencia confirmada y guardada correctamente.');
+                } catch (err) {
+                    console.error(err);
+                    alert('Error al guardar asistencia.');
+                }
+            };
+        });
 
         // Filter squad: admins see all, users only see themselves
         const visibleSquad = isAdmin
@@ -3687,70 +3727,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         return el;
     }
 
-    function renderAttendance() {
-        if (!attendanceList) return;
-        attendanceList.innerHTML = '';
-        const squad = savedSquadData[currentTeam] || [];
-        const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
-        const isAdmin = window.isAdminCheck();
 
-        // Button Visibility Logic and Click Handler
-        const btns = document.querySelectorAll('.confirm-weekly-btn');
-        btns.forEach(btn => {
-            if (currentUser && !isAdmin) {
-                btn.classList.remove('hidden');
-            } else {
-                btn.classList.add('hidden');
-            }
-
-            btn.onclick = async () => {
-                if (!currentUser) return alert('Debes iniciar sesión.');
-                const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
-                if (!attendance[currentTeam]) attendance[currentTeam] = {};
-                if (!attendance[currentTeam][currentUser]) attendance[currentTeam][currentUser] = {};
-                const userAtt = attendance[currentTeam][currentUser];
-                const incomplete = days.some(d => userAtt[d] === undefined || userAtt[d] === null);
-                if (incomplete) return alert('⚠️ Por favor completa tu asistencia de Domingo a Jueves (✔/✖/➖) antes de confirmar.');
-                try {
-                    await window.saveAttendanceData();
-                    alert('✅ Asistencia confirmada y guardada correctamente.');
-                } catch (err) {
-                    console.error(err);
-                    alert('Error al guardar asistencia.');
-                }
-            };
-        });
-
-        // Filter squad: admins see all, users only see themselves
-        const visibleSquad = isAdmin
-            ? squad
-            : squad.filter(p => p.name === currentUser);
-
-        // Show message if user is not in squad
-        if (!isAdmin && visibleSquad.length === 0 && currentUser) {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
-                No estás en la plantilla de este equipo
-            </td>`;
-            attendanceList.appendChild(tr);
-            return;
-        }
-
-        visibleSquad.forEach(p => {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td><strong>${p.name}</strong></td>`;
-            days.forEach(d => {
-                const val = (attendance[currentTeam]?.[p.name]?.[d]);
-                const icon = val === true ? 'ph-check-circle text-green' : (val === false ? 'ph-x-circle text-red' : 'ph-circle');
-                const td = document.createElement('td');
-                td.innerHTML = `<i class="ph-bold ${icon}"></i>`;
-                td.onclick = () => window.toggleAttendance(p.name, d);
-                td.style.cursor = 'pointer';
-                tr.appendChild(td);
-            });
-            attendanceList.appendChild(tr);
-        });
-    }
+    // Duplicate renderAttendance removed - using the one defined earlier in the file
 
     // ... (Profile Logic) ...
 
