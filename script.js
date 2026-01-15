@@ -1896,9 +1896,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         // LOCK: Check if all 5 days have been marked (true, false, or 'maybe')
         const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
         const userAttendance = attendance[currentTeam][name] || {};
-        const allDaysMarked = days.every(d =>
-            userAttendance[d] === true || userAttendance[d] === false || userAttendance[d] === 'maybe'
-        );
+
+        // Helper function to check if a value is a "marked" state
+        const isMarked = (val) => val === true || val === false || val === 'maybe';
+
+        const allDaysMarked = days.every(d => isMarked(userAttendance[d]));
 
         // Non-admins cannot modify ANY day once ALL 5 are marked
         if (!isAdmin && allDaysMarked) {
@@ -2082,7 +2084,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Show message if user is not in squad
         if (!isAdmin && visibleSquad.length === 0 && currentUser) {
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+            tr.innerHTML = `<td colspan="${isAdmin ? 7 : 6}" style="text-align: center; color: var(--text-muted); padding: 20px;">
                 No estás en la plantilla de este equipo
             </td>`;
             attendanceList.appendChild(tr);
@@ -2105,9 +2107,46 @@ document.addEventListener('DOMContentLoaded', async () => {
                 td.style.cursor = 'pointer';
                 tr.appendChild(td);
             });
+
+            // Add reset button for admins
+            if (isAdmin) {
+                const tdReset = document.createElement('td');
+                tdReset.innerHTML = `<button class="circle-btn reset-attendance-btn" title="Resetear asistencia" style="background: rgba(255,100,100,0.2); border: none; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                    <i class="ph-bold ph-arrow-counter-clockwise" style="color: #ff6b6b; font-size: 14px;"></i>
+                </button>`;
+                tdReset.querySelector('button').onclick = (e) => {
+                    e.stopPropagation();
+                    window.resetPlayerAttendance(p.name);
+                };
+                tr.appendChild(tdReset);
+            }
+
             attendanceList.appendChild(tr);
         });
     }
+
+    // Function to reset a player's attendance (admin only)
+    window.resetPlayerAttendance = async function (name) {
+        if (!window.isAdminCheck()) return;
+
+        if (!confirm(`¿Resetear la asistencia de ${name}? El jugador podrá volver a marcar su asistencia.`)) return;
+
+        // Reset all days to null/undefined
+        if (!attendance[currentTeam]) attendance[currentTeam] = {};
+        attendance[currentTeam][name] = {};
+
+        // Update UI
+        renderAttendance();
+
+        // Save to server
+        try {
+            await window.saveAttendanceData();
+            console.log(`✅ Asistencia de ${name} reseteada`);
+        } catch (e) {
+            console.error('Error resetting attendance:', e);
+            alert('Error al guardar el reset de asistencia');
+        }
+    };
 
     // --- Profile Module ---
 
