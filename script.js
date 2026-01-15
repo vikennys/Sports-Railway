@@ -1883,13 +1883,30 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     window.toggleAttendance = async function (name, day) {
         const isAdmin = window.isAdminCheck();
+
+        // Check if user can modify this attendance
         if (!isAdmin && currentUser !== name) return;
 
+        // Initialize attendance structure if needed
         if (!attendance[currentTeam]) attendance[currentTeam] = {};
         if (!attendance[currentTeam][name]) attendance[currentTeam][name] = {};
 
         const curr = attendance[currentTeam][name][day];
-        attendance[currentTeam][name][day] = (curr === true) ? false : (curr === false ? null : true);
+
+        // LOCK: Non-admins cannot modify attendance once it's been set (true, false, or 'maybe')
+        if (!isAdmin && (curr === true || curr === false || curr === 'maybe')) {
+            alert("Tu asistencia ya ha sido registrada. Solo un administrador puede modificarla.");
+            return;
+        }
+
+        // Cycle: null -> true -> false -> 'maybe' -> null
+        let newVal;
+        if (curr === null || curr === undefined) newVal = true;
+        else if (curr === true) newVal = false;
+        else if (curr === false) newVal = 'maybe';
+        else newVal = null; // 'maybe' -> null
+
+        attendance[currentTeam][name][day] = newVal;
 
         // Update UI immediately (optimistic update)
         renderAttendance();
@@ -2070,7 +2087,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             tr.innerHTML = `<td><strong>${p.name}</strong></td>`;
             days.forEach(d => {
                 const val = (attendance[currentTeam]?.[p.name]?.[d]);
-                const icon = val === true ? 'ph-check-circle text-green' : (val === false ? 'ph-x-circle text-red' : 'ph-circle');
+                let icon;
+                if (val === true) icon = 'ph-check-circle text-green';
+                else if (val === false) icon = 'ph-x-circle text-red';
+                else if (val === 'maybe') icon = 'ph-question text-yellow';
+                else icon = 'ph-circle';
                 const td = document.createElement('td');
                 td.innerHTML = `<i class="ph-bold ${icon}"></i>`;
                 td.onclick = () => window.toggleAttendance(p.name, d);
@@ -3335,9 +3356,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (res.ok) {
                 alert(`Usuario ${username} eliminado.`);
-                // Also remove from local cache if exists
-                if (typeof registeredUsers !== 'undefined') {
-                    registeredUsers = registeredUsers.filter(u => u.user !== username && u.username !== username);
+                // Reload user list from server
+                if (window.currentClubId) {
+                    try {
+                        const usersRes = await fetch(`/api/club/${window.currentClubId}/users`);
+                        if (usersRes.ok) {
+                            const users = await usersRes.json();
+                            // Update local cache
+                            registeredUsers = users.map(u => ({ user: u.username, username: u.username, id: u.id }));
+                        }
+                    } catch (e) { console.error('Error reloading users:', e); }
                 }
                 renderSettings();
             } else {
@@ -4849,9 +4877,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.deleteSticker = async (id) => {
         if (!confirm("¿Seguro que quieres eliminar este cromo? Esto lo borrará de TODOS los usuarios.")) return;
 
+        console.log("🗑️ Eliminando cromo:", id);
+        console.log("📊 stickersDB antes:", window.stickersDB?.length);
+
         // 1. Remove from DB (use window.stickersDB directly)
         if (!window.stickersDB) window.stickersDB = [];
         window.stickersDB = window.stickersDB.filter(s => s.id !== id);
+
+        console.log("📊 stickersDB después:", window.stickersDB?.length);
 
         // 2. Remove from ALL collections (Expensive operation but necessary)
         if (window.savedData && window.savedData.collections) {
@@ -4863,8 +4896,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         // 3. Save & Re-render
+        console.log("💾 Llamando saveData...");
+        console.log("🔐 isAdminCheck():", window.isAdminCheck());
+
         await saveData();
+
         window.closeStickerEditor(); // Closes modal and restores album
+        window.initAlbum(); // Force refresh
         alert("Cromo eliminado.");
     };
 
