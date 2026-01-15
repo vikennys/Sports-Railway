@@ -3319,12 +3319,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.deleteUser = async function (username) {
-        if (confirm(`¿Eliminar permanentemente a ${username}?`)) {
-            registeredUsers = registeredUsers.filter(u => u.user !== username);
-            await saveData();
-            renderSettings();
+        if (!confirm(`¿Eliminar permanentemente a ${username}?`)) return;
+
+        try {
+            // Try server API first
+            const res = await fetch('/api/auth/user', {
+                method: 'DELETE',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-team-slug': TEAM_SLUG,
+                    'x-admin-password': localStorage.getItem(`adminPass_${TEAM_SLUG}`)
+                },
+                body: JSON.stringify({ slug: TEAM_SLUG, username })
+            });
+
+            if (res.ok) {
+                alert(`Usuario ${username} eliminado.`);
+                // Also remove from local cache if exists
+                if (typeof registeredUsers !== 'undefined') {
+                    registeredUsers = registeredUsers.filter(u => u.user !== username && u.username !== username);
+                }
+                renderSettings();
+            } else {
+                const err = await res.json().catch(() => ({ error: 'Error desconocido' }));
+                alert(`Error: ${err.error || 'No se pudo eliminar'}`);
+            }
+        } catch (e) {
+            console.error('Delete user error:', e);
+            alert('Error de conexión al eliminar usuario');
         }
-    }
+    };
 
     // --- Navigation ---
     window.switchView = function (id) {
@@ -4557,6 +4581,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                 };
                 slot.appendChild(editBtn);
 
+                // Admin DELETE Button
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'action-btn secondary small';
+                deleteBtn.innerHTML = '<i class="ph-bold ph-trash"></i>';
+                deleteBtn.style.cssText = 'position:absolute; top:2px; left:2px; z-index:10; padding:2px; width:20px; height:20px; min-width:unset; color:#ff4757;';
+                deleteBtn.title = "Eliminar cromo";
+                deleteBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    window.deleteSticker(sticker.id);
+                };
+                slot.appendChild(deleteBtn);
+
                 // Admin GIFT Button
                 const giftBtn = document.createElement('button');
                 giftBtn.className = 'action-btn primary small';
@@ -5031,8 +5067,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isPresent = true;
 
         if (isPresent && !hasClaimed) {
-            packBadge.classList.remove('hidden');
-            packBadge.innerText = "1";
+            // Don't show badge - user can still open packs for coins
+            // packBadge.classList.remove('hidden');
+            // packBadge.innerText = "1";
             getEl('openPackBtn').disabled = false;
         } else {
             packBadge.classList.add('hidden');
