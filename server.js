@@ -552,6 +552,57 @@ app.delete('/api/club/:id/sticker/:stickerId', requireAdmin, async (req, res) =>
     }
 });
 
+// POST /api/club/:id/sticker - Create or update a sticker (Admin only)
+app.post('/api/club/:id/sticker', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    const { sticker } = req.body;
+
+    if (!sticker || !sticker.name) {
+        return res.status(400).json({ error: 'Sticker data required' });
+    }
+
+    try {
+        // Get current config
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        if (!result.rows[0]) {
+            return res.status(404).json({ error: 'Club not found' });
+        }
+
+        let config = result.rows[0].config || {};
+        let stickersDB = config.stickersDB || [];
+
+        if (sticker.id) {
+            // Update existing
+            const idx = stickersDB.findIndex(s => s.id === sticker.id);
+            if (idx !== -1) {
+                stickersDB[idx] = { ...stickersDB[idx], ...sticker };
+                console.log(`📝 Sticker ${sticker.id} actualizado`);
+            } else {
+                stickersDB.push(sticker);
+                console.log(`➕ Sticker ${sticker.id} añadido (no existía)`);
+            }
+        } else {
+            // Create new
+            sticker.id = 'stk_' + Date.now();
+            stickersDB.push(sticker);
+            console.log(`➕ Nuevo sticker creado: ${sticker.id}`);
+        }
+
+        // Update config
+        config.stickersDB = stickersDB;
+
+        // Save back to database
+        await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
+
+        console.log(`✅ Sticker guardado. Total: ${stickersDB.length} stickers`);
+
+        res.json({ success: true, sticker: sticker, total: stickersDB.length });
+    } catch (e) {
+        console.error("Error saving sticker:", e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // --- USER SYNC ENDPOINT ---
 app.post('/api/user/sync', requireUserAuth, async (req, res) => {
     const { collections, coins, lastDailyPack } = req.body;

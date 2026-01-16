@@ -4977,31 +4977,43 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        // Ensure stickersDB exists on window
-        if (!window.stickersDB) window.stickersDB = [];
+        const stickerData = { name, number, type, rarity, section, image };
+        if (id) stickerData.id = id; // Include ID for updates
 
-        if (id) {
-            // Update existing sticker
-            const idx = window.stickersDB.findIndex(s => s.id === id);
-            if (idx !== -1) {
-                window.stickersDB[idx] = { ...window.stickersDB[idx], name, number, type, rarity, section, image };
-            }
-        } else {
-            // Create new sticker
-            const newId = 'stk_' + Date.now();
-            window.stickersDB.push({ id: newId, name, number, type, rarity, section, image });
-        }
-
-        // stickersDB is now managed via window.stickersDB directly
-
-        // Save to backend
         try {
-            await saveData();
+            // Use dedicated POST endpoint for guaranteed persistence
+            const res = await fetch(`/api/club/${window.currentClubId}/sticker`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sticker: stickerData })
+            });
+
+            if (!res.ok) {
+                const data = await res.json();
+                throw new Error(data.error || 'Error al guardar');
+            }
+
+            const result = await res.json();
+            console.log("✅ Sticker guardado. Total:", result.total);
+
+            // Update local state
+            if (!window.stickersDB) window.stickersDB = [];
+            if (id) {
+                const idx = window.stickersDB.findIndex(s => s.id === id);
+                if (idx !== -1) {
+                    window.stickersDB[idx] = result.sticker;
+                }
+            } else {
+                window.stickersDB.push(result.sticker);
+            }
+
             window.closeStickerEditor();
-            alert(id ? 'Cromo actualizado.' : 'Cromo creado.');
+            window.initAlbum();
+            alert(id ? '✅ Cromo actualizado.' : '✅ Cromo creado.');
+
         } catch (e) {
             console.error('Error guardando cromo:', e);
-            alert('Error al guardar el cromo. Intenta de nuevo.');
+            alert('Error al guardar el cromo: ' + e.message);
         }
     };
 
