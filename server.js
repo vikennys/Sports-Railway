@@ -245,7 +245,10 @@ if (!MASTER_PASSWORD) {
 }
 
 async function requireAdmin(req, res, next) {
-    const slug = req.headers['x-team-slug'];
+    // Handle possible duplicate headers (comma-separated)
+    let slug = req.headers['x-team-slug'];
+    if (slug && slug.includes(',')) slug = slug.split(',')[0].trim();
+
     const adminPass = req.headers['x-admin-password'];
     const saToken = req.headers['x-sa-token'];
 
