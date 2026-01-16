@@ -494,6 +494,42 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
     }
 });
 
+// DELETE /api/club/:id/sticker/:stickerId - Delete a specific sticker (Admin only)
+app.delete('/api/club/:id/sticker/:stickerId', requireAdmin, async (req, res) => {
+    const { id, stickerId } = req.params;
+
+    try {
+        // Get current config
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        if (!result.rows[0]) {
+            return res.status(404).json({ error: 'Club not found' });
+        }
+
+        let config = result.rows[0].config || {};
+        let stickersDB = config.stickersDB || [];
+
+        console.log(`🗑️ Eliminando sticker ${stickerId}. Antes: ${stickersDB.length} stickers`);
+
+        // Filter out the sticker
+        const newStickersDB = stickersDB.filter(s => s.id !== stickerId);
+
+        console.log(`📊 Después: ${newStickersDB.length} stickers`);
+
+        // Update config with new stickersDB
+        config.stickersDB = newStickersDB;
+
+        // Save back to database
+        await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
+
+        console.log(`✅ Sticker ${stickerId} eliminado permanentemente`);
+
+        res.json({ success: true, remaining: newStickersDB.length });
+    } catch (e) {
+        console.error("Error deleting sticker:", e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // --- USER SYNC ENDPOINT ---
 app.post('/api/user/sync', requireUserAuth, async (req, res) => {
     const { collections, coins, lastDailyPack } = req.body;

@@ -4912,32 +4912,47 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!confirm("¿Seguro que quieres eliminar este cromo? Esto lo borrará de TODOS los usuarios.")) return;
 
         console.log("🗑️ Eliminando cromo:", id);
-        console.log("📊 stickersDB antes:", window.stickersDB?.length);
 
-        // 1. Remove from DB (use window.stickersDB directly)
-        if (!window.stickersDB) window.stickersDB = [];
-        window.stickersDB = window.stickersDB.filter(s => s.id !== id);
-
-        console.log("📊 stickersDB después:", window.stickersDB?.length);
-
-        // 2. Remove from ALL collections (Expensive operation but necessary)
-        if (window.savedData && window.savedData.collections) {
-            Object.keys(window.savedData.collections).forEach(uid => {
-                if (window.savedData.collections[uid][id]) {
-                    delete window.savedData.collections[uid][id];
+        try {
+            // Use dedicated DELETE endpoint for guaranteed persistence
+            const res = await fetch(`/api/club/${window.currentClubId}/sticker/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-team-slug': window.TEAM_SLUG || '',
+                    'x-admin-password': localStorage.getItem(`adminPass_${window.TEAM_SLUG}`) || ''
                 }
             });
+
+            if (!res.ok) {
+                const data = await res.json();
+                throw new Error(data.error || 'Error al eliminar');
+            }
+
+            const result = await res.json();
+            console.log("✅ Cromo eliminado del servidor. Quedan:", result.remaining);
+
+            // Update local state to match server
+            if (!window.stickersDB) window.stickersDB = [];
+            window.stickersDB = window.stickersDB.filter(s => s.id !== id);
+
+            // Remove from ALL collections locally
+            if (window.savedData && window.savedData.collections) {
+                Object.keys(window.savedData.collections).forEach(uid => {
+                    if (window.savedData.collections[uid][id]) {
+                        delete window.savedData.collections[uid][id];
+                    }
+                });
+            }
+
+            window.closeStickerEditor();
+            window.initAlbum();
+            alert("✅ Cromo eliminado permanentemente.");
+
+        } catch (err) {
+            console.error("❌ Error eliminando cromo:", err);
+            alert("Error al eliminar el cromo: " + err.message);
         }
-
-        // 3. Save & Re-render
-        console.log("💾 Llamando saveData...");
-        console.log("🔐 isAdminCheck():", window.isAdminCheck());
-
-        await window.saveData();
-
-        window.closeStickerEditor(); // Closes modal and restores album
-        window.initAlbum(); // Force refresh
-        alert("Cromo eliminado.");
     };
 
     window.previewStickerImg = () => {
