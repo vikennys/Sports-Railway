@@ -627,6 +627,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    // Expose saveData globally so other modules can use it
+    window.saveData = saveData;
+
     // Init Call
     window.initSaaS = initSaaS; // Expose to window for external calls
     setTimeout(initSaaS, 100); // Small delay to let DOM ready
@@ -4930,7 +4933,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.log("💾 Llamando saveData...");
         console.log("🔐 isAdminCheck():", window.isAdminCheck());
 
-        await saveData();
+        await window.saveData();
 
         window.closeStickerEditor(); // Closes modal and restores album
         window.initAlbum(); // Force refresh
