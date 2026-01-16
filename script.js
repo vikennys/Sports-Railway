@@ -3,6 +3,7 @@ const urlParams = new URLSearchParams(window.location.search);
 
 // Default to 'real-sport' when no team parameter is specified
 const TEAM_SLUG = urlParams.get('equipo') || 'real-sport';
+window.TEAM_SLUG = TEAM_SLUG; // Expose globally for all modules
 const API_URL = `/api/data/${TEAM_SLUG}`;
 
 window.getEl = id => document.getElementById(id);
@@ -4915,13 +4916,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         try {
             // Use dedicated DELETE endpoint for guaranteed persistence
+            // Note: Security headers are automatically added by the global fetch interceptor
             const res = await fetch(`/api/club/${window.currentClubId}/sticker/${id}`, {
-                method: 'DELETE',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-team-slug': window.TEAM_SLUG || '',
-                    'x-admin-password': localStorage.getItem(`adminPass_${window.TEAM_SLUG}`) || ''
-                }
+                method: 'DELETE'
             });
 
             if (!res.ok) {

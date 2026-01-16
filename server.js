@@ -249,24 +249,46 @@ async function requireAdmin(req, res, next) {
     const adminPass = req.headers['x-admin-password'];
     const saToken = req.headers['x-sa-token'];
 
-    // 1. Super Admin Bypass (Master Pass)
-    if (adminPass === MASTER_PASSWORD || saToken) {
-        // Simple token presence check for now, can be improved to verify saToken content
+    console.log(`🔐 requireAdmin check - slug: ${slug}, hasPass: ${!!adminPass}, hasToken: ${!!saToken}`);
+
+    // 1. Super Admin Bypass (Master Pass or SA Token)
+    if (adminPass === MASTER_PASSWORD) {
+        console.log('✅ Auth: Master password');
         return next();
     }
 
-    if (!slug || !adminPass) return res.status(401).json({ error: 'Faltan credenciales administrativas' });
+    if (saToken) {
+        // Verify SA token is valid
+        try {
+            const decoded = jwt.verify(saToken, JWT_SECRET);
+            if (decoded.role === 'super_admin') {
+                console.log('✅ Auth: Super Admin token');
+                return next();
+            }
+        } catch (e) {
+            console.log('⚠️ SA Token invalid or expired');
+        }
+    }
+
+    if (!slug || !adminPass) {
+        console.log('❌ Missing slug or adminPass');
+        return res.status(401).json({ error: 'Faltan credenciales administrativas' });
+    }
 
     try {
         const result = await pool.query('SELECT admin_password FROM clubs WHERE slug = $1', [slug]);
         if (result.rows.length > 0) {
             const validAdminPass = await bcrypt.compare(adminPass, result.rows[0].admin_password);
+            console.log(`🔐 Password check for ${slug}: ${validAdminPass}`);
             if (validAdminPass) {
                 return next();
             }
+        } else {
+            console.log(`❌ Club not found: ${slug}`);
         }
         res.status(403).json({ error: 'No autorizado para este equipo' });
     } catch (e) {
+        console.error('❌ Auth error:', e);
         res.status(500).json({ error: e.message });
     }
 }
