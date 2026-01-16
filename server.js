@@ -444,7 +444,12 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
         // For config updates, we need to REPLACE certain keys (like stickersDB) rather than merge
         // First get the current config
         const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
-        let currentConfig = currentClub.rows[0]?.config || {};
+
+        if (!currentClub.rows || currentClub.rows.length === 0) {
+            return res.status(404).json({ error: 'Club not found' });
+        }
+
+        let currentConfig = currentClub.rows[0].config || {};
 
         // If new config is provided, merge but REPLACE arrays like stickersDB
         if (config) {
@@ -472,7 +477,7 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
             secondary_color = COALESCE(NULLIF($5, ''), secondary_color),
             config = $6::jsonb
             WHERE id = $7
-            `, [name, slogan, logo_url, primary_color, secondary_color, JSON.stringify(currentConfig), id]);
+            `, [name || '', slogan || '', logo_url || '', primary_color || '', secondary_color || '', JSON.stringify(currentConfig), id]);
 
         res.json({ success: true });
     } catch (e) {
