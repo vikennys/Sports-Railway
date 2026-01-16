@@ -4514,11 +4514,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     ];
 
     // Helper function to get stickers - always returns fresh data from window.stickersDB
+    // Note: We only initialize with defaults if stickersDB doesn't exist at all (undefined)
+    // An empty array means all stickers were deleted intentionally
     function getStickersDB() {
-        if (!window.stickersDB || window.stickersDB.length === 0) {
+        if (window.stickersDB === undefined) {
             window.stickersDB = defaultStickers;
         }
-        return window.stickersDB;
+        return window.stickersDB || [];
     }
 
     // -- Functions --
@@ -5524,9 +5526,21 @@ window.deleteUserById = async function (userId, username) {
     if (!confirm(`¿Eliminar permanentemente a ${username}?`)) return;
 
     try {
-        const res = await fetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
-        if (res.ok) window.renderSAUsersList();
-        else alert('Error al eliminar');
+        const saToken = sessionStorage.getItem('saToken');
+        const res = await fetch(`/api/admin/users/${userId}`, {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-sa-token': saToken || ''
+            }
+        });
+        if (res.ok) {
+            alert('Usuario eliminado correctamente');
+            window.renderSAUsersList();
+        } else {
+            const data = await res.json();
+            alert('Error al eliminar: ' + (data.error || 'Error desconocido'));
+        }
     } catch (err) {
         console.error(err);
         alert('Error de conexión');
