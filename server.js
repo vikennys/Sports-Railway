@@ -441,7 +441,28 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
     const { name, slogan, logo_url, primary_color, secondary_color, config } = req.body;
 
     try {
-        // Enforce UUID check on id to avoid sql injection risks if not sanitized properly (pg handles it but good practice)
+        // For config updates, we need to REPLACE certain keys (like stickersDB) rather than merge
+        // First get the current config
+        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        let currentConfig = currentClub.rows[0]?.config || {};
+
+        // If new config is provided, merge but REPLACE arrays like stickersDB
+        if (config) {
+            const newConfig = typeof config === 'string' ? JSON.parse(config) : config;
+            // Replace stickersDB entirely if provided (don't merge arrays)
+            if (newConfig.stickersDB !== undefined) {
+                currentConfig.stickersDB = newConfig.stickersDB;
+                delete newConfig.stickersDB;
+            }
+            // Replace collections entirely if provided
+            if (newConfig.collections !== undefined) {
+                currentConfig.collections = newConfig.collections;
+                delete newConfig.collections;
+            }
+            // Merge the rest
+            currentConfig = { ...currentConfig, ...newConfig };
+        }
+
         await pool.query(`
             UPDATE clubs 
             SET name = COALESCE(NULLIF($1, ''), name),
@@ -449,9 +470,9 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
             logo_url = COALESCE(NULLIF($3, ''), logo_url),
             primary_color = COALESCE(NULLIF($4, ''), primary_color),
             secondary_color = COALESCE(NULLIF($5, ''), secondary_color),
-            config = (CASE WHEN $6:: jsonb IS NOT NULL THEN config || $6:: jsonb ELSE config END)
+            config = $6::jsonb
             WHERE id = $7
-            `, [name, slogan, logo_url, primary_color, secondary_color, config ? JSON.stringify(config) : null, id]);
+            `, [name, slogan, logo_url, primary_color, secondary_color, JSON.stringify(currentConfig), id]);
 
         res.json({ success: true });
     } catch (e) {
