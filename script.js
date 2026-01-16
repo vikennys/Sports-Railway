@@ -482,7 +482,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         // 6. Album Collections & Stickers
         if (!window.savedData) window.savedData = {};
         if (cfg.collections) window.savedData.collections = cfg.collections;
-        if (cfg.stickersDB) window.stickersDB = cfg.stickersDB;
+        // CRITICAL: Use hasOwnProperty to detect empty arrays from server
+        // An empty array [] is truthy in JS, but we need to ensure server-side deletions persist
+        if (cfg.hasOwnProperty('stickersDB')) {
+            window.stickersDB = cfg.stickersDB;
+            console.log("📦 Stickers cargados desde servidor:", cfg.stickersDB?.length || 0);
+        }
         if (cfg.coins) window.savedData.coins = cfg.coins;
         // 7. Live Streaming Config
         if (!window.liveStream) window.liveStream = {};

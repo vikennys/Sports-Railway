@@ -416,17 +416,24 @@ app.put('/api/club/:id/attendance', async (req, res) => {
     const { id } = req.params;
     const { attendance } = req.body;
 
-    if (!attendance) {
+    if (attendance === undefined) {
         return res.status(400).json({ error: 'Attendance data required' });
     }
 
     try {
-        // Merge attendance into the config JSONB field
+        // Get current config first
+        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        let currentConfig = currentClub.rows[0]?.config || {};
+
+        // REPLACE attendance entirely (not merge) to ensure deletions persist
+        currentConfig.attendance = attendance;
+
+        // Save the entire config back
         await pool.query(`
             UPDATE clubs 
-            SET config = COALESCE(config, '{}'::jsonb) || jsonb_build_object('attendance', $1::jsonb)
+            SET config = $1::jsonb
             WHERE id = $2
-        `, [JSON.stringify(attendance), id]);
+        `, [JSON.stringify(currentConfig), id]);
 
         res.json({ success: true });
     } catch (e) {
@@ -456,6 +463,7 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
             const newConfig = typeof config === 'string' ? JSON.parse(config) : config;
             // Replace stickersDB entirely if provided (don't merge arrays)
             if (newConfig.stickersDB !== undefined) {
+                console.log(`📦 Guardando stickersDB: ${newConfig.stickersDB?.length || 0} cromos`);
                 currentConfig.stickersDB = newConfig.stickersDB;
                 delete newConfig.stickersDB;
             }
