@@ -441,6 +441,8 @@ app.put('/api/club/:id/attendance', async (req, res) => {
     const { id } = req.params;
     const { attendance } = req.body;
 
+    console.log(`📅 Guardando asistencia para club ${id}:`, JSON.stringify(attendance).substring(0, 200));
+
     if (attendance === undefined) {
         return res.status(400).json({ error: 'Attendance data required' });
     }
@@ -460,6 +462,7 @@ app.put('/api/club/:id/attendance', async (req, res) => {
             WHERE id = $2
         `, [JSON.stringify(currentConfig), id]);
 
+        console.log(`✅ Asistencia guardada para club ${id}`);
         res.json({ success: true });
     } catch (e) {
         console.error("Error saving attendance:", e);

@@ -1881,6 +1881,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
+        console.log("📅 Guardando asistencia:", JSON.stringify(attendance).substring(0, 300));
+
         const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
