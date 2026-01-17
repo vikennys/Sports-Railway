@@ -198,22 +198,9 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 4px;
+    height: 3px;
     background: linear-gradient(90deg, transparent, #e8e8e8, #c0c0c0, #e8e8e8, transparent);
     z-index: 5;
-    animation: silverPulse 2s ease-in-out infinite;
-}
-
-@keyframes silverPulse {
-
-    0%,
-    100% {
-        opacity: 0.7;
-    }
-
-    50% {
-        opacity: 1;
-    }
 }
 
 .sticker-slot.silver .sticker-info {
@@ -229,25 +216,13 @@
 /* --- GOLD TIER --- */
 .sticker-slot.gold {
     background: linear-gradient(145deg, #3d2f00 0%, #1a1400 50%, #2d2200 100%);
-    border: 2px solid;
-    border-image: linear-gradient(135deg, #ffd700, #ffaa00, #ffd700) 1;
-    box-shadow:
-        0 0 30px rgba(255, 215, 0, 0.4),
-        0 0 60px rgba(255, 170, 0, 0.2),
-        inset 0 0 50px rgba(255, 215, 0, 0.1);
-    animation: goldGlow 3s ease-in-out infinite;
+    border: 2px solid #ffd700;
+    box-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+    /* Animation only on hover for performance */
 }
 
-@keyframes goldGlow {
-
-    0%,
-    100% {
-        box-shadow: 0 0 30px rgba(255, 215, 0, 0.4), 0 0 60px rgba(255, 170, 0, 0.2), inset 0 0 50px rgba(255, 215, 0, 0.1);
-    }
-
-    50% {
-        box-shadow: 0 0 40px rgba(255, 215, 0, 0.6), 0 0 80px rgba(255, 170, 0, 0.3), inset 0 0 60px rgba(255, 215, 0, 0.15);
-    }
+.sticker-slot.gold:hover {
+    box-shadow: 0 0 40px rgba(255, 215, 0, 0.6), 0 0 80px rgba(255, 170, 0, 0.4);
 }
 
 .sticker-slot.gold::before {
@@ -256,20 +231,9 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 5px;
-    background: linear-gradient(90deg, transparent 10%, #ffd700 30%, #fff 50%, #ffd700 70%, transparent 90%);
+    height: 4px;
+    background: linear-gradient(90deg, #ffd700, #fff, #ffd700);
     z-index: 5;
-    animation: goldShimmer 2s linear infinite;
-}
-
-@keyframes goldShimmer {
-    0% {
-        transform: translateX(-100%);
-    }
-
-    100% {
-        transform: translateX(100%);
-    }
 }
 
 .sticker-slot.gold .sticker-info {
@@ -286,56 +250,16 @@
 /* --- HOLOGRAPHIC TIER (LEGENDARY) --- */
 .sticker-slot.holographic {
     background: linear-gradient(145deg, #1a0a2e 0%, #0d0d1a 50%, #0a1a2e 100%);
-    border: 3px solid transparent;
-    border-image: linear-gradient(135deg, #ff00ff, #00ffff, #ff00ff, #00ff88, #ff00ff) 1;
+    border: 3px solid #ff00ff;
+    box-shadow: 0 0 25px rgba(255, 0, 255, 0.4), 0 0 50px rgba(0, 255, 255, 0.2);
+    /* Animations disabled for performance - only on hover */
+}
+
+.sticker-slot.holographic:hover {
     box-shadow:
-        0 0 40px rgba(255, 0, 255, 0.4),
-        0 0 80px rgba(0, 255, 255, 0.3),
-        0 0 120px rgba(0, 255, 136, 0.2),
-        inset 0 0 60px rgba(255, 0, 255, 0.1);
-    animation: holoGlow 4s ease-in-out infinite, holoBorderShift 6s linear infinite;
-}
-
-@keyframes holoGlow {
-
-    0%,
-    100% {
-        box-shadow: 0 0 40px rgba(255, 0, 255, 0.4), 0 0 80px rgba(0, 255, 255, 0.3), 0 0 120px rgba(0, 255, 136, 0.2), inset 0 0 60px rgba(255, 0, 255, 0.1);
-    }
-
-    25% {
-        box-shadow: 0 0 50px rgba(0, 255, 255, 0.5), 0 0 100px rgba(255, 0, 255, 0.3), 0 0 140px rgba(255, 215, 0, 0.2), inset 0 0 70px rgba(0, 255, 255, 0.1);
-    }
-
-    50% {
-        box-shadow: 0 0 60px rgba(0, 255, 136, 0.5), 0 0 120px rgba(255, 0, 255, 0.4), 0 0 160px rgba(0, 255, 255, 0.2), inset 0 0 80px rgba(0, 255, 136, 0.1);
-    }
-
-    75% {
-        box-shadow: 0 0 50px rgba(255, 215, 0, 0.4), 0 0 100px rgba(0, 255, 136, 0.3), 0 0 140px rgba(255, 0, 255, 0.2), inset 0 0 70px rgba(255, 215, 0, 0.1);
-    }
-}
-
-@keyframes holoBorderShift {
-    0% {
-        border-image: linear-gradient(135deg, #ff00ff, #00ffff, #ff00ff, #00ff88, #ff00ff) 1;
-    }
-
-    25% {
-        border-image: linear-gradient(135deg, #00ffff, #ff00ff, #00ff88, #ff00ff, #00ffff) 1;
-    }
-
-    50% {
-        border-image: linear-gradient(135deg, #00ff88, #00ffff, #ff00ff, #00ffff, #00ff88) 1;
-    }
-
-    75% {
-        border-image: linear-gradient(135deg, #ff00ff, #00ff88, #00ffff, #00ff88, #ff00ff) 1;
-    }
-
-    100% {
-        border-image: linear-gradient(135deg, #ff00ff, #00ffff, #ff00ff, #00ff88, #ff00ff) 1;
-    }
+        0 0 50px rgba(255, 0, 255, 0.6),
+        0 0 100px rgba(0, 255, 255, 0.4),
+        0 0 150px rgba(0, 255, 136, 0.3);
 }
 
 .sticker-slot.holographic::before {
@@ -344,21 +268,9 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 6px;
+    height: 5px;
     background: linear-gradient(90deg, #ff00ff, #00ffff, #00ff88, #ffd700, #ff00ff);
-    background-size: 200% 100%;
     z-index: 5;
-    animation: rainbowBar 2s linear infinite;
-}
-
-@keyframes rainbowBar {
-    0% {
-        background-position: 0% 0%;
-    }
-
-    100% {
-        background-position: 200% 0%;
-    }
 }
 
 .sticker-slot.holographic::after {
@@ -370,29 +282,11 @@
     bottom: 0;
     background: linear-gradient(135deg,
             rgba(255, 0, 255, 0) 0%,
-            rgba(255, 0, 255, 0.15) 25%,
-            rgba(0, 255, 255, 0.2) 50%,
-            rgba(0, 255, 136, 0.15) 75%,
-            rgba(255, 215, 0, 0) 100%);
-    background-size: 300% 300%;
+            rgba(255, 0, 255, 0.1) 50%,
+            rgba(0, 255, 255, 0.1) 100%);
     z-index: 4;
     pointer-events: none;
     mix-blend-mode: overlay;
-    animation: holoSheen 4s ease-in-out infinite;
-}
-
-@keyframes holoSheen {
-    0% {
-        background-position: 0% 0%;
-    }
-
-    50% {
-        background-position: 100% 100%;
-    }
-
-    100% {
-        background-position: 0% 0%;
-    }
 }
 
 .sticker-slot.holographic .sticker-info {
@@ -401,25 +295,11 @@
 }
 
 .sticker-slot.holographic .sticker-name {
-    background: linear-gradient(90deg, #ff00ff, #00ffff, #00ff88);
-    background-size: 200% 100%;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    animation: holoText 3s linear infinite;
+    color: #00ffff;
+    text-shadow: 0 0 10px rgba(255, 0, 255, 0.5);
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 1px;
-}
-
-@keyframes holoText {
-    0% {
-        background-position: 0% 50%;
-    }
-
-    100% {
-        background-position: 200% 50%;
-    }
 }
 
 /* Hover Effects per Rarity */
