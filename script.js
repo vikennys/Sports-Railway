@@ -9,8 +9,20 @@ const API_URL = `/api/data/${TEAM_SLUG}`;
 window.getEl = id => document.getElementById(id);
 const getEl = window.getEl;
 
-// --- SECURITY INTERCEPTOR ---
+// --- GLOBAL ERROR HANDLER ---
+window.onerror = (message, source, lineno, colno, error) => {
+    console.error('Unhandled error:', { message, source, lineno, error: error?.message });
+    return false;
+};
+
+window.addEventListener('unhandledrejection', (event) => {
+    console.error('Unhandled promise rejection:', event.reason?.message || event.reason);
+});
+
+// --- SECURITY INTERCEPTOR WITH TIMEOUT ---
 const _origFetch = window.fetch;
+const FETCH_TIMEOUT = 15000; // 15 seconds
+
 window.fetch = async (...args) => {
     let [resource, config] = args;
     if (!config) config = {};
@@ -41,7 +53,103 @@ window.fetch = async (...args) => {
         }
     }
 
-    return _origFetch(resource, config);
+    // Add timeout using AbortController
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+    config.signal = config.signal || controller.signal;
+
+    try {
+        const response = await _origFetch(resource, config);
+        clearTimeout(timeoutId);
+        return response;
+    } catch (error) {
+        clearTimeout(timeoutId);
+        if (error.name === 'AbortError') {
+            throw new Error('Request timeout - please try again');
+        }
+        throw error;
+    }
+};
+
+// --- TOAST NOTIFICATION SYSTEM ---
+window.showToast = (message, type = 'info', duration = 3000) => {
+    const colors = {
+        success: '#00ff88',
+        error: '#ff4757',
+        warning: '#ffa502',
+        info: '#3498db'
+    };
+    const icons = {
+        success: 'check-circle',
+        error: 'x-circle',
+        warning: 'warning',
+        info: 'info'
+    };
+
+    // Create toast container if not exists
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.style.cssText = 'position:fixed;top:20px;right:20px;z-index:10000;display:flex;flex-direction:column;gap:10px;pointer-events:none;';
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.style.cssText = `
+        background: rgba(20,20,30,0.95);
+        border: 1px solid ${colors[type]};
+        border-left: 4px solid ${colors[type]};
+        color: #fff;
+        padding: 12px 20px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        transform: translateX(120%);
+        transition: transform 0.3s ease;
+        pointer-events: auto;
+        max-width: 350px;
+    `;
+    toast.innerHTML = `<i class="ph-fill ph-${icons[type]}" style="color:${colors[type]};font-size:20px;"></i><span>${message}</span>`;
+    container.appendChild(toast);
+
+    // Animate in
+    requestAnimationFrame(() => {
+        toast.style.transform = 'translateX(0)';
+    });
+
+    // Auto remove
+    setTimeout(() => {
+        toast.style.transform = 'translateX(120%)';
+        setTimeout(() => toast.remove(), 300);
+    }, duration);
+};
+
+// --- LOADING STATE HELPERS ---
+window.setButtonLoading = (button, loading = true, originalText = null) => {
+    if (!button) return;
+
+    if (loading) {
+        button.dataset.originalText = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i>';
+        button.style.opacity = '0.7';
+    } else {
+        button.disabled = false;
+        button.innerHTML = button.dataset.originalText || originalText || 'OK';
+        button.style.opacity = '1';
+    }
+};
+
+// --- DEBOUNCE HELPER ---
+window.debounce = (func, wait = 300) => {
+    let timeout;
+    return (...args) => {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => func.apply(this, args), wait);
+    };
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -238,14 +346,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                     })
                 });
                 if (!res.ok) throw new Error('Falló guardado en servidor');
-                alert('¡Personalización guardada!');
+                window.showToast('¡Personalización guardada!', 'success');
                 getEl('brandingModal').classList.add('hidden');
             } catch (e) {
-                console.error(e);
-                alert('Error al guardar en el servidor');
+                console.error('Branding save error:', e.message);
+                window.showToast('Error al guardar en el servidor', 'error');
             }
         } else {
-            alert('Error: No Club ID found');
+            window.showToast('Error: No se encontró el Club ID', 'error');
         }
     };
 
@@ -493,7 +601,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         // An empty array [] is truthy in JS, but we need to ensure server-side deletions persist
         if (cfg.hasOwnProperty('stickersDB')) {
             window.stickersDB = cfg.stickersDB;
-            console.log("📦 Stickers cargados desde servidor:", cfg.stickersDB?.length || 0);
         }
         if (cfg.coins) window.savedData.coins = cfg.coins;
         // 7. Live Streaming Config
@@ -519,10 +626,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ club_id: window.currentClubId, match: matchData })
             });
-            return true; // Reload handled by caller usually
+            return true;
         } catch (e) {
-            alert('Error guardando partido');
-            console.error(e);
+            window.showToast('Error guardando partido', 'error');
+            console.error('Match save error:', e.message);
         }
     }
 
@@ -565,12 +672,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // --- NEW: USER SYNC CHANNEL ---
         if (!window.isAdminCheck() && currentUser) {
-            console.log("💾 Sincronizando datos de usuario (Player Mode)...");
             const token = localStorage.getItem(`authToken_${TEAM_SLUG}`);
-            if (!token) {
-                console.warn("⚠️ No auth token found, cannot save.");
-                return;
-            }
+            if (!token) return;
 
             try {
                 const res = await fetch('/api/user/sync', {
@@ -585,17 +688,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                         lastDailyPack: window.savedData?.lastDailyPack?.[currentUser]
                     })
                 });
-                if (!res.ok) throw new Error('Error syncing user data');
-                console.log("✅ Datos de usuario sincronizados.");
-                return; // Stop here, do not attempt admin save
+                if (!res.ok) throw new Error('Sync error');
+                return;
             } catch (e) {
-                console.error("❌ Link Error:", e);
-                // Fallback? No, security prevents it.
+                console.error('User sync error:', e.message);
                 return;
             }
         }
 
-        console.log("💾 Guardando datos misceláneos (Blob - ADMIN)...");
 
         const configBlob = {
             attendance,
@@ -627,10 +727,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     config: configBlob
                 })
             });
-            if (!res.ok) throw new Error("Error en respuesta del servidor");
-            console.log("✅ Datos guardados correctamente");
+            if (!res.ok) throw new Error('Server error');
         } catch (e) {
-            console.error("❌ Error en saveData:", e);
+            console.error('SaveData error:', e.message);
         }
     }
 
@@ -701,8 +800,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (!ticker || !container) return;
 
-        console.log("Rendering Auto News for:", currentTeam);
-        console.log("Config:", config);
 
         const headlines = [];
 
@@ -716,8 +813,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (config.showStats) {
             const squad = savedSquadData[currentTeam] || [];
-            console.log("Squad size:", squad.length);
-            console.log("Stats Keys:", Object.keys(stats));
 
             // Helpers to find max
             let maxGoals = 0, pichichi = '';
@@ -743,17 +838,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 s = s || { goals: 0, assists: 0, cs: 0 };
 
-                // Debug values found
-                if (s.goals > 0 || s.assists > 0) {
-                    console.log(`FOUND STATS for ${p.name}: Goals=${s.goals}, Assists=${s.assists}`);
-                }
-
                 if (s.goals > maxGoals) { maxGoals = s.goals; pichichi = p.name; }
                 if (s.assists > maxAssists) { maxAssists = s.assists; assistant = p.name; }
                 if ((s.cs || 0) > maxCS) { maxCS = s.cs; wall = p.name; }
             });
-
-            console.log("Max Goals Found:", maxGoals);
 
             // 1. Top Scorer
             if (maxGoals > 0) headlines.push(`<span><i class="ph-fill ph-soccer-ball"></i> ${config.goalsLabel}: ${pichichi} (${maxGoals})</span>`);
@@ -1118,9 +1206,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (mode === 'admin') {
                 // ADMIN LOGIN - Validate against Neon Database
-                console.log(`🔐 [LOGIN] Intentando login de admin para team: ${TEAM_SLUG}`);
-                console.log(`🔐 [LOGIN] Password length: ${pass.length} caracteres`);
-
                 try {
                     const response = await fetch('/api/auth/login', {
                         method: 'POST',
@@ -1131,34 +1216,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                         })
                     });
 
-                    console.log(`📡 [LOGIN] Respuesta del servidor: ${response.status} ${response.statusText}`);
-
                     if (response.ok) {
                         const data = await response.json();
-                        console.log(`✅ [LOGIN] Login exitoso para ${TEAM_SLUG}:`, data);
                         currentUser = 'admin';
                         window.currentUser = 'admin';
                     } else {
-                        const error = await response.json().catch(() => ({ error: 'Error desconocido' }));
-                        console.error(`❌ [LOGIN] Login fallido para ${TEAM_SLUG}:`, error);
                         loginError.textContent = 'Contraseña incorrecta';
                         loginError.classList.remove('hidden');
                         return;
                     }
                 } catch (error) {
-                    console.error(`❌ [LOGIN] Error de conexión con la base de datos:`, error);
-                    console.error(`❌ [LOGIN] Detalles del error:`, {
-                        message: error.message,
-                        stack: error.stack,
-                        type: error.name
-                    });
+                    console.error('Login error:', error.message);
                     loginError.textContent = 'Error de conexión. Verifica que la base de datos esté configurada.';
                     loginError.classList.remove('hidden');
                     return;
                 }
             } else {
                 // Player login (Database validation)
-                console.log(`👤 [LOGIN] Intentando login de jugador`);
                 const username = loginUserInput ? loginUserInput.value.trim() : '';
 
                 try {
@@ -1312,9 +1386,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         await saveData();
-        alert('Noticia publicada en Inicio.');
-        renderNews(); // If open
-        renderAutoNews(); // Update ticker
+        window.showToast('Noticia publicada en Inicio', 'success');
+        renderNews();
+        renderAutoNews();
     };
 
     // Bind Button
@@ -1605,8 +1679,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             const newPass = getEl('newPassInput').value;
             const confirmPass = getEl('confirmPassInput').value;
 
-            if (newPass !== confirmPass) return alert('La nueva contraseña y la confirmación no coinciden');
-            if (newPass.length < 6) return alert('La contraseña debe tener al menos 6 caracteres');
+            if (newPass !== confirmPass) {
+                window.showToast('La nueva contraseña y la confirmación no coinciden', 'warning');
+                return;
+            }
+            if (newPass.length < 6) {
+                window.showToast('La contraseña debe tener al menos 6 caracteres', 'warning');
+                return;
+            }
 
             try {
                 const res = await fetch('/api/auth/change-password', {
@@ -1622,14 +1702,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 const data = await res.json();
                 if (res.ok) {
-                    alert('✅ Contraseña actualizada correctamente');
+                    window.showToast('Contraseña actualizada correctamente', 'success');
                     changePassForm.reset();
                 } else {
-                    alert('❌ Error: ' + (data.error || 'No se pudo actualizar'));
+                    window.showToast('Error: ' + (data.error || 'No se pudo actualizar'), 'error');
                 }
             } catch (err) {
-                console.error(err);
-                alert('Error de conexión');
+                console.error('Password change error:', err.message);
+                window.showToast('Error de conexión', 'error');
             }
         };
     }
@@ -2436,10 +2516,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (saveAttendanceBtn) saveAttendanceBtn.onclick = async () => {
         try {
             await window.saveAttendanceData();
-            alert('Asistencia guardada correctamente');
+            window.showToast('Asistencia guardada correctamente', 'success');
         } catch (e) {
-            alert('Error al guardar asistencia');
-            console.error(e);
+            window.showToast('Error al guardar asistencia', 'error');
+            console.error('Attendance save error:', e.message);
         }
     };
     if (resetAttendanceBtn) resetAttendanceBtn.onclick = async () => {
@@ -2448,10 +2528,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             try {
                 await window.saveAttendanceData();
                 renderAttendance();
-                alert('Asistencia reiniciada');
+                window.showToast('Asistencia reiniciada', 'success');
             } catch (e) {
-                alert('Error al reiniciar asistencia');
-                console.error(e);
+                window.showToast('Error al reiniciar asistencia', 'error');
+                console.error('Attendance reset error:', e.message);
             }
         }
     };
@@ -3422,15 +3502,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 const data = await res.json();
                 if (res.ok) {
-                    alert('✅ Contraseña actualizada correctamente');
+                    window.showToast('Contraseña actualizada correctamente', 'success');
                     passForm.reset();
                     getEl('passwordModal').classList.add('hidden');
                 } else {
-                    alert('❌ Error: ' + (data.error || 'No se pudo actualizar'));
+                    window.showToast('Error: ' + (data.error || 'No se pudo actualizar'), 'error');
                 }
             } catch (err) {
-                console.error(err);
-                alert('Error de conexión');
+                console.error('Password update error:', err.message);
+                window.showToast('Error de conexión', 'error');
             }
         };
     }
@@ -3442,7 +3522,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (idx !== -1) {
                 registeredUsers[idx].pass = newPass;
                 await saveData();
-                alert(`Contraseña de ${username} actualizada.`);
+                window.showToast(`Contraseña de ${username} actualizada`, 'success');
                 renderSettings();
             }
         }
@@ -4625,9 +4705,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             slot.dataset.number = sticker.number;
 
             if (isUnlocked) {
-                // Render Sticker
+                // Render Sticker with lazy loading
                 slot.innerHTML = `
-                    <img src="${sticker.image}" class="sticker-img" alt="${sticker.name}" onerror="this.src='https://placehold.co/300x400?text=Error'">
+                    <img src="${sticker.image}" 
+                         class="sticker-img" 
+                         alt="${sticker.name}" 
+                         loading="lazy" 
+                         decoding="async"
+                         onerror="this.src='https://placehold.co/300x400?text=Error'">
                     <div class="sticker-info">
                         <span class="sticker-name">${sticker.name}</span>
                     </div>
@@ -4639,10 +4724,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 slot.onclick = () => window.openZoomModal(sticker);
 
             } else {
-                // Render Silhouette
+                // Render Silhouette (no image needed)
                 slot.innerHTML = `
                     <div style="font-size:3rem; opacity:0.1; font-weight:bold;">${sticker.number}</div>
-                    <img src="https://cdn-icons-png.flaticon.com/512/1077/1077114.png" class="sticker-silhouette" style="position:absolute; width:60%; opacity:0.2;">
                 `;
             }
 
@@ -4926,11 +5010,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.deleteSticker = async (id) => {
         if (!confirm("¿Seguro que quieres eliminar este cromo? Esto lo borrará de TODOS los usuarios.")) return;
 
-        console.log("🗑️ Eliminando cromo:", id);
-
         try {
-            // Use dedicated DELETE endpoint for guaranteed persistence
-            // Note: Security headers are automatically added by the global fetch interceptor
             const res = await fetch(`/api/club/${window.currentClubId}/sticker/${id}`, {
                 method: 'DELETE'
             });
@@ -4939,9 +5019,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const data = await res.json();
                 throw new Error(data.error || 'Error al eliminar');
             }
-
-            const result = await res.json();
-            console.log("✅ Cromo eliminado del servidor. Quedan:", result.remaining);
 
             // Update local state to match server
             if (!window.stickersDB) window.stickersDB = [];
@@ -4958,11 +5035,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             window.closeStickerEditor();
             window.initAlbum();
-            alert("✅ Cromo eliminado permanentemente.");
+            window.showToast('Cromo eliminado permanentemente', 'success');
 
         } catch (err) {
-            console.error("❌ Error eliminando cromo:", err);
-            alert("Error al eliminar el cromo: " + err.message);
+            console.error('Delete sticker error:', err.message);
+            window.showToast('Error al eliminar el cromo: ' + err.message, 'error');
         }
     };
 
@@ -4987,7 +5064,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const image = getEl('stkImage').value;
 
         if (!name) {
-            alert('Por favor, introduce un nombre para el cromo.');
+            window.showToast('Por favor, introduce un nombre para el cromo.', 'warning');
             return;
         }
 
@@ -5008,7 +5085,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             const result = await res.json();
-            console.log("✅ Sticker guardado. Total:", result.total);
 
             // Update local state
             if (!window.stickersDB) window.stickersDB = [];
@@ -5023,11 +5099,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             window.closeStickerEditor();
             window.initAlbum();
-            alert(id ? '✅ Cromo actualizado.' : '✅ Cromo creado.');
+            window.showToast(id ? 'Cromo actualizado correctamente' : 'Cromo creado correctamente', 'success');
 
         } catch (e) {
-            console.error('Error guardando cromo:', e);
-            alert('Error al guardar el cromo: ' + e.message);
+            console.error('Sticker save error:', e.message);
+            window.showToast('Error al guardar el cromo: ' + e.message, 'error');
         }
     };
 
@@ -5581,15 +5657,15 @@ window.deleteUserById = async function (userId, username) {
             }
         });
         if (res.ok) {
-            alert('Usuario eliminado correctamente');
+            window.showToast('Usuario eliminado correctamente', 'success');
             window.renderSAUsersList();
         } else {
             const data = await res.json();
-            alert('Error al eliminar: ' + (data.error || 'Error desconocido'));
+            window.showToast('Error al eliminar: ' + (data.error || 'Error desconocido'), 'error');
         }
     } catch (err) {
-        console.error(err);
-        alert('Error de conexión');
+        console.error('User delete error:', err.message);
+        window.showToast('Error de conexión', 'error');
     }
 };
 

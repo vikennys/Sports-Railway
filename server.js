@@ -252,29 +252,23 @@ async function requireAdmin(req, res, next) {
     const adminPass = req.headers['x-admin-password'];
     const saToken = req.headers['x-sa-token'];
 
-    console.log(`🔐 requireAdmin check - slug: ${slug}, hasPass: ${!!adminPass}, hasToken: ${!!saToken}`);
-
     // 1. Super Admin Bypass (Master Pass or SA Token)
     if (adminPass === MASTER_PASSWORD) {
-        console.log('✅ Auth: Master password');
         return next();
     }
 
     if (saToken) {
-        // Verify SA token is valid
         try {
             const decoded = jwt.verify(saToken, JWT_SECRET);
             if (decoded.role === 'super_admin') {
-                console.log('✅ Auth: Super Admin token');
                 return next();
             }
         } catch (e) {
-            console.log('⚠️ SA Token invalid or expired');
+            // Token invalid or expired - continue to normal auth
         }
     }
 
     if (!slug || !adminPass) {
-        console.log('❌ Missing slug or adminPass');
         return res.status(401).json({ error: 'Faltan credenciales administrativas' });
     }
 
@@ -282,16 +276,13 @@ async function requireAdmin(req, res, next) {
         const result = await pool.query('SELECT admin_password FROM clubs WHERE slug = $1', [slug]);
         if (result.rows.length > 0) {
             const validAdminPass = await bcrypt.compare(adminPass, result.rows[0].admin_password);
-            console.log(`🔐 Password check for ${slug}: ${validAdminPass}`);
             if (validAdminPass) {
                 return next();
             }
-        } else {
-            console.log(`❌ Club not found: ${slug}`);
         }
         res.status(403).json({ error: 'No autorizado para este equipo' });
     } catch (e) {
-        console.error('❌ Auth error:', e);
+        console.error('Auth error:', e.message);
         res.status(500).json({ error: e.message });
     }
 }
@@ -441,8 +432,6 @@ app.put('/api/club/:id/attendance', async (req, res) => {
     const { id } = req.params;
     const { attendance } = req.body;
 
-    console.log(`📅 Guardando asistencia para club ${id}:`, JSON.stringify(attendance).substring(0, 200));
-
     if (attendance === undefined) {
         return res.status(400).json({ error: 'Attendance data required' });
     }
@@ -462,10 +451,9 @@ app.put('/api/club/:id/attendance', async (req, res) => {
             WHERE id = $2
         `, [JSON.stringify(currentConfig), id]);
 
-        console.log(`✅ Asistencia guardada para club ${id}`);
         res.json({ success: true });
     } catch (e) {
-        console.error("Error saving attendance:", e);
+        console.error('Attendance save error:', e.message);
         res.status(500).json({ error: e.message });
     }
 });
@@ -491,7 +479,6 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
             const newConfig = typeof config === 'string' ? JSON.parse(config) : config;
             // Replace stickersDB entirely if provided (don't merge arrays)
             if (newConfig.stickersDB !== undefined) {
-                console.log(`📦 Guardando stickersDB: ${newConfig.stickersDB?.length || 0} cromos`);
                 currentConfig.stickersDB = newConfig.stickersDB;
                 delete newConfig.stickersDB;
             }
@@ -536,12 +523,8 @@ app.delete('/api/club/:id/sticker/:stickerId', requireAdmin, async (req, res) =>
         let config = result.rows[0].config || {};
         let stickersDB = config.stickersDB || [];
 
-        console.log(`🗑️ Eliminando sticker ${stickerId}. Antes: ${stickersDB.length} stickers`);
-
         // Filter out the sticker
         const newStickersDB = stickersDB.filter(s => s.id !== stickerId);
-
-        console.log(`📊 Después: ${newStickersDB.length} stickers`);
 
         // Update config with new stickersDB
         config.stickersDB = newStickersDB;
@@ -549,11 +532,9 @@ app.delete('/api/club/:id/sticker/:stickerId', requireAdmin, async (req, res) =>
         // Save back to database
         await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
 
-        console.log(`✅ Sticker ${stickerId} eliminado permanentemente`);
-
         res.json({ success: true, remaining: newStickersDB.length });
     } catch (e) {
-        console.error("Error deleting sticker:", e);
+        console.error('Sticker delete error:', e.message);
         res.status(500).json({ error: e.message });
     }
 });
@@ -582,16 +563,13 @@ app.post('/api/club/:id/sticker', requireAdmin, async (req, res) => {
             const idx = stickersDB.findIndex(s => s.id === sticker.id);
             if (idx !== -1) {
                 stickersDB[idx] = { ...stickersDB[idx], ...sticker };
-                console.log(`📝 Sticker ${sticker.id} actualizado`);
             } else {
                 stickersDB.push(sticker);
-                console.log(`➕ Sticker ${sticker.id} añadido (no existía)`);
             }
         } else {
             // Create new
             sticker.id = 'stk_' + Date.now();
             stickersDB.push(sticker);
-            console.log(`➕ Nuevo sticker creado: ${sticker.id}`);
         }
 
         // Update config
@@ -600,11 +578,9 @@ app.post('/api/club/:id/sticker', requireAdmin, async (req, res) => {
         // Save back to database
         await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
 
-        console.log(`✅ Sticker guardado. Total: ${stickersDB.length} stickers`);
-
         res.json({ success: true, sticker: sticker, total: stickersDB.length });
     } catch (e) {
-        console.error("Error saving sticker:", e);
+        console.error('Sticker save error:', e.message);
         res.status(500).json({ error: e.message });
     }
 });

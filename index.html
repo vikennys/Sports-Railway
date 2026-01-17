@@ -4,14 +4,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description"
+        content="Aplicación de gestión deportiva para equipos de fútbol. Controla partidos, estadísticas, asistencia y más.">
+    <meta name="theme-color" content="#00ff88">
+    <meta name="robots" content="index, follow">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.json">
     <title>CD Real Sport APP</title>
-    <!-- Early script -->
+    <!-- Early script for team detection -->
     <script>
-        // Debug: confirm TEAM_SLUG is set correctly
         (function () {
             var params = new URLSearchParams(window.location.search);
             window.DEBUG_TEAM_SLUG = params.get('equipo') || 'real-sport';
-            console.log('🏠 Page loaded for team:', window.DEBUG_TEAM_SLUG);
         })();
     </script>
     <!-- Google Fonts for a Premium Look -->
@@ -23,15 +29,12 @@
     <link rel="stylesheet" href="tabs.css">
     <link rel="stylesheet" href="share.css">
     <link rel="stylesheet" href="views.css">
-    <link rel="stylesheet" href="views.css">
     <link rel="stylesheet" href="match_detail.css">
-    <link rel="stylesheet" href="album.css"> <!-- New Album Styles -->
+    <link rel="stylesheet" href="album.css">
     <!-- Phosphor Icons -->
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <!-- html2canvas -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <!-- Supabase (Legacy/Keeping for compatibility if needed) -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 
 <body>
@@ -46,7 +49,7 @@
                 </div>
             </div>
             <h1
-                style="font-family: 'Outfit'; margin: 0; font-size: 2rem; background: linear-gradient(90deg, #fff, #aaa); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
+                style="font-family: 'Outfit'; margin: 0; font-size: 2rem; background: linear-gradient(90deg, #fff, #aaa); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;">
                 Cargando Club...</h1>
             <p id="loadingStatus" style="color: #666; margin-top: 10px; font-size: 0.9rem;">Iniciando...</p>
             <div id="retryBtnContainer" class="hidden" style="margin-top: 20px;">
@@ -1862,5 +1865,10 @@
     </div>
 
 </body>
+
+<!-- Configuration -->
+<script src="config.js"></script>
+<!-- Main Script -->
+<script src="script.js"></script>
 
 </html>

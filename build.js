@@ -22,7 +22,7 @@ const __dirname = path.dirname(__filename);
 const DIST_DIR = path.join(__dirname, 'dist');
 
 // Frontend JS files to obfuscate (these are publicly accessible)
-const JS_FILES = ['script.js', 'utils/ux.js'];
+const JS_FILES = ['config.js', 'script.js', 'utils/ux.js'];
 
 // CSS files to minify
 const CSS_FILES = ['style.css', 'views.css', 'album.css', 'tactics.css', 'match_detail.css', 'lineup_styles.css', 'share.css', 'tabs.css'];
@@ -37,7 +37,7 @@ const SERVER_FILES = ['server.js', 'package.json', 'vercel.json'];
 const COPY_DIRS = ['middleware'];
 
 // Static assets to copy
-const ASSETS = ['pitch_board.png'];
+const ASSETS = ['pitch_board.png', 'manifest.json'];
 
 console.log('🔨 Production Build Started...\n');
 
@@ -53,14 +53,14 @@ const obfuscatorOptions = {
     compact: true,
     controlFlowFlattening: false,    // DISABLED - Can break complex code
     deadCodeInjection: false,        // DISABLED - Can break code
-    debugProtection: true,           // ENABLED - Breaks debugger
+    debugProtection: false,          // DISABLED - Stability priority
     debugProtectionInterval: 4000,   // Check every 4s
     disableConsoleOutput: true,      // ENABLED - Disables console.log
     identifierNamesGenerator: 'hexadecimal',
     log: false,
     numbersToExpressions: false,     // DISABLED - Can cause issues
     renameGlobals: false,            // Keep false to avoid breaking window.* functions
-    selfDefending: false,            // DISABLED - Can break on some browsers
+    selfDefending: false,            // DISABLED - Stability priority
     simplify: true,
     splitStrings: false,             // DISABLED - Causes size bloat
     stringArray: true,
@@ -112,7 +112,25 @@ async function processJS() {
             });
 
             // Step 2: Heavy Obfuscation
-            const obfuscated = JavaScriptObfuscator.obfuscate(minified.code, obfuscatorOptions);
+            let finalCode;
+
+            if (file === 'config.js') {
+                // Skip obfuscation for config to avoid collisions and breakages
+                finalCode = minified.code;
+            } else {
+                // Customize options per file
+                let currentOptions = { ...obfuscatorOptions };
+
+                // Add unique prefix and random seed to avoid collisions
+                const fileSpecificOptions = {
+                    ...currentOptions,
+                    seed: Math.floor(Math.random() * 1000000),
+                    identifiersPrefix: file.replace(/[^a-zA-Z0-9]/g, '') + '_'
+                };
+
+                const obfuscated = JavaScriptObfuscator.obfuscate(minified.code, fileSpecificOptions);
+                finalCode = obfuscated.getObfuscatedCode();
+            }
 
             // Ensure output directory exists
             const outputDir = path.dirname(outputPath);
@@ -120,10 +138,11 @@ async function processJS() {
                 fs.mkdirSync(outputDir, { recursive: true });
             }
 
-            fs.writeFileSync(outputPath, obfuscated.getObfuscatedCode());
+            fs.writeFileSync(outputPath, finalCode);
 
-            const newSize = Buffer.byteLength(obfuscated.getObfuscatedCode(), 'utf8');
-            console.log(`   ✅ ${file}: ${(originalSize / 1024).toFixed(0)}KB → ${(newSize / 1024).toFixed(0)}KB (obfuscated)`);
+            const newSize = Buffer.byteLength(finalCode, 'utf8');
+            const label = file === 'config.js' ? 'minified' : 'obfuscated';
+            console.log(`   ✅ ${file}: ${(originalSize / 1024).toFixed(0)}KB → ${(newSize / 1024).toFixed(0)}KB (${label})`);
         } catch (err) {
             console.log(`   ❌ Error processing ${file}:`, err.message);
         }
