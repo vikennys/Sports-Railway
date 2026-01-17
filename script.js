@@ -959,24 +959,27 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (section) section.classList.remove('hidden');
 
-        if (state.active && state.channelId) {
+        // Only render if active, has valid channelId, and modal is visible
+        const modal = getEl('liveModal');
+        const isModalVisible = modal && !modal.classList.contains('hidden');
+        const hasValidChannel = state.channelId && state.channelId.trim().length > 0;
+
+        if (state.active && hasValidChannel && isModalVisible) {
             if (offlineMsg) offlineMsg.classList.add('hidden');
             if (container) {
                 container.classList.remove('hidden');
                 let embedHTML = '';
-                const hostname = window.location.hostname || 'localhost'; // Handle local file opening
+                const hostname = window.location.hostname || 'localhost';
                 if (state.platform === 'twitch') {
-                    // Twitch Embed
-                    embedHTML = `<iframe src="https://player.twitch.tv/?channel=${state.channelId}&parent=${hostname}&muted=false" height="100%" width="100%" allowfullscreen></iframe>`;
+                    embedHTML = `<iframe src="https://player.twitch.tv/?channel=${encodeURIComponent(state.channelId)}&parent=${hostname}&muted=true" height="100%" width="100%" allowfullscreen></iframe>`;
                 } else if (state.platform === 'youtube') {
-                    // YouTube Embed
-                    embedHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${state.channelId}?autoplay=1" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+                    embedHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${encodeURIComponent(state.channelId)}?autoplay=0" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
                 }
                 container.innerHTML = embedHTML;
             }
         } else {
             if (container) {
-                container.innerHTML = '';
+                container.innerHTML = ''; // Clear any existing iframe to stop errors
                 container.classList.add('hidden');
             }
             if (offlineMsg) offlineMsg.classList.remove('hidden');
@@ -1023,6 +1026,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (closeBtn) {
             closeBtn.onclick = () => {
                 getEl('liveModal').classList.add('hidden');
+                // Clear iframe to stop any streaming errors
+                const container = getEl('liveEmbedContainer');
+                if (container) container.innerHTML = '';
             };
         }
 
