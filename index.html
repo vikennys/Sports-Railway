@@ -17,7 +17,8 @@
     <script>
         (function () {
             var params = new URLSearchParams(window.location.search);
-            window.DEBUG_TEAM_SLUG = params.get('equipo') || 'real-sport';
+            // If no param, we allow it to be null/empty to show Welcome Hub
+            window.DEBUG_TEAM_SLUG = params.get('equipo');
         })();
     </script>
     <!-- Google Fonts for a Premium Look -->
@@ -67,6 +68,32 @@
                 }
             }
         </style>
+    </div>
+
+    <div id="welcomeHubView" class="hidden"
+        style="position:fixed; inset:0; background:radial-gradient(circle at 60% -20%, #2a2a3e, #000); z-index:9000; padding:20px; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+
+        <!-- Modern Background Element -->
+        <div
+            style="position:absolute; inset:0; opacity:0.2; background-image: radial-gradient(#ffffff 1px, transparent 1px); background-size: 30px 30px; pointer-events:none;">
+        </div>
+
+        <h1
+            style="font-family:'Outfit'; font-size:4rem; margin-bottom:10px; background:linear-gradient(90deg, #00ff88, #00b8ff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; font-weight:800; letter-spacing:-1px;">
+            Squadly</h1>
+        <p style="color:#888; margin-bottom:40px;">Tu plataforma de gestión deportiva</p>
+
+        <div
+            style="background:rgba(25, 25, 25, 0.6); backdrop-filter:blur(20px); padding:40px; border-radius:30px; width:100%; max-width:420px; border:1px solid rgba(255,255,255,0.05); box-shadow:0 20px 50px rgba(0,0,0,0.5);">
+            <h3 style="margin-bottom:20px; color:white; font-weight:500;">Buscar Equipo</h3>
+            <div style="display:flex; gap:10px;">
+                <input type="text" id="hubTeamSearch" placeholder=""
+                    style="flex:1; padding:15px; border-radius:15px; border:1px solid #333; background:#111; color:white; font-size:1.1rem; outline:none; transition:border 0.3s;">
+                <button onclick="window.location.href='/?equipo='+document.getElementById('hubTeamSearch').value"
+                    class="action-btn primary" style="padding:0 25px; border-radius:15px;"><i
+                        class="ph-bold ph-arrow-right"></i></button>
+            </div>
+        </div>
     </div>
 
     <div class="app-container">
@@ -140,11 +167,11 @@
                 <span class="nav-label">Álbum</span></button>
             <button class="sub-nav-btn admin-only hidden" data-view="training" title="Entrenos"><i
                     class="ph ph-traffic-cone"></i> <span class="nav-label">Entrenos</span></button>
-            <button class="sub-nav-btn" data-view="scouting" title="Scouting"><i class="ph ph-binoculars"></i> <span
-                    class="nav-label">Scouting</span></button>
+            <button class="sub-nav-btn admin-only hidden" data-view="scouting" title="Scouting"><i
+                    class="ph ph-binoculars"></i> <span class="nav-label">Scouting</span></button>
 
 
-            <button class="sub-nav-btn auth-only hidden" data-view="tacticas" title="Tácticas"><i
+            <button class="sub-nav-btn admin-only hidden" data-view="tacticas" title="Tácticas"><i
                     class="ph-bold ph-strategy"></i> <span class="nav-label">Tácticas</span></button>
             <button class="sub-nav-btn auth-only hidden" data-view="perfil" title="Mi Perfil"><i
                     class="ph ph-user-circle-gear"></i> <span class="nav-label">Mi Perfil</span></button>

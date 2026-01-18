@@ -634,14 +634,25 @@ app.post('/api/user/sync', requireUserAuth, async (req, res) => {
     }
 });
 
+// In-memory cache for sync timestamps to reduce DB load
+const syncCache = new Map();
+
 // Helper to update sync timestamps
 async function updateSyncTimestamp(clubId, type) {
     try {
+        const now = Date.now();
+
+        // 1. Update in-memory cache immediately
+        let cached = syncCache.get(clubId) || {};
+        cached[type] = now;
+        syncCache.set(clubId, cached);
+
+        // 2. Persist to DB
         const res = await pool.query('SELECT config FROM clubs WHERE id = $1', [clubId]);
         let config = res.rows[0]?.config || {};
         if (!config.lastUpdates) config.lastUpdates = {};
 
-        config.lastUpdates[type] = Date.now();
+        config.lastUpdates[type] = now;
 
         await pool.query('UPDATE clubs SET config = $1 WHERE id = $2', [JSON.stringify(config), clubId]);
     } catch (e) {
@@ -652,11 +663,25 @@ async function updateSyncTimestamp(clubId, type) {
 // --- SYNC STATUS ENDPOINT ---
 app.get('/api/club/:id/sync/status', async (req, res) => {
     try {
-        // Very lightweight query - just fetching config
-        const result = await pool.query('SELECT config FROM clubs WHERE id = $1', [req.params.id]);
+        const clubId = req.params.id;
+
+        // 1. Try serving from RAM cache first
+        if (syncCache.has(clubId)) {
+            return res.json(syncCache.get(clubId));
+        }
+
+        // 2. If not in cache (e.g. after restart), fetch from DB
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1', [clubId]);
+
+        // If club doesn't exist, return empty
+        if (result.rows.length === 0) return res.json({ matches: 0, players: 0 });
+
         const config = result.rows[0]?.config || {};
-        // Return default timestamps if never set
         const updates = config.lastUpdates || { matches: 0, players: 0 };
+
+        // Populate cache for next time
+        syncCache.set(clubId, updates);
+
         res.json(updates);
     } catch (e) { res.status(500).json({ error: e.message }); }
 });

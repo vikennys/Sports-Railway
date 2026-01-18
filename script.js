@@ -1,8 +1,8 @@
 // --- MULTI-TENANT SaaS ---
 const urlParams = new URLSearchParams(window.location.search);
 
-// Default to 'real-sport' when no team parameter is specified
-const TEAM_SLUG = urlParams.get('equipo') || 'real-sport';
+// Default to NULL if no team parameter is specified (Show Hub)
+const TEAM_SLUG = urlParams.get('equipo');
 window.TEAM_SLUG = TEAM_SLUG; // Expose globally for all modules
 const API_URL = `/api/data/${TEAM_SLUG}`;
 
@@ -435,7 +435,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- MAIN INIT FUNCTION ---
     async function initSaaS() {
-        console.log("🚀 Iniciando initSaaS v2.3 (Relacional)...");
+        console.log("🚀 Iniciando initSaaS v2.4...");
+
+        // 0. Check for Team Slug
+        if (!TEAM_SLUG) {
+            console.log("No team selected, showing Welcome Hub.");
+            const hub = document.getElementById('welcomeHubView');
+            const app = document.querySelector('.app-container');
+            if (hub) hub.classList.remove('hidden');
+            if (app) app.classList.add('hidden');
+            hideWelcomeScreen(); // Hide loading overlay
+            return;
+        }
+
         showWelcomeScreen();
 
         try {
