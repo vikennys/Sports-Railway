@@ -2996,6 +2996,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
         const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+        const fullDayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
         monthYearDisplay.textContent = `${monthNames[month]} ${year}`;
 
         const events = calendarData[currentTeam] || [];
@@ -3003,118 +3004,67 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
         const todayDate = today.getDate();
 
-        // Check if mobile
-        const isMobile = window.innerWidth <= 768;
+        // Filter and sort events for this month
+        const eventsThisMonth = events.filter(e => {
+            const eDate = new Date(e.date);
+            return eDate.getMonth() === month && eDate.getFullYear() === year;
+        }).sort((a, b) => new Date(a.date) - new Date(b.date));
 
-        if (isMobile) {
-            // MOBILE: Show only days with events (compact list)
-            const eventsThisMonth = events.filter(e => {
-                const eDate = new Date(e.date);
-                return eDate.getMonth() === month && eDate.getFullYear() === year;
-            }).sort((a, b) => new Date(a.date) - new Date(b.date));
-
-            if (eventsThisMonth.length === 0) {
-                calendarGrid.innerHTML = `
-                    <div class="calendar-empty-state">
-                        <i class="ph-duotone ph-calendar-blank"></i>
-                        <p>No hay partidos este mes</p>
-                        <small>Usa los controles para ver otros meses</small>
-                    </div>
-                `;
-                return;
-            }
-
-            // Group events by day
-            const eventsByDay = {};
-            eventsThisMonth.forEach(event => {
-                const eDate = new Date(event.date);
-                const day = eDate.getDate();
-                if (!eventsByDay[day]) eventsByDay[day] = [];
-                eventsByDay[day].push(event);
-            });
-
-            // Render only days with events
-            Object.keys(eventsByDay).sort((a, b) => parseInt(a) - parseInt(b)).forEach(day => {
-                const d = parseInt(day);
-                const currentDayDate = new Date(year, month, d);
-                const dayOfWeek = currentDayDate.getDay();
-                const dayName = dayNames[dayOfWeek];
-                const isToday = isCurrentMonth && d === todayDate;
-
-                const card = document.createElement('div');
-                card.className = `calendar-event-card${isToday ? ' today' : ''}`;
-
-                let eventsHtml = '';
-                eventsByDay[day].forEach(event => {
-                    const timeStr = event.time || '--:--';
-                    eventsHtml += `
-                        <div class="event-item" onclick="window.showEventDetails(${JSON.stringify(event).replace(/"/g, '&quot;')})">
-                            <span class="event-time">${timeStr}</span>
-                            <span class="event-vs">vs ${event.opponent}</span>
-                            <i class="ph-bold ph-caret-right event-arrow"></i>
-                        </div>
-                    `;
-                });
-
-                card.innerHTML = `
-                    <div class="event-card-date">
-                        <span class="event-day-num">${d}</span>
-                        <span class="event-day-name">${dayName}</span>
-                    </div>
-                    <div class="event-card-events">
-                        ${eventsHtml}
-                    </div>
-                `;
-                calendarGrid.appendChild(card);
-            });
-
-        } else {
-            // DESKTOP: Traditional grid view
-            const firstDay = new Date(year, month, 1);
-            const lastDay = new Date(year, month + 1, 0);
-            const daysInMonth = lastDay.getDate();
-            const startDayParams = firstDay.getDay();
-            const startDay = startDayParams === 0 ? 6 : startDayParams - 1;
-
-            // Empty cells
-            for (let i = 0; i < startDay; i++) {
-                const empty = document.createElement('div');
-                empty.className = 'calendar-day empty';
-                calendarGrid.appendChild(empty);
-            }
-
-            for (let d = 1; d <= daysInMonth; d++) {
-                const cell = document.createElement('div');
-                const currentDayDate = new Date(year, month, d);
-                const dayOfWeek = currentDayDate.getDay();
-                const dayName = dayNames[dayOfWeek];
-
-                const isToday = isCurrentMonth && d === todayDate;
-                cell.className = `calendar-day${isToday ? ' today' : ''}`;
-                cell.innerHTML = `<span class="day-number">${d}</span>`;
-
-                const eventsForDay = events.filter(e => {
-                    const eDate = new Date(e.date);
-                    return eDate.getDate() === d && eDate.getMonth() === month && eDate.getFullYear() === year;
-                });
-
-                if (eventsForDay.length > 0) {
-                    const eventList = document.createElement('div');
-                    eventList.className = 'event-list';
-                    eventsForDay.forEach(event => {
-                        const eventDiv = document.createElement('div');
-                        eventDiv.className = 'calendar-event';
-                        eventDiv.onclick = (e) => { e.stopPropagation(); window.showEventDetails(event); };
-                        eventDiv.style.cursor = 'pointer';
-                        const timeStr = event.time ? `${event.time} - ` : '';
-                        eventDiv.innerHTML = `<span>${timeStr}vs ${event.opponent}</span>`;
-                        eventList.appendChild(eventDiv);
-                    });
-                    cell.appendChild(eventList);
-                }
-                calendarGrid.appendChild(cell);
-            }
+        if (eventsThisMonth.length === 0) {
+            calendarGrid.innerHTML = `
+                <div class="calendar-empty-state">
+                    <i class="ph-duotone ph-calendar-blank"></i>
+                    <p>No hay partidos programados este mes</p>
+                    <small>Usa las flechas para navegar a otros meses</small>
+                </div>
+            `;
+            return;
         }
+
+        // Group events by day
+        const eventsByDay = {};
+        eventsThisMonth.forEach(event => {
+            const eDate = new Date(event.date);
+            const day = eDate.getDate();
+            if (!eventsByDay[day]) eventsByDay[day] = [];
+            eventsByDay[day].push(event);
+        });
+
+        // Render only days with events as compact cards
+        Object.keys(eventsByDay).sort((a, b) => parseInt(a) - parseInt(b)).forEach(day => {
+            const d = parseInt(day);
+            const currentDayDate = new Date(year, month, d);
+            const dayOfWeek = currentDayDate.getDay();
+            const dayName = dayNames[dayOfWeek];
+            const fullDayName = fullDayNames[dayOfWeek];
+            const isToday = isCurrentMonth && d === todayDate;
+
+            const card = document.createElement('div');
+            card.className = `calendar-event-card${isToday ? ' today' : ''}`;
+
+            let eventsHtml = '';
+            eventsByDay[day].forEach(event => {
+                const timeStr = event.time || '--:--';
+                eventsHtml += `
+                    <div class="event-item" onclick="window.showEventDetails(${JSON.stringify(event).replace(/"/g, '&quot;')})">
+                        <span class="event-time">${timeStr}</span>
+                        <span class="event-vs">vs ${event.opponent}</span>
+                        <i class="ph-bold ph-caret-right event-arrow"></i>
+                    </div>
+                `;
+            });
+
+            card.innerHTML = `
+                <div class="event-card-date">
+                    <span class="event-day-num">${d}</span>
+                    <span class="event-day-name">${dayName}</span>
+                </div>
+                <div class="event-card-events">
+                    ${eventsHtml}
+                </div>
+            `;
+            calendarGrid.appendChild(card);
+        });
     }
 
     window.clearCurrentMonth = async function () {
