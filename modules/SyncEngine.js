@@ -35,40 +35,45 @@ export function stop() {
     console.log("⏹ SyncEngine Stopped");
 }
 
+// { 'matches': timestamp, 'players': timestamp }
+let lastVersions = { matches: 0, players: 0 };
+
 async function checkUpdates(clubId) {
-    // We run checks in parallel for main data points
-    const checks = [
-        { key: 'matches', url: `/api/club/${clubId}/matches` },
-        { key: 'players', url: `/api/club/${clubId}/players` },
-        // Calendar is usually inside config, but for now we might skip it or add specific endpoint if widely used
-        // Adding config poll could be heavy, maybe later.
-    ];
+    try {
+        // 1. Lightweight Check: Get Sync Status (Timestamps)
+        const statusRes = await fetch(`/api/club/${clubId}/sync/status`);
+        if (!statusRes.ok) return;
+        const serverVersions = await statusRes.json(); // { matches: 12345, players: 67890 }
 
-    const promises = checks.map(async (check) => {
-        try {
-            const res = await fetch(check.url);
-            if (!res.ok) return;
-            const data = await res.json();
+        // 2. Conditional Fetch
+        const types = ['matches', 'players'];
 
-            // Deep Compare (Simplified via JSON stringify for speed on small datasets)
-            // Ideally we should use a specialized hash or deep-equal lib, but this is vanilla JS
-            // We order keys or assume server output is consistent enough for this level.
-            const currentHash = JSON.stringify(data);
+        for (const type of types) {
+            const serverTs = serverVersions[type] || 0;
+            const localTs = lastVersions[type] || 0;
 
-            if (lastState[check.key] !== currentHash) {
-                // Change Detected!
-                if (lastState[check.key]) { // Only notify if we had previous state (skip first load spam)
-                    console.log(`⚡ SyncEngine: Update detected in [${check.key}]`);
-                    notify(check.key, data);
+            if (serverTs > localTs) {
+                // Determine URL
+                const url = `/api/club/${clubId}/${type}`;
+
+                // Fetch Actua Data
+                const dataRes = await fetch(url);
+                if (dataRes.ok) {
+                    const data = await dataRes.json();
+
+                    // console.log(`⚡ SyncEngine: Update detected in [${type}]`);
+                    notify(type, data);
+
+                    // Update local timestamp
+                    lastVersions[type] = serverTs;
                 }
-                lastState[check.key] = currentHash;
             }
-        } catch (e) {
-            // Silent fail on network blip
         }
-    });
 
-    await Promise.all(promises);
+    } catch (e) {
+        // Silent fail
+        console.warn("Sync Check Error:", e);
+    }
 }
 
 function notify(key, data) {
