@@ -71,86 +71,8 @@ window.fetch = async (...args) => {
     }
 };
 
-// --- TOAST NOTIFICATION SYSTEM ---
-window.showToast = (message, type = 'info', duration = 3000) => {
-    const colors = {
-        success: '#00ff88',
-        error: '#ff4757',
-        warning: '#ffa502',
-        info: '#3498db'
-    };
-    const icons = {
-        success: 'check-circle',
-        error: 'x-circle',
-        warning: 'warning',
-        info: 'info'
-    };
-
-    // Create toast container if not exists
-    let container = document.getElementById('toast-container');
-    if (!container) {
-        container = document.createElement('div');
-        container.id = 'toast-container';
-        container.style.cssText = 'position:fixed;top:20px;right:20px;z-index:10000;display:flex;flex-direction:column;gap:10px;pointer-events:none;';
-        document.body.appendChild(container);
-    }
-
-    const toast = document.createElement('div');
-    toast.style.cssText = `
-        background: rgba(20,20,30,0.95);
-        border: 1px solid ${colors[type]};
-        border-left: 4px solid ${colors[type]};
-        color: #fff;
-        padding: 12px 20px;
-        border-radius: 8px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.3);
-        transform: translateX(120%);
-        transition: transform 0.3s ease;
-        pointer-events: auto;
-        max-width: 350px;
-    `;
-    toast.innerHTML = `<i class="ph-fill ph-${icons[type]}" style="color:${colors[type]};font-size:20px;"></i><span>${message}</span>`;
-    container.appendChild(toast);
-
-    // Animate in
-    requestAnimationFrame(() => {
-        toast.style.transform = 'translateX(0)';
-    });
-
-    // Auto remove
-    setTimeout(() => {
-        toast.style.transform = 'translateX(120%)';
-        setTimeout(() => toast.remove(), 300);
-    }, duration);
-};
-
-// --- LOADING STATE HELPERS ---
-window.setButtonLoading = (button, loading = true, originalText = null) => {
-    if (!button) return;
-
-    if (loading) {
-        button.dataset.originalText = button.innerHTML;
-        button.disabled = true;
-        button.innerHTML = '<i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i>';
-        button.style.opacity = '0.7';
-    } else {
-        button.disabled = false;
-        button.innerHTML = button.dataset.originalText || originalText || 'OK';
-        button.style.opacity = '1';
-    }
-};
-
-// --- DEBOUNCE HELPER ---
-window.debounce = (func, wait = 300) => {
-    let timeout;
-    return (...args) => {
-        clearTimeout(timeout);
-        timeout = setTimeout(() => func.apply(this, args), wait);
-    };
-};
+// --- UI HELPERS ---
+// Loaded from utils/ux.js: showToast, setButtonLoading, debounce
 
 document.addEventListener('DOMContentLoaded', async () => {
     // console.log("Script initializing..."); 
@@ -321,8 +243,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.saveBranding = async function () {
-        const newSlogan = getEl('brandingSloganInput').value.trim();
-        const newName = getEl('brandingNameInput').value.trim();
+        const newSlogan = window.sanitize(getEl('brandingSloganInput').value.trim());
+        const newName = window.sanitize(getEl('brandingNameInput').value.trim());
         const logoImg = getEl('brandingLogoImg').src;
 
         // Optimistic UI Update
@@ -389,20 +311,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     let currentLineup = [];
 
     // --- Date Formatting Helper ---
+    // Delegates to MatchesEngine if loaded, otherwise fallback
     function formatMatchDate(dateStr) {
+        if (MatchesEngine) return MatchesEngine.formatMatchDate(dateStr);
+        // Fallback
         if (!dateStr) return '';
         try {
             const d = new Date(dateStr);
-            if (isNaN(d.getTime())) return dateStr; // Return original if invalid
+            if (isNaN(d.getTime())) return dateStr;
             const day = d.getDate();
             const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
             const month = months[d.getMonth()];
             const year = d.getFullYear();
             return `${day} ${month} ${year}`;
-        } catch (e) {
-            return dateStr;
-        }
+        } catch (e) { return dateStr; }
     }
+
 
     // --- Team-Specific Auth ---
     window.currentUser = JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`)) || null;
@@ -1539,39 +1463,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // Helper to calculate total stats (Matches + Manual)
+    // --- Dynamic Module Loading ---
+    // Loading Modules to handle calculations
+    /* 
+      REFACTOR NOTE: 
+      We are migrating logic to ES Modules in /modules/.
+      Here we bridge the legacy global scope with the new modular logic.
+    */
+    let StatsEngine, MatchesEngine, SquadEngine, CalendarEngine;
+    try {
+        const sE = import('./modules/StatsEngine.js');
+        const mE = import('./modules/MatchesEngine.js');
+        const sqE = import('./modules/SquadEngine.js');
+        const cE = import('./modules/CalendarEngine.js');
+        [StatsEngine, MatchesEngine, SquadEngine, CalendarEngine] = await Promise.all([sE, mE, sqE, cE]);
+        console.log("Modules loaded ✅");
+    } catch (e) {
+        console.error("Failed to load modules ❌", e);
+    }
+
+    // Helper using the new StatsEngine (Closure enables access to 'matches' and 'playerStatsManual')
     window.calculatePlayerTotalStats = function (playerName) {
-        let totals = { g: 0, a: 0, cs: 0, pj: 0 };
-
-        // 1. Sum from individual matches
-        if (matches && matches.length) {
-            matches.forEach(m => {
-                // Support both legacy and new field names
-                const pStats = m.playerStats || m.stats_log || {};
-                const stats = pStats[playerName];
-
-                // Determine if played: Was in lineup OR has logged stats
-                const inLineup = m.lineup && m.lineup.some(lp => lp.name === playerName);
-
-                if (inLineup || stats) {
-                    totals.pj++;
-                }
-
-                if (stats) {
-                    totals.g += (parseInt(stats.g) || 0);
-                    totals.a += (parseInt(stats.a) || 0);
-                    totals.cs += (parseInt(stats.cs) || 0);
-                }
-            });
-        }
-
-        // 2. Add manual stats (legacy/adjustments)
-        const manual = playerStatsManual[playerName] || {};
-        totals.g += (parseInt(manual.g) || 0);
-        totals.a += (parseInt(manual.a) || 0);
-        totals.cs += (parseInt(manual.cs) || 0);
-
-        return totals;
+        if (!StatsEngine) return { g: 0, a: 0, cs: 0, pj: 0 };
+        return StatsEngine.calculatePlayerTotalStats(playerName, matches, playerStatsManual);
     };
 
     function renderStats() {
@@ -1764,7 +1678,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const m = {
                 id: editingMatchId, // null if new
-                opponent: opponentInput.value.trim(),
+                opponent: window.sanitize(opponentInput.value.trim()),
                 my_score: parseInt(myScoreInput.value) || 0,
                 opponent_score: parseInt(opponentScoreInput.value) || 0,
                 date: dateInput.value,
@@ -1942,18 +1856,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function updateStatsSummary(tm) {
-        const wins = tm.filter(m => m.status === 'win').length;
-        const draws = tm.filter(m => m.status === 'draw').length;
-        const losses = tm.filter(m => m.status === 'loss').length;
-        if (recordDisplay) recordDisplay.textContent = `${wins}-${draws}-${losses}`;
-        if (winsDisplay) winsDisplay.textContent = wins;
-        if (drawsDisplay) drawsDisplay.textContent = draws;
-        if (lossesDisplay) lossesDisplay.textContent = losses;
-        // Restored GF/GC logic
-        const gf = tm.reduce((sum, m) => sum + (parseInt(m.myScore) || 0), 0);
-        const gc = tm.reduce((sum, m) => sum + (parseInt(m.opponentScore) || 0), 0);
-        if (gfDisplay) gfDisplay.textContent = gf;
-        if (gcDisplay) gcDisplay.textContent = gc;
+        if (MatchesEngine) {
+            const stats = MatchesEngine.calculateTeamStats(tm);
+            if (recordDisplay) recordDisplay.textContent = `${stats.wins}-${stats.draws}-${stats.losses}`;
+            if (winsDisplay) winsDisplay.textContent = stats.wins;
+            if (drawsDisplay) drawsDisplay.textContent = stats.draws;
+            if (lossesDisplay) lossesDisplay.textContent = stats.losses;
+            if (gfDisplay) gfDisplay.textContent = stats.gf;
+            if (gcDisplay) gcDisplay.textContent = stats.gc;
+        } else {
+            // Fallback Logic
+            const wins = tm.filter(m => m.status === 'win').length;
+            const draws = tm.filter(m => m.status === 'draw').length;
+            const losses = tm.filter(m => m.status === 'loss').length;
+            if (recordDisplay) recordDisplay.textContent = `${wins}-${draws}-${losses}`;
+            const gf = tm.reduce((sum, m) => sum + (parseInt(m.myScore) || 0), 0);
+            const gc = tm.reduce((sum, m) => sum + (parseInt(m.opponentScore) || 0), 0);
+            if (gfDisplay) gfDisplay.textContent = gf;
+            if (gcDisplay) gcDisplay.textContent = gc;
+        }
     }
 
     // --- Squad Management ---
@@ -2080,12 +2001,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         list.innerHTML = '';
         const isAdmin = window.isAdminCheck();
 
-        // Get and sort squad by number
-        const squad = [...(savedSquadData[currentTeam] || [])];
-        squad.sort((a, b) => (parseInt(a.number) || 99) - (parseInt(b.number) || 99));
+        // Get and sort squad
+        let squad = [...(savedSquadData[currentTeam] || [])];
+        let displaySquad;
 
-        // Limit to 5 unless "Show all" is active
-        const displaySquad = squadShowAll ? squad : squad.slice(0, 5);
+        if (SquadEngine) {
+            squad = SquadEngine.sortSquad(squad);
+            displaySquad = SquadEngine.getVisibleSquad(squad, 5, squadShowAll);
+        } else {
+            // Fallback
+            squad.sort((a, b) => (parseInt(a.number) || 99) - (parseInt(b.number) || 99));
+            displaySquad = squadShowAll ? squad : squad.slice(0, 5);
+        }
 
         displaySquad.forEach(p => {
             const tr = document.createElement('tr');
@@ -2230,16 +2157,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             })));
         });
 
-        // 2. Map Stats
-        const stats = playerStatsManual;
+        // 2. Map Stats using the Engine (Matches + Manual)
         const processed = allPlayers.map(p => {
-            const pid = p.name;
-            const s = stats[pid] || { g: 0, a: 0, cs: 0 };
+            const totals = window.calculatePlayerTotalStats(p.name); // Uses StatsEngine
             return {
                 ...p,
-                g: s.g || 0,
-                a: s.a || 0,
-                cs: s.cs || 0
+                g: totals.g || 0,
+                a: totals.a || 0,
+                cs: totals.cs || 0,
+                pj: totals.pj || 0
             };
         });
 
@@ -3067,8 +2993,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         const date = calDateInput.value;
         const time = calTimeInput.value; // Capturar hora
-        const opponent = calOpponentInput.value.trim();
-        const phone = calPhoneInput ? calPhoneInput.value.trim() : '';
+        const opponent = window.sanitize(calOpponentInput.value.trim());
+        const phone = window.sanitize(calPhoneInput ? calPhoneInput.value.trim() : '');
 
         if (!date || !opponent) return;
 
@@ -3166,9 +3092,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const year = calendarCurrentDate.getFullYear();
         const month = calendarCurrentDate.getMonth();
 
-        const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-        const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-        const fullDayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+        const monthNames = CalendarEngine ? CalendarEngine.MONTH_NAMES : ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        const dayNames = CalendarEngine ? CalendarEngine.DAY_NAMES : ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+        const fullDayNames = CalendarEngine ? CalendarEngine.FULL_DAY_NAMES : ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
         monthYearDisplay.textContent = `${monthNames[month]} ${year}`;
 
         const events = calendarData[currentTeam] || [];
@@ -3176,11 +3102,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
         const todayDate = today.getDate();
 
-        // Filter and sort events for this month
-        const eventsThisMonth = events.filter(e => {
-            const eDate = new Date(e.date);
-            return eDate.getMonth() === month && eDate.getFullYear() === year;
-        }).sort((a, b) => new Date(a.date) - new Date(b.date));
+        let eventsThisMonth = [];
+        let eventsByDay = {};
+
+        if (CalendarEngine) {
+            eventsThisMonth = CalendarEngine.getEventsForMonth(events, year, month);
+            if (eventsThisMonth.length > 0) {
+                eventsByDay = CalendarEngine.groupEventsByDay(eventsThisMonth);
+            }
+        } else {
+            // Fallback Legacy Logic
+            eventsThisMonth = events.filter(e => {
+                const eDate = new Date(e.date);
+                return eDate.getMonth() === month && eDate.getFullYear() === year;
+            }).sort((a, b) => new Date(a.date) - new Date(b.date));
+
+            if (eventsThisMonth.length > 0) {
+                eventsThisMonth.forEach(event => {
+                    const eDate = new Date(event.date);
+                    const day = eDate.getDate();
+                    if (!eventsByDay[day]) eventsByDay[day] = [];
+                    eventsByDay[day].push(event);
+                });
+            }
+        }
 
         if (eventsThisMonth.length === 0) {
             calendarGrid.innerHTML = `
@@ -3192,15 +3137,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
             return;
         }
-
-        // Group events by day
-        const eventsByDay = {};
-        eventsThisMonth.forEach(event => {
-            const eDate = new Date(event.date);
-            const day = eDate.getDate();
-            if (!eventsByDay[day]) eventsByDay[day] = [];
-            eventsByDay[day].push(event);
-        });
 
         // Render only days with events as compact cards
         Object.keys(eventsByDay).sort((a, b) => parseInt(a) - parseInt(b)).forEach(day => {
