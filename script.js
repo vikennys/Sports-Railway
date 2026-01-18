@@ -1309,6 +1309,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             loginModal.classList.add('hidden');
             loginForm.reset();
+
+            // Force UI Update
+            updateAuthUI();
             renderApp();
 
             // Re-check admin visibility to show panels without reload
