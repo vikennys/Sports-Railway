@@ -634,6 +634,33 @@ app.post('/api/user/sync', requireUserAuth, async (req, res) => {
     }
 });
 
+// Helper to update sync timestamps
+async function updateSyncTimestamp(clubId, type) {
+    try {
+        const res = await pool.query('SELECT config FROM clubs WHERE id = $1', [clubId]);
+        let config = res.rows[0]?.config || {};
+        if (!config.lastUpdates) config.lastUpdates = {};
+
+        config.lastUpdates[type] = Date.now();
+
+        await pool.query('UPDATE clubs SET config = $1 WHERE id = $2', [JSON.stringify(config), clubId]);
+    } catch (e) {
+        console.error("Error updating sync timestamp:", e);
+    }
+}
+
+// --- SYNC STATUS ENDPOINT ---
+app.get('/api/club/:id/sync/status', async (req, res) => {
+    try {
+        // Very lightweight query - just fetching config
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1', [req.params.id]);
+        const config = result.rows[0]?.config || {};
+        // Return default timestamps if never set
+        const updates = config.lastUpdates || { matches: 0, players: 0 };
+        res.json(updates);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // --- PLAYERS ---
 app.get('/api/club/:id/players', async (req, res) => {
     try {
@@ -660,13 +687,25 @@ app.post('/api/players', requireAdmin, async (req, res) => {
         VALUES($1, $2, $3, $4, $5, $6, $7, $8)
             `, [club_id, player.name, player.dorsal, player.position, player.image_url, player.goals, player.assists, player.clean_sheets]);
         }
+        // Notify Sync
+        await updateSyncTimestamp(club_id, 'players');
+
         res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.delete('/api/players/:id', requireAdmin, async (req, res) => {
     try {
+        // We need club_id to update timestamp. 
+        // Ideally pass it in body or url, or fetch it.
+        // For efficiency, let's fetch it from the player record before deleting
+        const pRes = await pool.query('SELECT club_id FROM players WHERE id = $1', [req.params.id]);
+        const club_id = pRes.rows[0]?.club_id;
+
         await pool.query('DELETE FROM players WHERE id=$1', [req.params.id]);
+
+        if (club_id) await updateSyncTimestamp(club_id, 'players');
+
         res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -693,13 +732,22 @@ app.post('/api/matches', requireAdmin, async (req, res) => {
         VALUES($1, $2, $3, $4, $5, $6, $7, $8)
             `, [club_id, match.opponent, match.my_score, match.opponent_score, match.date, match.status, JSON.stringify(match.lineup), JSON.stringify(match.stats_log)]);
         }
+
+        await updateSyncTimestamp(club_id, 'matches');
+
         res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.delete('/api/matches/:id', requireAdmin, async (req, res) => {
     try {
+        const mRes = await pool.query('SELECT club_id FROM matches WHERE id = $1', [req.params.id]);
+        const club_id = mRes.rows[0]?.club_id;
+
         await pool.query('DELETE FROM matches WHERE id=$1', [req.params.id]);
+
+        if (club_id) await updateSyncTimestamp(club_id, 'matches');
+
         res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
