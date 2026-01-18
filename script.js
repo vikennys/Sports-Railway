@@ -482,7 +482,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }));
                     renderApp(); // Re-render general
                     // renderMatches(); // Específico si fuera necesario
-                    window.showToast('Datos actualizados remotamente', 'info');
                 });
 
                 // Suscribirse a cambios en Jugadores
@@ -507,7 +506,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     });
 
                     renderApp();
-                    window.showToast('Plantilla actualizada remotamente', 'info');
                 });
             }
 
