@@ -4,7 +4,7 @@
  * Detects changes in data and notifies subscribers to update UI.
  */
 
-const POLL_INTERVAL = 5000; // 5 seconds
+const POLL_INTERVAL = 30000; // 30 seconds (Reduced for DB Optimization)
 let intervalId = null;
 let subscribers = {}; // { 'matches': [cb1, cb2], 'players': ... }
 let lastState = {};   // { 'matches': "json_string", ... }
