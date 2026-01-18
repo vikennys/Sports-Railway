@@ -2588,17 +2588,16 @@
         font-size: 0.75rem;
     }
 
-    /* --- CALENDAR MOBILE - AGENDA VIEW --- */
+    /* --- CALENDAR MOBILE - COMPACT EVENT CARDS --- */
 
-    /* Calendar section full makeover for mobile */
+    /* Calendar section compact for mobile */
     .calendar-section {
-        padding: 0 5px;
+        padding: 0;
     }
 
-    /* Calendar header - sleek and compact */
     .calendar-header-modern {
-        padding: 15px 10px;
-        margin-bottom: 10px;
+        padding: 15px;
+        margin-bottom: 0;
     }
 
     .calendar-header-modern .section-header {
@@ -2608,26 +2607,27 @@
     }
 
     .calendar-header-modern .section-header h2 {
-        font-size: 1.3rem;
+        font-size: 1.1rem;
         margin: 0;
     }
 
+    /* Month navigation pill */
     .calendar-controls-nav {
         display: flex;
         justify-content: center;
         align-items: center;
-        gap: 15px;
-        background: rgba(0, 0, 0, 0.3);
-        padding: 10px 20px;
-        border-radius: 25px;
+        gap: 8px;
+        background: rgba(0, 0, 0, 0.4);
+        padding: 6px 16px;
+        border-radius: 20px;
     }
 
     .calendar-controls-nav .nav-arrow {
-        width: 36px;
-        height: 36px;
+        width: 32px;
+        height: 32px;
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.1);
-        border: 1px solid rgba(255, 255, 255, 0.2);
+        border: none;
         color: white;
         display: flex;
         align-items: center;
@@ -2638,128 +2638,174 @@
 
     .calendar-controls-nav .nav-arrow:active {
         background: var(--primary-accent);
-        transform: scale(0.95);
+        color: #000;
     }
 
     .month-label {
-        font-size: 1.1rem;
+        font-size: 0.95rem;
         font-weight: 700;
-        min-width: 140px;
+        min-width: 120px;
         text-align: center;
     }
 
-    /* Hide the traditional grid view on mobile */
-    .calendar-grid-wrapper {
-        padding: 10px;
-        margin: 0;
-        border-radius: 12px;
-    }
-
-    /* Hide weekday header on mobile - we use agenda view */
+    /* Hide the weekday header on mobile */
     .calendar-weekday-header {
         display: none !important;
     }
 
-    /* Transform calendar grid into a vertical list */
+    /* Grid becomes flex column */
+    .calendar-grid-wrapper {
+        padding: 15px;
+        margin: 0;
+        border-radius: 0;
+        background: transparent !important;
+        border: none !important;
+    }
+
     .calendar-grid {
         display: flex !important;
         flex-direction: column !important;
-        gap: 6px !important;
-    }
-
-    /* Each day becomes a horizontal row */
-    .calendar-day {
-        display: flex !important;
-        flex-direction: row !important;
-        align-items: center !important;
-        min-height: auto !important;
-        padding: 12px 15px !important;
-        background: rgba(255, 255, 255, 0.03) !important;
-        border-radius: 12px !important;
-        border: 1px solid rgba(255, 255, 255, 0.06) !important;
-        gap: 12px !important;
-        transition: all 0.2s ease !important;
-    }
-
-    .calendar-day:active {
-        background: rgba(255, 255, 255, 0.08) !important;
-    }
-
-    /* Hide empty days on mobile to save space */
-    .calendar-day.empty {
-        display: none !important;
-    }
-
-    /* Day number becomes a badge on the left */
-    .calendar-day .day-number {
-        font-size: 1rem !important;
-        font-weight: 700 !important;
-        min-width: 32px !important;
-        height: 32px !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        background: rgba(255, 255, 255, 0.1) !important;
-        border-radius: 8px !important;
-        flex-shrink: 0 !important;
-    }
-
-    /* Today highlight */
-    .calendar-day.today .day-number {
-        background: var(--primary-accent) !important;
-        color: #000 !important;
-        font-weight: 800 !important;
-    }
-
-    /* Event list takes remaining space */
-    .calendar-day .event-list {
-        flex: 1 !important;
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 6px !important;
-    }
-
-    /* Mobile calendar events - card style */
-    .calendar-day .calendar-event {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: flex-start !important;
-        padding: 10px 14px !important;
-        background: linear-gradient(135deg, rgba(0, 255, 136, 0.15), rgba(0, 255, 136, 0.05)) !important;
-        border: 1px solid rgba(0, 255, 136, 0.3) !important;
-        border-radius: 10px !important;
-        font-size: 0.9rem !important;
-        font-weight: 600 !important;
-        color: #fff !important;
         gap: 10px !important;
     }
 
-    .calendar-day .calendar-event::before {
-        content: "⚽";
-        font-size: 1rem;
+    /* Hide standard calendar-day elements on mobile */
+    .calendar-day {
+        display: none !important;
     }
 
-    .calendar-day .calendar-event span {
-        display: block !important;
+    /* New compact event cards */
+    .calendar-event-card {
+        display: flex;
+        align-items: stretch;
+        background: rgba(255, 255, 255, 0.04);
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        transition: all 0.2s;
+    }
+
+    .calendar-event-card:active {
+        transform: scale(0.98);
+    }
+
+    .calendar-event-card.today {
+        border-color: var(--primary-accent);
+        background: rgba(0, 255, 136, 0.05);
+    }
+
+    /* Date badge on left */
+    .event-card-date {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 12px 16px;
+        background: rgba(255, 255, 255, 0.05);
+        min-width: 55px;
+        border-right: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .calendar-event-card.today .event-card-date {
+        background: var(--primary-accent);
+    }
+
+    .event-day-num {
+        font-size: 1.4rem;
+        font-weight: 800;
+        line-height: 1;
+        color: #fff;
+    }
+
+    .calendar-event-card.today .event-day-num {
+        color: #000;
+    }
+
+    .event-day-name {
+        font-size: 0.65rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--text-muted);
+        margin-top: 2px;
+    }
+
+    .calendar-event-card.today .event-day-name {
+        color: rgba(0, 0, 0, 0.6);
+    }
+
+    /* Events list on right */
+    .event-card-events {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .event-item {
+        display: flex;
+        align-items: center;
+        padding: 12px 14px;
+        gap: 10px;
+        cursor: pointer;
+        transition: background 0.2s;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    }
+
+    .event-item:last-child {
+        border-bottom: none;
+    }
+
+    .event-item:active {
+        background: rgba(255, 255, 255, 0.05);
+    }
+
+    .event-time {
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: var(--primary-accent);
+        min-width: 45px;
+    }
+
+    .event-vs {
+        flex: 1;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #fff;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
-    /* Days without events - subtle styling */
-    .calendar-day:not(:has(.event-list)) {
-        opacity: 0.5;
-        padding: 8px 15px !important;
+    .event-arrow {
+        color: var(--text-muted);
+        font-size: 0.8rem;
     }
 
-    .calendar-day:not(:has(.event-list)) .day-number {
-        background: rgba(255, 255, 255, 0.05) !important;
+    /* Empty state */
+    .calendar-empty-state {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--text-muted);
     }
 
-    /* Admin buttons */
+    .calendar-empty-state i {
+        font-size: 3rem;
+        opacity: 0.3;
+        margin-bottom: 15px;
+        display: block;
+    }
+
+    .calendar-empty-state p {
+        font-size: 1rem;
+        margin-bottom: 5px;
+    }
+
+    .calendar-empty-state small {
+        font-size: 0.75rem;
+        opacity: 0.6;
+    }
+
+    /* Admin buttons compact */
     .calendar-header-modern .section-header>div:last-child {
         display: flex;
-        flex-direction: column;
         gap: 8px;
         width: 100%;
         margin-top: 10px;
@@ -2767,61 +2813,23 @@
 
     #addCalendarEventBtn,
     #clearMonthBtn {
-        width: 100%;
+        flex: 1;
         justify-content: center;
-    }
-
-    /* Mini week view at top for context */
-    .mobile-week-indicator {
-        display: flex;
-        justify-content: space-around;
-        padding: 10px 5px;
-        background: rgba(0, 0, 0, 0.2);
-        border-radius: 10px;
-        margin-bottom: 15px;
-    }
-
-    .mobile-week-indicator .week-day {
-        text-align: center;
-        font-size: 0.65rem;
-        color: var(--text-muted);
-        text-transform: uppercase;
-    }
-
-    .mobile-week-indicator .week-day.today {
-        color: var(--primary-accent);
-        font-weight: 700;
-    }
-
-    /* Day name (Mon, Tue, etc.) for mobile agenda view */
-    .day-name-mobile {
-        font-size: 0.75rem;
-        color: var(--text-muted);
-        font-weight: 500;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        min-width: 35px;
-    }
-
-    .calendar-day.today .day-name-mobile {
-        color: var(--primary-accent);
-        font-weight: 700;
-    }
-
-    /* Upcoming events indicator for mobile */
-    .calendar-day:has(.event-list) {
-        background: rgba(0, 255, 136, 0.03) !important;
-        border-color: rgba(0, 255, 136, 0.15) !important;
-    }
-
-    .calendar-day.today {
-        border-color: var(--primary-accent) !important;
-        border-width: 2px !important;
+        font-size: 0.8rem;
+        padding: 10px;
     }
 }
 
-/* Hide day-name-mobile on desktop */
+/* Hide new mobile elements on desktop */
 @media (min-width: 769px) {
+    .calendar-event-card {
+        display: none;
+    }
+
+    .calendar-empty-state {
+        display: none;
+    }
+
     .day-name-mobile {
         display: none;
     }
