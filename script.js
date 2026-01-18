@@ -1216,6 +1216,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    // --- Start Login Modal Logic ---
+    if (loginBtn) {
+        loginBtn.onclick = () => {
+            if (loginModal) loginModal.classList.remove('hidden');
+        };
+    }
+
+    if (closeLoginBtn) {
+        closeLoginBtn.onclick = () => {
+            if (loginModal) loginModal.classList.add('hidden');
+        };
+    }
+
     // --- Auth Handlers --- NEON DATABASE VERSION
     if (loginForm) {
         loginForm.onsubmit = async (e) => {
