@@ -2837,6 +2837,12 @@
    in dark theme across ALL inputs
    ======================================== */
 
+/* ========================================
+   GLOBAL DATE/TIME INPUT STYLES
+   Ensures calendar and clock icons are visible
+   in dark theme across ALL inputs
+   ======================================== */
+
 /* Base styles for all date/time inputs */
 input[type="date"],
 input[type="time"],
@@ -2882,4 +2888,203 @@ input[type="datetime-local"]:focus {
     border-color: var(--primary-accent);
     outline: none;
     box-shadow: 0 0 0 3px rgba(0, 255, 136, 0.15);
+}
+
+/* ========================================
+   IMPROVED STATS REPORTING UI
+   ======================================== */
+.stats-section-title {
+    font-size: 0.85rem;
+    color: var(--primary-accent);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin: 15px 0 10px;
+    padding-left: 5px;
+    border-left: 3px solid var(--primary-accent);
+    line-height: 1;
+}
+
+.player-stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.03);
+    padding: 10px;
+    margin-bottom: 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.stat-player-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.p-name-label {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: #fff;
+}
+
+.p-pos-badge {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.1);
+    padding: 2px 6px;
+    border-radius: 4px;
+    align-self: flex-start;
+}
+
+.stats-controls-grid {
+    display: flex;
+    gap: 12px;
+}
+
+.stat-control-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.stat-control-group label {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    font-weight: 700;
+}
+
+.stepper-minimal {
+    display: flex;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.step-btn {
+    background: transparent;
+    border: none;
+    color: #fff;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: background 0.2s;
+}
+
+.step-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.step-btn.add {
+    color: var(--primary-accent);
+}
+
+.step-btn.add:hover {
+    background: rgba(0, 255, 136, 0.15);
+}
+
+.stepper-value {
+    width: 24px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+}
+
+/* Checkbox Style */
+.cs-check-wrapper {
+    width: 30px;
+    height: 30px;
+    position: relative;
+    cursor: pointer;
+}
+
+.cs-check-wrapper input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.cs-checkmark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: transparent;
+    transition: 0.2s;
+}
+
+.cs-check-wrapper input:checked~.cs-checkmark {
+    background: #ffae00;
+    border-color: #ffae00;
+    color: #000;
+    box-shadow: 0 0 10px rgba(255, 174, 0, 0.4);
+}
+
+/* Reserves Details */
+.reserves-details summary {
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 15px;
+}
+
+.reserves-details summary::after {
+    content: "▼";
+    font-size: 0.7rem;
+    transition: transform 0.2s;
+}
+
+.reserves-details[open] summary::after {
+    transform: rotate(180deg);
+}
+
+.reserves-list {
+    margin-top: 10px;
+    animation: fadeIn 0.3s ease;
+}
+
+@media (max-width: 480px) {
+    .player-stat-row {
+        gap: 10px;
+    }
+
+    .stats-controls-grid {
+        gap: 8px;
+    }
+
+    .step-btn {
+        width: 32px;
+        /* Bigger touch target */
+        height: 32px;
+    }
+
+    .stepper-value {
+        width: 20px;
+    }
+
+    .cs-check-wrapper {
+        width: 34px;
+        height: 34px;
+    }
 }

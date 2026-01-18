@@ -1441,50 +1441,102 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Bind Button
     if (getEl('publishMatchBtn')) getEl('publishMatchBtn').onclick = window.publishMatchToNews;
 
+    // Helper to capture current stats from UI before re-rendering
+    window.getMatchStatsFromDOM = function () {
+        const stats = {};
+        document.querySelectorAll('.player-stat-row').forEach(row => {
+            const name = row.dataset.name;
+            if (name) {
+                stats[name] = {
+                    g: parseInt(row.querySelector('.val-g')?.textContent) || 0,
+                    a: parseInt(row.querySelector('.val-a')?.textContent) || 0,
+                    cs: row.querySelector('.val-cs')?.checked ? 1 : 0
+                };
+            }
+        });
+        return stats;
+    };
+
     function populateMatchPlayerStats(existingStats = {}) {
         const list = getEl('matchPlayerStatsList');
         if (!list) return;
         list.innerHTML = '';
-        const squad = savedSquadData[currentTeam] || [];
 
-        squad.forEach(p => {
+        const squad = savedSquadData[currentTeam] || [];
+        const lineupNames = new Set(currentLineup.map(p => p.name).filter(n => n && n !== 'Seleccionar'));
+
+        // 1. Separate Starters (Lineup) vs Reserves
+        const starters = squad.filter(p => lineupNames.has(p.name));
+        const reserves = squad.filter(p => !lineupNames.has(p.name));
+
+        // Helper to render a player row
+        const renderRow = (p) => {
             const s = existingStats[p.name] || { g: 0, a: 0, cs: 0 };
             const row = document.createElement('div');
             row.className = 'player-stat-row';
             row.dataset.name = p.name;
-
-            // Generate Stepper HTML
-            const getStepper = (cls, val) => `
-                <div class="stepper-control">
-                    <button type="button" class="stepper-btn minus" onclick="window.updateStepper(this, -1)">-</button>
-                    <span class="stepper-value ${cls}">${val}</span>
-                    <button type="button" class="stepper-btn plus" onclick="window.updateStepper(this, 1)">+</button>
-                </div>`;
-
+            // Mobile-optimized layout: Flex with Name on left, Controls on right
             row.innerHTML = `
-                <span class="p-name-label">${p.name}</span>
-                <div class="stats-input-group">
-                    <div style="text-align:center;">
-                        <span class="icon-label-sm">GOLES</span>
-                        ${getStepper('val-g', s.g)}
+                <div class="stat-player-info">
+                    <span class="p-name-label">${p.name}</span>
+                    <span class="p-pos-badge">${p.position || p.pos || '-'}</span>
+                </div>
+                <div class="stats-controls-grid">
+                    <!-- Goles -->
+                    <div class="stat-control-group">
+                        <label>G</label>
+                        <div class="stepper-minimal">
+                            <button type="button" class="step-btn" onclick="window.updateStepper(this, -1)">−</button>
+                            <span class="stepper-value val-g">${s.g}</span>
+                            <button type="button" class="step-btn add" onclick="window.updateStepper(this, 1)">+</button>
+                        </div>
                     </div>
-                    <div style="text-align:center;">
-                        <span class="icon-label-sm">ASIST.</span>
-                        ${getStepper('val-a', s.a)}
+                    <!-- Asistencias -->
+                    <div class="stat-control-group">
+                        <label>A</label>
+                        <div class="stepper-minimal">
+                            <button type="button" class="step-btn" onclick="window.updateStepper(this, -1)">−</button>
+                            <span class="stepper-value val-a">${s.a}</span>
+                            <button type="button" class="step-btn add" onclick="window.updateStepper(this, 1)">+</button>
+                        </div>
                     </div>
-                    <div style="text-align:center;">
-                        <span class="icon-label-sm">CS</span>
-                        <label class="cs-toggle-label">
-                            <input type="checkbox" class="cs-toggle-input val-cs" ${s.cs ? 'checked' : ''}>
-                            <div class="cs-toggle-box">
-                                <i class="ph-bold ph-shield-check"></i>
-                            </div>
+                    <!-- Clean Sheet -->
+                    <div class="stat-control-group">
+                        <label>CS</label>
+                        <label class="cs-check-wrapper">
+                            <input type="checkbox" class="val-cs" ${s.cs ? 'checked' : ''}>
+                            <span class="cs-checkmark"><i class="ph-bold ph-check"></i></span>
                         </label>
                     </div>
                 </div>
             `;
-            list.appendChild(row);
-        });
+            return row;
+        };
+
+        // 2. Render Starters
+        if (starters.length > 0) {
+            const h4 = document.createElement('h4');
+            h4.textContent = 'Titulares';
+            h4.className = 'stats-section-title';
+            list.appendChild(h4);
+            starters.forEach(p => list.appendChild(renderRow(p)));
+        }
+
+        // 3. Render Reserves (Collapsible)
+        if (reserves.length > 0) {
+            const details = document.createElement('details');
+            details.className = 'reserves-details';
+            const sum = document.createElement('summary');
+            sum.textContent = `Suplentes / No Convocados (${reserves.length})`;
+            details.appendChild(sum);
+
+            const div = document.createElement('div');
+            div.className = 'reserves-list';
+            reserves.forEach(p => div.appendChild(renderRow(p)));
+
+            details.appendChild(div);
+            list.appendChild(details);
+        }
     }
 
     function renderStats() {
@@ -2983,6 +3035,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         currentLineup[idx].name = name;
         if (typeof label === 'object') label.textContent = name || 'Seleccionar';
         getEl('playerSelectModal').classList.add('hidden');
+
+        // Refresh stats list to move player to "Titulares" vs "Reservas"
+        // Preserve current input values
+        if (typeof window.getMatchStatsFromDOM === 'function') {
+            const currentStats = window.getMatchStatsFromDOM();
+            populateMatchPlayerStats(currentStats);
+        }
     };
 
     // --- Calendar ---
