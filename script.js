@@ -1232,6 +1232,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
+    // Volver button in login modal
+    const volverBtn = loginModal?.querySelector('.modal-volver');
+    if (volverBtn) {
+        volverBtn.onclick = () => {
+            if (loginModal) loginModal.classList.add('hidden');
+        };
+    }
+
     // --- Auth Handlers --- NEON DATABASE VERSION
     if (loginForm) {
         loginForm.onsubmit = async (e) => {
