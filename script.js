@@ -2995,13 +2995,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         const month = calendarCurrentDate.getMonth();
 
         const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-        monthYearDisplay.textContent = `${monthNames[month]} ${year} `;
+        const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+        monthYearDisplay.textContent = `${monthNames[month]} ${year}`;
 
         const firstDay = new Date(year, month, 1);
         const lastDay = new Date(year, month + 1, 0);
         const daysInMonth = lastDay.getDate();
         const startDayParams = firstDay.getDay(); // 0=Sun
         const startDay = startDayParams === 0 ? 6 : startDayParams - 1; // Mon=0
+
+        // Get today's date for comparison
+        const today = new Date();
+        const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+        const todayDate = today.getDate();
 
         // Empty cells
         for (let i = 0; i < startDay; i++) {
@@ -3014,10 +3020,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         for (let d = 1; d <= daysInMonth; d++) {
             const cell = document.createElement('div');
-            cell.className = 'calendar-day';
-            cell.innerHTML = `<span class="day-number">${d}</span>`;
-
             const currentDayDate = new Date(year, month, d);
+            const dayOfWeek = currentDayDate.getDay();
+            const dayName = dayNames[dayOfWeek];
+
+            // Check if this is today
+            const isToday = isCurrentMonth && d === todayDate;
+            cell.className = `calendar-day${isToday ? ' today' : ''}`;
+
+            // Include day name for mobile agenda view
+            cell.innerHTML = `
+                <span class="day-number">${d}</span>
+                <span class="day-name-mobile">${dayName}</span>
+            `;
+
             const eventsForDay = events.filter(e => {
                 const eDate = new Date(e.date);
                 return eDate.getDate() === d && eDate.getMonth() === month && eDate.getFullYear() === year;
@@ -3031,7 +3047,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     eventDiv.className = 'calendar-event';
                     eventDiv.onclick = (e) => { e.stopPropagation(); window.showEventDetails(event); };
                     eventDiv.style.cursor = 'pointer';
-                    eventDiv.innerHTML = `<span>vs ${event.opponent}</span>`;
+                    // Include time if available
+                    const timeStr = event.time ? `${event.time} - ` : '';
+                    eventDiv.innerHTML = `<span>${timeStr}vs ${event.opponent}</span>`;
                     eventList.appendChild(eventDiv);
                 });
                 cell.appendChild(eventList);
