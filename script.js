@@ -1603,11 +1603,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         opponentInput.value = m.opponent;
         myScoreInput.value = m.myScore;
         opponentScoreInput.value = m.opponentScore;
-        dateInput.value = m.date;
+        dateInput.value = m.date ? m.date.split('T')[0] : ''; // Handle ISO date format
         formationSelect.value = m.formation || '4-3-3';
-        currentLineup = m.lineup || [];
-        window.initializeLineup(formationSelect.value);
-        populateMatchPlayerStats(m.playerStats || {});
+        // Pass the saved lineup directly to initializeLineup
+        window.initializeLineup(formationSelect.value, m.lineup);
+        populateMatchPlayerStats(m.playerStats || m.stats_log || {});
         matchModal.classList.remove('hidden');
     };
 
@@ -2924,18 +2924,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     */
 
     // --- Lineup Selection ---
-    window.initializeLineup = function (f) {
-        if (!pitchContainer) return; pitchContainer.innerHTML = '';
+    window.initializeLineup = function (f, savedLineup) {
+        if (!pitchContainer) return;
+        pitchContainer.innerHTML = '';
         const posArr = formations[f] || formations['4-3-3'];
-        if (currentLineup.length === 0) currentLineup = posArr.map(p => ({ pos: p.n, name: '' }));
+
+        // If savedLineup is provided (from editing), use it. Otherwise check currentLineup.
+        const lineupToUse = savedLineup || currentLineup;
+
+        // Create a map of position -> name from saved lineup for quick lookup
+        const savedPositions = {};
+        if (lineupToUse && lineupToUse.length > 0) {
+            lineupToUse.forEach(p => {
+                if (p && p.pos && p.name) {
+                    savedPositions[p.pos] = p.name;
+                }
+            });
+        }
+
+        // Rebuild currentLineup with all 11 positions, filling in names from saved data
+        currentLineup = posArr.map(p => ({
+            pos: p.n,
+            name: savedPositions[p.n] || ''
+        }));
 
         posArr.forEach((p, idx) => {
-            const div = document.createElement('div'); div.className = 'pitch-player';
-            div.style.top = `${p.t}% `; div.style.left = `${p.l}% `;
-            const dot = document.createElement('div'); dot.className = 'player-dot'; dot.textContent = p.n;
-            const nameLabel = document.createElement('div'); nameLabel.className = 'player-name-label';
+            const div = document.createElement('div');
+            div.className = 'pitch-player';
+            div.style.top = `${p.t}%`;
+            div.style.left = `${p.l}%`;
+            const dot = document.createElement('div');
+            dot.className = 'player-dot';
+            dot.textContent = p.n;
+            const nameLabel = document.createElement('div');
+            nameLabel.className = 'player-name-label';
             nameLabel.textContent = currentLineup[idx]?.name || 'Seleccionar';
-            div.appendChild(dot); div.appendChild(nameLabel);
+            div.appendChild(dot);
+            div.appendChild(nameLabel);
             div.onclick = () => window.showPlayerSelectionModal(idx, nameLabel);
             pitchContainer.appendChild(div);
         });
