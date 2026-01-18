@@ -1687,6 +1687,37 @@ document.addEventListener('DOMContentLoaded', async () => {
                 stats_log: matchPlayerStats
             };
 
+            // Optimistic UI Update
+            const isNew = !editingMatchId;
+            const tempId = isNew ? Date.now().toString() : editingMatchId;
+
+            // 1. Create Optimistic Match Object (Internal Format)
+            const optimisticMatch = {
+                ...m,
+                id: tempId,
+                myScore: m.my_score,
+                opponentScore: m.opponent_score,
+                playerStats: matchPlayerStats,
+                // Ensure ID is string for consistency
+                club_id: window.currentClubId
+            };
+
+            // 2. Update Local State Immediately
+            if (isNew) {
+                matches.unshift(optimisticMatch); // Add to top
+            } else {
+                const index = matches.findIndex(match => match.id == editingMatchId);
+                if (index !== -1) {
+                    matches[index] = { ...matches[index], ...optimisticMatch };
+                }
+            }
+
+            // 3. Render UI Instantly
+            matchModal.classList.add('hidden');
+            window.showToast('Guardando partido...', 'info');
+            renderApp();
+
+            // 4. Send to Server in Background
             try {
                 const res = await fetch('/api/matches', {
                     method: 'POST',
@@ -1698,27 +1729,25 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
 
                 if (res.ok) {
-                    matchModal.classList.add('hidden');
-                    window.shareMatch(m);
+                    const savedData = await res.json();
+                    window.showToast('Partido guardado correctamente', 'success');
 
-                    // Refresh matches
-                    const matchesRes = await fetch(`/api/club/${window.currentClubId}/matches`);
-                    if (matchesRes.ok) {
-                        matches = await matchesRes.json();
-                        // Actualizar mapeo legacy si es necesario
-                        matches.forEach(match => {
-                            match.myScore = match.my_score;
-                            match.opponentScore = match.opponent_score;
-                            match.playerStats = match.stats_log;
-                        });
+                    // Update the temp ID with the real DB ID if it was new
+                    if (isNew && savedData.id) {
+                        const localMatch = matches.find(match => match.id == tempId);
+                        if (localMatch) localMatch.id = savedData.id;
                     }
-                    renderApp();
+
+                    // Trigger share modal
+                    window.shareMatch(optimisticMatch);
+
                 } else {
-                    alert("Error al guardar partido");
+                    throw new Error("Server rejected save");
                 }
             } catch (e) {
-                console.error(e);
-                alert("Error de red");
+                console.error("Save error:", e);
+                window.showToast('Error al guardar en el servidor. Los cambios pueden perderse al recargar.', 'error');
+                // Optional: Rollback logic could go here
             }
         };
     }
@@ -1944,6 +1973,34 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
         }
 
+        // Optimistic UI Update
+        const isNew = !playerObj.id;
+        const tempId = isNew ? Date.now().toString() : playerObj.id;
+        const optimisticPlayer = {
+            ...playerObj,
+            id: tempId,
+            number: playerObj.dorsal,
+            pos: playerObj.position
+        };
+
+        // 1. Update Local State Immediately
+        if (!savedSquadData[currentTeam]) savedSquadData[currentTeam] = [];
+
+        if (isNew) {
+            savedSquadData[currentTeam].push(optimisticPlayer);
+        } else {
+            const index = savedSquadData[currentTeam].findIndex(p => p.id === playerObj.id);
+            if (index !== -1) {
+                savedSquadData[currentTeam][index] = { ...savedSquadData[currentTeam][index], ...optimisticPlayer };
+            }
+        }
+
+        // 2. Render UI Instantly
+        getEl('playerModal').classList.add('hidden');
+        window.showToast('Guardando jugador...', 'info');
+        renderApp();
+
+        // 3. Send to Server in Background
         try {
             const res = await fetch('/api/players', {
                 method: 'POST',
@@ -1955,25 +2012,28 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
 
             if (res.ok) {
-                getEl('playerModal').classList.add('hidden');
-                // Re-init or fetch only players to stay in sync
-                const playersRes = await fetch(`/api/club/${window.currentClubId}/players`);
-                if (playersRes.ok) {
-                    const rawPlayers = await playersRes.json();
-                    savedSquadData[currentTeam] = rawPlayers.map(p => ({
-                        ...p,
-                        number: p.dorsal,
-                        pos: p.position
-                    }));
+                const savedData = await res.json();
+                window.showToast('Jugador guardado correctamente', 'success');
+
+                // Update the temp ID with the real DB ID if it was new
+                if (isNew && savedData.id) {
+                    const localPlayer = savedSquadData[currentTeam].find(p => p.id === tempId);
+                    if (localPlayer) {
+                        localPlayer.id = savedData.id;
+                        // Also update stats mapping if necessary
+                        if (playerStatsManual[localPlayer.name]) {
+                            // Name shouldn't change ID but good to be safe
+                        }
+                    }
                 }
-                renderApp();
             } else {
                 const err = await res.json();
-                alert(`Error: ${err.error || 'No se pudo guardar'}`);
+                throw new Error(err.message || 'Error en servidor');
             }
         } catch (e) {
             console.error(e);
-            alert("Error de red al guardar jugador");
+            window.showToast('Error al guardar. Verifica tu conexión.', 'error');
+            // Optional: Rollback logic
         }
     }
     if (playerForm) playerForm.onsubmit = saveSquadPlayer;
@@ -3001,17 +3061,28 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!calendarData[currentTeam]) calendarData[currentTeam] = [];
         calendarData[currentTeam].push({ id: Date.now(), date, time, opponent, phone });
 
-        // 1. Guardamos los datos
-        await saveData();
-
-        // 2. Enviamos la notificación
-        console.log("Intentando enviar notificación a Discord...");
-        console.log("Datos:", { rival: opponent, fecha: date, hora: time }); // Debug
-        await window.sendMatchNotification({ rival: opponent, fecha: date, hora: time });
-
+        // Optimistic UI: Render and Close first
         calendarForm.reset();
         calendarModal.classList.add('hidden');
         renderCalendar();
+        window.showToast('Evento creado. Guardando...', 'info');
+
+        // Background Sync
+        (async () => {
+            try {
+                // 1. Save Data
+                await saveData();
+
+                // 2. Send Notification
+                console.log("Intentando enviar notificación a Discord...");
+                await window.sendMatchNotification({ rival: opponent, fecha: date, hora: time });
+
+                window.showToast('Evento guardado y notificado', 'success');
+            } catch (e) {
+                console.error(e);
+                window.showToast('Error al guardar evento en servidor', 'error');
+            }
+        })();
     };
 
     window.sendMatchNotification = async function (matchData) {
