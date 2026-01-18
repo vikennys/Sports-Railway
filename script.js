@@ -467,6 +467,50 @@ document.addEventListener('DOMContentLoaded', async () => {
             // 4. Iniciar App con datos limpios
             loadStateSaaS({ club, players: playersRef, matches: matchesRef, tactics: tacticsRef });
 
+            // 5. Iniciar Motor de Sincronización (Real-time Sync)
+            if (SyncEngine) {
+                SyncEngine.start(club.id);
+
+                // Suscribirse a cambios en Partidos
+                SyncEngine.subscribe('matches', (newMatches) => {
+                    matches = newMatches.map(m => ({
+                        ...m,
+                        myScore: parseInt(m.my_score),
+                        opponentScore: parseInt(m.opponent_score),
+                        lineup: m.lineup || [],
+                        playerStats: m.stats_log || {}
+                    }));
+                    renderApp(); // Re-render general
+                    // renderMatches(); // Específico si fuera necesario
+                    window.showToast('Datos actualizados remotamente', 'info');
+                });
+
+                // Suscribirse a cambios en Jugadores
+                SyncEngine.subscribe('players', (newPlayers) => {
+                    savedSquadData[currentTeam] = newPlayers.map(p => ({
+                        ...p,
+                        id: p.id,
+                        name: p.name,
+                        number: p.dorsal,
+                        pos: p.position
+                    }));
+                    // Actualizar mapping de stats manuales también
+                    newPlayers.forEach(p => {
+                        playerStatsManual[p.name] = {
+                            g: p.goals || 0,
+                            a: p.assists || 0,
+                            cs: p.clean_sheets || 0
+                        };
+                        if (p.image_url) {
+                            userProfiles[p.name] = { photo: p.image_url };
+                        }
+                    });
+
+                    renderApp();
+                    window.showToast('Plantilla actualizada remotamente', 'info');
+                });
+            }
+
             updateLoadingStatus('¡Listo!');
             setTimeout(hideWelcomeScreen, 800);
 
@@ -1470,13 +1514,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       We are migrating logic to ES Modules in /modules/.
       Here we bridge the legacy global scope with the new modular logic.
     */
-    let StatsEngine, MatchesEngine, SquadEngine, CalendarEngine;
+    let StatsEngine, MatchesEngine, SquadEngine, CalendarEngine, SyncEngine;
     try {
         const sE = import('./modules/StatsEngine.js');
         const mE = import('./modules/MatchesEngine.js');
         const sqE = import('./modules/SquadEngine.js');
         const cE = import('./modules/CalendarEngine.js');
-        [StatsEngine, MatchesEngine, SquadEngine, CalendarEngine] = await Promise.all([sE, mE, sqE, cE]);
+        const syE = import('./modules/SyncEngine.js');
+        [StatsEngine, MatchesEngine, SquadEngine, CalendarEngine, SyncEngine] = await Promise.all([sE, mE, sqE, cE, syE]);
         console.log("Modules loaded ✅");
     } catch (e) {
         console.error("Failed to load modules ❌", e);
@@ -1732,25 +1777,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const savedData = await res.json();
                     window.showToast('Partido guardado correctamente', 'success');
 
-                    // Update the temp ID with the real DB ID if it was new
-                    if (isNew && savedData.id) {
-                        const localMatch = matches.find(match => match.id == tempId);
-                        if (localMatch) localMatch.id = savedData.id;
-                    }
-
-                    // Trigger share modal
-                    window.shareMatch(optimisticMatch);
-
-                } else {
-                    throw new Error("Server rejected save");
+                    // Notify SyncEngine of local change to avoid self-update
+                    if (SyncEngine) SyncEngine.notifyLocalChange('matches', matches);
                 }
-            } catch (e) {
-                console.error("Save error:", e);
-                window.showToast('Error al guardar en el servidor. Los cambios pueden perderse al recargar.', 'error');
-                // Optional: Rollback logic could go here
+
+                // Trigger share modal
+                window.shareMatch(optimisticMatch);
+
+            } else {
+                throw new Error("Server rejected save");
             }
-        };
-    }
+        } catch (e) {
+            console.error("Save error:", e);
+            window.showToast('Error al guardar en el servidor', 'error');
+        }
+    };
+}
 
     window.shareMatch = function (m) {
         getEl('shareDate').textContent = m.date || 'HOY';
@@ -1775,93 +1817,93 @@ document.addEventListener('DOMContentLoaded', async () => {
         }, 500);
     };
 
-    // --- Change Password Handler ---
-    const changePassForm = getEl('changePasswordForm');
-    if (changePassForm) {
-        changePassForm.onsubmit = async (e) => {
-            e.preventDefault();
-            const oldPass = getEl('oldPassInput').value;
-            const newPass = getEl('newPassInput').value;
-            const confirmPass = getEl('confirmPassInput').value;
+// --- Change Password Handler ---
+const changePassForm = getEl('changePasswordForm');
+if (changePassForm) {
+    changePassForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const oldPass = getEl('oldPassInput').value;
+        const newPass = getEl('newPassInput').value;
+        const confirmPass = getEl('confirmPassInput').value;
 
-            if (newPass !== confirmPass) {
-                window.showToast('La nueva contraseña y la confirmación no coinciden', 'warning');
-                return;
+        if (newPass !== confirmPass) {
+            window.showToast('La nueva contraseña y la confirmación no coinciden', 'warning');
+            return;
+        }
+        if (newPass.length < 6) {
+            window.showToast('La contraseña debe tener al menos 6 caracteres', 'warning');
+            return;
+        }
+
+        try {
+            const res = await fetch('/api/auth/change-password', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username: currentUser,
+                    oldPassword: oldPass,
+                    newPassword: newPass,
+                    slug: TEAM_SLUG
+                })
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                window.showToast('Contraseña actualizada correctamente', 'success');
+                changePassForm.reset();
+            } else {
+                window.showToast('Error: ' + (data.error || 'No se pudo actualizar'), 'error');
             }
-            if (newPass.length < 6) {
-                window.showToast('La contraseña debe tener al menos 6 caracteres', 'warning');
-                return;
+        } catch (err) {
+            console.error('Password change error:', err.message);
+            window.showToast('Error de conexión', 'error');
+        }
+    };
+}
+
+if (signupForm) {
+    signupForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const user = getEl('regUserInput').value.trim();
+        const pass = getEl('regPassInput').value;
+        if (!user || !pass) return;
+
+        try {
+            const res = await fetch('/api/auth/signup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ slug: TEAM_SLUG, user, password: pass })
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                signupModal.classList.add('hidden');
+                signupForm.reset();
+                alert('Registro completado. Ahora puedes iniciar sesión.');
+            } else {
+                getEl('signupError').textContent = data.error || 'Error al registrarse';
+                getEl('signupError').classList.remove('hidden');
             }
+        } catch (err) {
+            console.error(err);
+            alert('Error de conexión al registrarse');
+        }
+    };
+}
 
-            try {
-                const res = await fetch('/api/auth/change-password', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        username: currentUser,
-                        oldPassword: oldPass,
-                        newPassword: newPass,
-                        slug: TEAM_SLUG
-                    })
-                });
+// --- Obsolete Handlers (Removed because they conflict with multi-tenant flow) ---
 
-                const data = await res.json();
-                if (res.ok) {
-                    window.showToast('Contraseña actualizada correctamente', 'success');
-                    changePassForm.reset();
-                } else {
-                    window.showToast('Error: ' + (data.error || 'No se pudo actualizar'), 'error');
-                }
-            } catch (err) {
-                console.error('Password change error:', err.message);
-                window.showToast('Error de conexión', 'error');
-            }
-        };
-    }
+function renderMatches(tm) {
+    if (!matchesList) return;
+    matchesList.innerHTML = '';
+    const visible = tm.slice(0, matchLimit);
+    if (visible.length === 0) { matchesList.innerHTML = '<div class="empty-state">Sin historial.</div>'; return; }
 
-    if (signupForm) {
-        signupForm.onsubmit = async (e) => {
-            e.preventDefault();
-            const user = getEl('regUserInput').value.trim();
-            const pass = getEl('regPassInput').value;
-            if (!user || !pass) return;
-
-            try {
-                const res = await fetch('/api/auth/signup', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ slug: TEAM_SLUG, user, password: pass })
-                });
-
-                const data = await res.json();
-                if (res.ok) {
-                    signupModal.classList.add('hidden');
-                    signupForm.reset();
-                    alert('Registro completado. Ahora puedes iniciar sesión.');
-                } else {
-                    getEl('signupError').textContent = data.error || 'Error al registrarse';
-                    getEl('signupError').classList.remove('hidden');
-                }
-            } catch (err) {
-                console.error(err);
-                alert('Error de conexión al registrarse');
-            }
-        };
-    }
-
-    // --- Obsolete Handlers (Removed because they conflict with multi-tenant flow) ---
-
-    function renderMatches(tm) {
-        if (!matchesList) return;
-        matchesList.innerHTML = '';
-        const visible = tm.slice(0, matchLimit);
-        if (visible.length === 0) { matchesList.innerHTML = '<div class="empty-state">Sin historial.</div>'; return; }
-
-        visible.forEach(m => {
-            const div = document.createElement('div');
-            div.className = `match-card ${m.status}`;
-            const isAdmin = window.isAdminCheck();
-            div.innerHTML = `
+    visible.forEach(m => {
+        const div = document.createElement('div');
+        div.className = `match-card ${m.status}`;
+        const isAdmin = window.isAdminCheck();
+        div.innerHTML = `
                 <div class="match-main" onclick="window.viewMatch('${m.id}')" style="cursor:pointer;">
                     <div class="match-info">
                         <span class="match-opponent">vs ${m.opponent}</span>
@@ -1875,211 +1917,215 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <button onclick='window.shareMatch(${JSON.stringify(m)})' class="action-btn secondary small circle"><i class="ph ph-share-network"></i></button>
                 </div>
             `;
-            matchesList.appendChild(div);
+        matchesList.appendChild(div);
+    });
+
+    if (showMoreMatchesBtn) {
+        showMoreMatchesBtn.classList.toggle('hidden', tm.length <= matchLimit);
+        showMoreMatchesBtn.onclick = () => { matchLimit += 5; renderApp(); };
+    }
+}
+
+function updateStatsSummary(tm) {
+    if (MatchesEngine) {
+        const stats = MatchesEngine.calculateTeamStats(tm);
+        if (recordDisplay) recordDisplay.textContent = `${stats.wins}-${stats.draws}-${stats.losses}`;
+        if (winsDisplay) winsDisplay.textContent = stats.wins;
+        if (drawsDisplay) drawsDisplay.textContent = stats.draws;
+        if (lossesDisplay) lossesDisplay.textContent = stats.losses;
+        if (gfDisplay) gfDisplay.textContent = stats.gf;
+        if (gcDisplay) gcDisplay.textContent = stats.gc;
+    } else {
+        // Fallback Logic
+        const wins = tm.filter(m => m.status === 'win').length;
+        const draws = tm.filter(m => m.status === 'draw').length;
+        const losses = tm.filter(m => m.status === 'loss').length;
+        if (recordDisplay) recordDisplay.textContent = `${wins}-${draws}-${losses}`;
+        const gf = tm.reduce((sum, m) => sum + (parseInt(m.myScore) || 0), 0);
+        const gc = tm.reduce((sum, m) => sum + (parseInt(m.opponentScore) || 0), 0);
+        if (gfDisplay) gfDisplay.textContent = gf;
+        if (gcDisplay) gcDisplay.textContent = gc;
+    }
+}
+
+// --- Squad Management ---
+window.editSquadPlayer = function (id) {
+    const p = (savedSquadData[currentTeam] || []).find(x => x.id === id);
+    if (!p) return;
+    editingPlayerId = id;
+    getEl('playerNameInput').value = p.name;
+    getEl('playerPosInput').value = p.pos;
+    getEl('playerNumberInput').value = p.number;
+    getEl('playerModal').classList.remove('hidden');
+};
+
+window.deleteSquadPlayer = async function (id) {
+    if (!confirm('¿Borrar jugador?')) return;
+
+    try {
+        // If ID is numeric (legacy/temp), we might need to handle it, but new system uses UUIDs
+        // For now, assume it's the ID returned by the DB
+        const res = await fetch(`/api/players/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+            savedSquadData[currentTeam] = (savedSquadData[currentTeam] || []).filter(x => x.id !== id);
+            renderApp();
+        } else {
+            alert("Error al eliminar jugador en el servidor");
+        }
+    } catch (e) {
+        console.error(e);
+        alert("Error de conexión");
+    }
+};
+
+async function saveSquadPlayer(inputData) {
+    let playerObj;
+
+    // Check if it's an event (from form) or raw data (from programmatic call)
+    if (inputData && inputData.preventDefault) {
+        inputData.preventDefault();
+        const n = getEl('playerNameInput').value.trim();
+        const p = getEl('playerPosInput').value;
+        const num = getEl('playerNumberInput').value;
+
+        // Recuperar datos actuales si estamos editando para no perder stats ni foto
+        let currentPlayer = (savedSquadData[currentTeam] || []).find(x => x.id === editingPlayerId);
+
+        playerObj = {
+            id: editingPlayerId, // null if creating new
+            name: n,
+            position: p,
+            dorsal: parseInt(num) || 0,
+            image_url: currentPlayer ? (currentPlayer.image_url || '') : '',
+            goals: currentPlayer ? (currentPlayer.goals || 0) : 0,
+            assists: currentPlayer ? (currentPlayer.assists || 0) : 0,
+            clean_sheets: currentPlayer ? (currentPlayer.clean_sheets || 0) : 0
+        };
+    } else {
+        // Programmatic update (like from updateStat)
+        playerObj = {
+            id: inputData.id,
+            name: inputData.name,
+            position: inputData.pos || inputData.position,
+            dorsal: parseInt(inputData.number || inputData.dorsal) || 0,
+            image_url: inputData.image_url || '',
+            goals: inputData.goals || 0,
+            assists: inputData.assists || 0,
+            clean_sheets: inputData.clean_sheets || 0
+        };
+    }
+
+    // Optimistic UI Update
+    const isNew = !playerObj.id;
+    const tempId = isNew ? Date.now().toString() : playerObj.id;
+    const optimisticPlayer = {
+        ...playerObj,
+        id: tempId,
+        number: playerObj.dorsal,
+        pos: playerObj.position
+    };
+
+    // 1. Update Local State Immediately
+    if (!savedSquadData[currentTeam]) savedSquadData[currentTeam] = [];
+
+    if (isNew) {
+        savedSquadData[currentTeam].push(optimisticPlayer);
+    } else {
+        const index = savedSquadData[currentTeam].findIndex(p => p.id === playerObj.id);
+        if (index !== -1) {
+            savedSquadData[currentTeam][index] = { ...savedSquadData[currentTeam][index], ...optimisticPlayer };
+        }
+    }
+
+    // 2. Render UI Instantly
+    getEl('playerModal').classList.add('hidden');
+    window.showToast('Guardando jugador...', 'info');
+    renderApp();
+
+    // 3. Send to Server in Background
+    try {
+        const res = await fetch('/api/players', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                club_id: window.currentClubId,
+                player: playerObj
+            })
         });
 
-        if (showMoreMatchesBtn) {
-            showMoreMatchesBtn.classList.toggle('hidden', tm.length <= matchLimit);
-            showMoreMatchesBtn.onclick = () => { matchLimit += 5; renderApp(); };
-        }
-    }
+        if (res.ok) {
+            const savedData = await res.json();
+            window.showToast('Jugador guardado correctamente', 'success');
 
-    function updateStatsSummary(tm) {
-        if (MatchesEngine) {
-            const stats = MatchesEngine.calculateTeamStats(tm);
-            if (recordDisplay) recordDisplay.textContent = `${stats.wins}-${stats.draws}-${stats.losses}`;
-            if (winsDisplay) winsDisplay.textContent = stats.wins;
-            if (drawsDisplay) drawsDisplay.textContent = stats.draws;
-            if (lossesDisplay) lossesDisplay.textContent = stats.losses;
-            if (gfDisplay) gfDisplay.textContent = stats.gf;
-            if (gcDisplay) gcDisplay.textContent = stats.gc;
-        } else {
-            // Fallback Logic
-            const wins = tm.filter(m => m.status === 'win').length;
-            const draws = tm.filter(m => m.status === 'draw').length;
-            const losses = tm.filter(m => m.status === 'loss').length;
-            if (recordDisplay) recordDisplay.textContent = `${wins}-${draws}-${losses}`;
-            const gf = tm.reduce((sum, m) => sum + (parseInt(m.myScore) || 0), 0);
-            const gc = tm.reduce((sum, m) => sum + (parseInt(m.opponentScore) || 0), 0);
-            if (gfDisplay) gfDisplay.textContent = gf;
-            if (gcDisplay) gcDisplay.textContent = gc;
-        }
-    }
-
-    // --- Squad Management ---
-    window.editSquadPlayer = function (id) {
-        const p = (savedSquadData[currentTeam] || []).find(x => x.id === id);
-        if (!p) return;
-        editingPlayerId = id;
-        getEl('playerNameInput').value = p.name;
-        getEl('playerPosInput').value = p.pos;
-        getEl('playerNumberInput').value = p.number;
-        getEl('playerModal').classList.remove('hidden');
-    };
-
-    window.deleteSquadPlayer = async function (id) {
-        if (!confirm('¿Borrar jugador?')) return;
-
-        try {
-            // If ID is numeric (legacy/temp), we might need to handle it, but new system uses UUIDs
-            // For now, assume it's the ID returned by the DB
-            const res = await fetch(`/api/players/${id}`, { method: 'DELETE' });
-            if (res.ok) {
-                savedSquadData[currentTeam] = (savedSquadData[currentTeam] || []).filter(x => x.id !== id);
-                renderApp();
-            } else {
-                alert("Error al eliminar jugador en el servidor");
-            }
-        } catch (e) {
-            console.error(e);
-            alert("Error de conexión");
-        }
-    };
-
-    async function saveSquadPlayer(inputData) {
-        let playerObj;
-
-        // Check if it's an event (from form) or raw data (from programmatic call)
-        if (inputData && inputData.preventDefault) {
-            inputData.preventDefault();
-            const n = getEl('playerNameInput').value.trim();
-            const p = getEl('playerPosInput').value;
-            const num = getEl('playerNumberInput').value;
-
-            // Recuperar datos actuales si estamos editando para no perder stats ni foto
-            let currentPlayer = (savedSquadData[currentTeam] || []).find(x => x.id === editingPlayerId);
-
-            playerObj = {
-                id: editingPlayerId, // null if creating new
-                name: n,
-                position: p,
-                dorsal: parseInt(num) || 0,
-                image_url: currentPlayer ? (currentPlayer.image_url || '') : '',
-                goals: currentPlayer ? (currentPlayer.goals || 0) : 0,
-                assists: currentPlayer ? (currentPlayer.assists || 0) : 0,
-                clean_sheets: currentPlayer ? (currentPlayer.clean_sheets || 0) : 0
-            };
-        } else {
-            // Programmatic update (like from updateStat)
-            playerObj = {
-                id: inputData.id,
-                name: inputData.name,
-                position: inputData.pos || inputData.position,
-                dorsal: parseInt(inputData.number || inputData.dorsal) || 0,
-                image_url: inputData.image_url || '',
-                goals: inputData.goals || 0,
-                assists: inputData.assists || 0,
-                clean_sheets: inputData.clean_sheets || 0
-            };
-        }
-
-        // Optimistic UI Update
-        const isNew = !playerObj.id;
-        const tempId = isNew ? Date.now().toString() : playerObj.id;
-        const optimisticPlayer = {
-            ...playerObj,
-            id: tempId,
-            number: playerObj.dorsal,
-            pos: playerObj.position
-        };
-
-        // 1. Update Local State Immediately
-        if (!savedSquadData[currentTeam]) savedSquadData[currentTeam] = [];
-
-        if (isNew) {
-            savedSquadData[currentTeam].push(optimisticPlayer);
-        } else {
-            const index = savedSquadData[currentTeam].findIndex(p => p.id === playerObj.id);
-            if (index !== -1) {
-                savedSquadData[currentTeam][index] = { ...savedSquadData[currentTeam][index], ...optimisticPlayer };
-            }
-        }
-
-        // 2. Render UI Instantly
-        getEl('playerModal').classList.add('hidden');
-        window.showToast('Guardando jugador...', 'info');
-        renderApp();
-
-        // 3. Send to Server in Background
-        try {
-            const res = await fetch('/api/players', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    club_id: window.currentClubId,
-                    player: playerObj
-                })
-            });
-
-            if (res.ok) {
-                const savedData = await res.json();
-                window.showToast('Jugador guardado correctamente', 'success');
-
-                // Update the temp ID with the real DB ID if it was new
-                if (isNew && savedData.id) {
-                    const localPlayer = savedSquadData[currentTeam].find(p => p.id === tempId);
-                    if (localPlayer) {
-                        localPlayer.id = savedData.id;
-                        // Also update stats mapping if necessary
-                        if (playerStatsManual[localPlayer.name]) {
-                            // Name shouldn't change ID but good to be safe
-                        }
+            // Update the temp ID with the real DB ID if it was new
+            if (isNew && savedData.id) {
+                const localPlayer = savedSquadData[currentTeam].find(p => p.id === tempId);
+                if (localPlayer) {
+                    localPlayer.id = savedData.id;
+                    // Also update stats mapping if necessary
+                    if (playerStatsManual[localPlayer.name]) {
+                        // Name shouldn't change ID but good to be safe
                     }
                 }
-            } else {
-                const err = await res.json();
-                throw new Error(err.message || 'Error en servidor');
             }
-        } catch (e) {
-            console.error(e);
-            window.showToast('Error al guardar. Verifica tu conexión.', 'error');
-            // Optional: Rollback logic
-        }
-    }
-    if (playerForm) playerForm.onsubmit = saveSquadPlayer;
 
-    // Position translation map (English to Spanish)
-    const positionTranslations = {
-        'GK': 'POR', 'POR': 'POR',
-        'CB': 'DFC', 'LB': 'LI', 'RB': 'LD', 'LWB': 'CAI', 'RWB': 'CAD',
-        'DEF': 'DEF', 'DFC': 'DFC', 'LI': 'LI', 'LD': 'LD',
-        'CDM': 'MCD', 'CM': 'MC', 'CAM': 'MCO', 'LM': 'MI', 'RM': 'MD',
-        'MED': 'MED', 'MCD': 'MCD', 'MC': 'MC', 'MCO': 'MCO',
-        'LW': 'EI', 'RW': 'ED', 'CF': 'MP', 'ST': 'DC',
-        'DEL': 'DEL', 'EI': 'EI', 'ED': 'ED', 'DC': 'DC'
-    };
+            // Notify SyncEngine
+            if (SyncEngine) SyncEngine.notifyLocalChange('players', savedSquadData[currentTeam]);
 
-    function translatePosition(pos) {
-        return positionTranslations[pos?.toUpperCase()] || pos || 'JUG';
-    }
-
-    let squadShowAll = false; // Track if showing all players
-
-    function renderSquad() {
-        const list = squadList;
-        if (!list) return;
-        list.innerHTML = '';
-        const isAdmin = window.isAdminCheck();
-
-        // Get and sort squad
-        let squad = [...(savedSquadData[currentTeam] || [])];
-        let displaySquad;
-
-        if (SquadEngine) {
-            squad = SquadEngine.sortSquad(squad);
-            displaySquad = SquadEngine.getVisibleSquad(squad, 5, squadShowAll);
         } else {
-            // Fallback
-            squad.sort((a, b) => (parseInt(a.number) || 99) - (parseInt(b.number) || 99));
-            displaySquad = squadShowAll ? squad : squad.slice(0, 5);
+            const err = await res.json();
+            throw new Error(err.message || 'Error en servidor');
         }
+    } catch (e) {
+        console.error(e);
+        window.showToast('Error al guardar. Verifica tu conexión.', 'error');
+        // Optional: Rollback logic
+    }
+}
+if (playerForm) playerForm.onsubmit = saveSquadPlayer;
 
-        displaySquad.forEach(p => {
-            const tr = document.createElement('tr');
-            const spanishPos = translatePosition(p.pos || p.position);
-            const pNum = p.number !== undefined ? p.number : p.dorsal;
+// Position translation map (English to Spanish)
+const positionTranslations = {
+    'GK': 'POR', 'POR': 'POR',
+    'CB': 'DFC', 'LB': 'LI', 'RB': 'LD', 'LWB': 'CAI', 'RWB': 'CAD',
+    'DEF': 'DEF', 'DFC': 'DFC', 'LI': 'LI', 'LD': 'LD',
+    'CDM': 'MCD', 'CM': 'MC', 'CAM': 'MCO', 'LM': 'MI', 'RM': 'MD',
+    'MED': 'MED', 'MCD': 'MCD', 'MC': 'MC', 'MCO': 'MCO',
+    'LW': 'EI', 'RW': 'ED', 'CF': 'MP', 'ST': 'DC',
+    'DEL': 'DEL', 'EI': 'EI', 'ED': 'ED', 'DC': 'DC'
+};
 
-            tr.innerHTML = `
+function translatePosition(pos) {
+    return positionTranslations[pos?.toUpperCase()] || pos || 'JUG';
+}
+
+let squadShowAll = false; // Track if showing all players
+
+function renderSquad() {
+    const list = squadList;
+    if (!list) return;
+    list.innerHTML = '';
+    const isAdmin = window.isAdminCheck();
+
+    // Get and sort squad
+    let squad = [...(savedSquadData[currentTeam] || [])];
+    let displaySquad;
+
+    if (SquadEngine) {
+        squad = SquadEngine.sortSquad(squad);
+        displaySquad = SquadEngine.getVisibleSquad(squad, 5, squadShowAll);
+    } else {
+        // Fallback
+        squad.sort((a, b) => (parseInt(a.number) || 99) - (parseInt(b.number) || 99));
+        displaySquad = squadShowAll ? squad : squad.slice(0, 5);
+    }
+
+    displaySquad.forEach(p => {
+        const tr = document.createElement('tr');
+        const spanishPos = translatePosition(p.pos || p.position);
+        const pNum = p.number !== undefined ? p.number : p.dorsal;
+
+        tr.innerHTML = `
                 <td>${pNum}</td>
                 <td><strong><a href="javascript:void(0)" onclick="window.viewPlayerProfile('${p.name}')" class="player-link" style="color: var(--primary-accent); text-decoration: none;">${p.name}</a></strong></td>
                 <td>${spanishPos}</td>
@@ -2088,174 +2134,174 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <button onclick="deleteSquadPlayer('${p.id}')" class="circle-btn delete"><i class="ph-bold ph-trash"></i></button>
                 </td>
             `;
-            list.appendChild(tr);
-        });
+        list.appendChild(tr);
+    });
 
-        // Add "Show more" button if there are more than 5 players
-        if (squad.length > 5) {
-            const showMoreBtn = getEl('showMoreSquadBtn');
-            if (showMoreBtn) {
-                showMoreBtn.classList.remove('hidden');
-                showMoreBtn.textContent = squadShowAll ? 'Mostrar menos' : `Mostrar más... (${squad.length - 5} más)`;
-                showMoreBtn.onclick = () => {
-                    squadShowAll = !squadShowAll;
-                    renderSquad();
-                };
-            }
-        } else {
-            const showMoreBtn = getEl('showMoreSquadBtn');
-            if (showMoreBtn) showMoreBtn.classList.add('hidden');
+    // Add "Show more" button if there are more than 5 players
+    if (squad.length > 5) {
+        const showMoreBtn = getEl('showMoreSquadBtn');
+        if (showMoreBtn) {
+            showMoreBtn.classList.remove('hidden');
+            showMoreBtn.textContent = squadShowAll ? 'Mostrar menos' : `Mostrar más... (${squad.length - 5} más)`;
+            showMoreBtn.onclick = () => {
+                squadShowAll = !squadShowAll;
+                renderSquad();
+            };
         }
+    } else {
+        const showMoreBtn = getEl('showMoreSquadBtn');
+        if (showMoreBtn) showMoreBtn.classList.add('hidden');
+    }
+}
+
+// --- Attendance ---
+// Dedicated function to save attendance (uses endpoint without admin auth)
+window.saveAttendanceData = async function () {
+    if (!window.currentClubId) {
+        console.warn("No club ID, cannot save attendance");
+        return;
     }
 
-    // --- Attendance ---
-    // Dedicated function to save attendance (uses endpoint without admin auth)
-    window.saveAttendanceData = async function () {
-        if (!window.currentClubId) {
-            console.warn("No club ID, cannot save attendance");
-            return;
-        }
+    console.log("📅 Guardando asistencia:", JSON.stringify(attendance).substring(0, 300));
 
-        console.log("📅 Guardando asistencia:", JSON.stringify(attendance).substring(0, 300));
+    const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ attendance })
+    });
 
-        const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ attendance })
-        });
-
-        if (!res.ok) {
-            const errorData = await res.json().catch(() => ({}));
-            throw new Error(errorData.error || `HTTP ${res.status}`);
-        }
-
-        console.log("✅ Asistencia guardada correctamente");
-        return true;
+    if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || `HTTP ${res.status}`);
     }
 
-    window.toggleAttendance = async function (name, day) {
-        const isAdmin = window.isAdminCheck();
+    console.log("✅ Asistencia guardada correctamente");
+    return true;
+}
 
-        // Check if user can modify this attendance
-        if (!isAdmin && currentUser !== name) return;
+window.toggleAttendance = async function (name, day) {
+    const isAdmin = window.isAdminCheck();
 
-        // Initialize attendance structure if needed
-        if (!attendance[currentTeam]) attendance[currentTeam] = {};
-        if (!attendance[currentTeam][name]) attendance[currentTeam][name] = {};
+    // Check if user can modify this attendance
+    if (!isAdmin && currentUser !== name) return;
 
-        const curr = attendance[currentTeam][name][day];
+    // Initialize attendance structure if needed
+    if (!attendance[currentTeam]) attendance[currentTeam] = {};
+    if (!attendance[currentTeam][name]) attendance[currentTeam][name] = {};
 
-        // LOCK: Check if all 5 days have been marked (true, false, or 'maybe')
-        const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
-        const userAttendance = attendance[currentTeam][name] || {};
+    const curr = attendance[currentTeam][name][day];
 
-        // Helper function to check if a value is a "marked" state
-        // Also handles string versions from JSON serialization issues
-        const isMarked = (val) => {
-            if (val === true || val === false || val === 'maybe') return true;
-            if (val === 'true' || val === 'false') return true; // String booleans
-            return false;
-        };
+    // LOCK: Check if all 5 days have been marked (true, false, or 'maybe')
+    const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+    const userAttendance = attendance[currentTeam][name] || {};
 
-        const allDaysMarked = days.every(d => isMarked(userAttendance[d]));
-
-        // Debug log to see what's happening
-        console.log(`[Attendance Check] User: ${name}, AllMarked: ${allDaysMarked}`, userAttendance);
-
-        // Non-admins cannot modify ANY day once ALL 5 are marked
-        if (!isAdmin && allDaysMarked) {
-            alert("Tu asistencia semanal ya ha sido completada. Solo un administrador puede modificarla.");
-            return;
-        }
-
-        // Cycle: undefined -> true -> false -> 'maybe' -> delete (removes property)
-        let newVal;
-        if (curr === null || curr === undefined) newVal = true;
-        else if (curr === true) newVal = false;
-        else if (curr === false) newVal = 'maybe';
-        else {
-            // 'maybe' -> remove property entirely (cleaner than null)
-            delete attendance[currentTeam][name][day];
-            newVal = undefined; // Signal that we deleted
-        }
-
-        if (newVal !== undefined) {
-            attendance[currentTeam][name][day] = newVal;
-        }
-
-        // Update UI immediately (optimistic update)
-        renderAttendance();
-
-        // Save attendance using dedicated endpoint (no admin required)
-        try {
-            await window.saveAttendanceData();
-        } catch (e) {
-            console.error('Error saving attendance, retrying...', e);
-            // Retry once after a short delay
-            setTimeout(async () => {
-                try {
-                    await window.saveAttendanceData();
-                } catch (e2) {
-                    console.error('Retry failed:', e2);
-                }
-            }, 1000);
-        }
+    // Helper function to check if a value is a "marked" state
+    // Also handles string versions from JSON serialization issues
+    const isMarked = (val) => {
+        if (val === true || val === false || val === 'maybe') return true;
+        if (val === 'true' || val === 'false') return true; // String booleans
+        return false;
     };
 
-    function renderStats() {
-        if (!playerStatsList) return;
-        playerStatsList.innerHTML = '';
+    const allDaysMarked = days.every(d => isMarked(userAttendance[d]));
 
-        // 1. Fetch & Merge Data from ALL teams dynamicly
-        let allPlayers = [];
-        Object.keys(savedSquadData).forEach(teamKey => {
-            const squad = savedSquadData[teamKey] || [];
-            allPlayers = allPlayers.concat(squad.map(p => ({
-                ...p,
-                _team: teamKey,
-                _teamLabel: teamKey.substring(0, 2).toUpperCase()
-            })));
-        });
+    // Debug log to see what's happening
+    console.log(`[Attendance Check] User: ${name}, AllMarked: ${allDaysMarked}`, userAttendance);
 
-        // 2. Map Stats using the Engine (Matches + Manual)
-        const processed = allPlayers.map(p => {
-            const totals = window.calculatePlayerTotalStats(p.name); // Uses StatsEngine
-            return {
-                ...p,
-                g: totals.g || 0,
-                a: totals.a || 0,
-                cs: totals.cs || 0,
-                pj: totals.pj || 0
-            };
-        });
+    // Non-admins cannot modify ANY day once ALL 5 are marked
+    if (!isAdmin && allDaysMarked) {
+        alert("Tu asistencia semanal ya ha sido completada. Solo un administrador puede modificarla.");
+        return;
+    }
 
-        // 3. Global Sort (Goals > Assists > Name)
-        const sorted = processed.sort((a, b) => {
-            if (b.g !== a.g) return b.g - a.g;
-            if (b.a !== a.a) return b.a - a.a;
-            return a.name.localeCompare(b.name);
-        });
+    // Cycle: undefined -> true -> false -> 'maybe' -> delete (removes property)
+    let newVal;
+    if (curr === null || curr === undefined) newVal = true;
+    else if (curr === true) newVal = false;
+    else if (curr === false) newVal = 'maybe';
+    else {
+        // 'maybe' -> remove property entirely (cleaner than null)
+        delete attendance[currentTeam][name][day];
+        newVal = undefined; // Signal that we deleted
+    }
 
-        const isAdmin = window.isAdminCheck();
+    if (newVal !== undefined) {
+        attendance[currentTeam][name][day] = newVal;
+    }
 
-        // 4. Render Leader Cards (Top 3)
-        // Note: Logic for 'Pichichi', 'Asistente', 'Zamora' remains valid but now global
-        if (leaderCards) {
-            leaderCards.innerHTML = '';
-            const topScorer = sorted[0];
-            const topAsst = [...sorted].sort((a, b) => b.a - a.a)[0];
-            const topCS = [...sorted].sort((a, b) => b.cs - a.cs)[0];
+    // Update UI immediately (optimistic update)
+    renderAttendance();
 
-            if (topScorer && topScorer.g > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">PICHICHI</div><div class="leader-name">${topScorer.name} <small>(${topScorer._teamLabel})</small></div><div class="leader-val">${topScorer.g} Goles</div></div>`;
-            if (topAsst && topAsst.a > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">ASISTENTE</div><div class="leader-name">${topAsst.name} <small>(${topAsst._teamLabel})</small></div><div class="leader-val">${topAsst.a} Asist.</div></div>`;
-            if (topCS && topCS.cs > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">ZAMORA</div><div class="leader-name">${topCS.name} <small>(${topCS._teamLabel})</small></div><div class="leader-val">${topCS.cs} Imbatido</div></div>`;
-        }
+    // Save attendance using dedicated endpoint (no admin required)
+    try {
+        await window.saveAttendanceData();
+    } catch (e) {
+        console.error('Error saving attendance, retrying...', e);
+        // Retry once after a short delay
+        setTimeout(async () => {
+            try {
+                await window.saveAttendanceData();
+            } catch (e2) {
+                console.error('Retry failed:', e2);
+            }
+        }, 1000);
+    }
+};
 
-        // 5. Render Global Table
-        // We create the table structure once
-        const table = document.createElement('table');
-        table.className = 'leaderboard-table';
-        table.innerHTML = `
+function renderStats() {
+    if (!playerStatsList) return;
+    playerStatsList.innerHTML = '';
+
+    // 1. Fetch & Merge Data from ALL teams dynamicly
+    let allPlayers = [];
+    Object.keys(savedSquadData).forEach(teamKey => {
+        const squad = savedSquadData[teamKey] || [];
+        allPlayers = allPlayers.concat(squad.map(p => ({
+            ...p,
+            _team: teamKey,
+            _teamLabel: teamKey.substring(0, 2).toUpperCase()
+        })));
+    });
+
+    // 2. Map Stats using the Engine (Matches + Manual)
+    const processed = allPlayers.map(p => {
+        const totals = window.calculatePlayerTotalStats(p.name); // Uses StatsEngine
+        return {
+            ...p,
+            g: totals.g || 0,
+            a: totals.a || 0,
+            cs: totals.cs || 0,
+            pj: totals.pj || 0
+        };
+    });
+
+    // 3. Global Sort (Goals > Assists > Name)
+    const sorted = processed.sort((a, b) => {
+        if (b.g !== a.g) return b.g - a.g;
+        if (b.a !== a.a) return b.a - a.a;
+        return a.name.localeCompare(b.name);
+    });
+
+    const isAdmin = window.isAdminCheck();
+
+    // 4. Render Leader Cards (Top 3)
+    // Note: Logic for 'Pichichi', 'Asistente', 'Zamora' remains valid but now global
+    if (leaderCards) {
+        leaderCards.innerHTML = '';
+        const topScorer = sorted[0];
+        const topAsst = [...sorted].sort((a, b) => b.a - a.a)[0];
+        const topCS = [...sorted].sort((a, b) => b.cs - a.cs)[0];
+
+        if (topScorer && topScorer.g > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">PICHICHI</div><div class="leader-name">${topScorer.name} <small>(${topScorer._teamLabel})</small></div><div class="leader-val">${topScorer.g} Goles</div></div>`;
+        if (topAsst && topAsst.a > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">ASISTENTE</div><div class="leader-name">${topAsst.name} <small>(${topAsst._teamLabel})</small></div><div class="leader-val">${topAsst.a} Asist.</div></div>`;
+        if (topCS && topCS.cs > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">ZAMORA</div><div class="leader-name">${topCS.name} <small>(${topCS._teamLabel})</small></div><div class="leader-val">${topCS.cs} Imbatido</div></div>`;
+    }
+
+    // 5. Render Global Table
+    // We create the table structure once
+    const table = document.createElement('table');
+    table.className = 'leaderboard-table';
+    table.innerHTML = `
             <thead>
                 <tr>
                     <th width="50">#</th>
@@ -2268,50 +2314,50 @@ document.addEventListener('DOMContentLoaded', async () => {
             </thead>
             <tbody id="leaderboardBody"></tbody>
         `;
-        playerStatsList.appendChild(table);
-        const tbody = table.querySelector('#leaderboardBody');
+    playerStatsList.appendChild(table);
+    const tbody = table.querySelector('#leaderboardBody');
 
-        sorted.forEach((p, index) => {
-            const tr = document.createElement('tr');
-            tr.className = 'leaderboard-row ' + (index < 3 ? 'top-' + (index + 1) : '');
+    sorted.forEach((p, index) => {
+        const tr = document.createElement('tr');
+        tr.className = 'leaderboard-row ' + (index < 3 ? 'top-' + (index + 1) : '');
 
-            // Goals Control
-            let goalsContent = `<span class="stat-num">${p.g}</span>`;
-            if (isAdmin) {
-                goalsContent = `
+        // Goals Control
+        let goalsContent = `<span class="stat-num">${p.g}</span>`;
+        if (isAdmin) {
+            goalsContent = `
                     <div class="stepper-mini">
                         <button onclick="window.updateStat('${p.name}', 'g', -1)">-</button>
                         <span>${p.g}</span>
                         <button onclick="window.updateStat('${p.name}', 'g', 1)">+</button>
                     </div>
                 `;
-            }
+        }
 
-            // Assists Control
-            let assistsContent = `<span class="stat-num">${p.a}</span>`;
-            if (isAdmin) {
-                assistsContent = `
+        // Assists Control
+        let assistsContent = `<span class="stat-num">${p.a}</span>`;
+        if (isAdmin) {
+            assistsContent = `
                     <div class="stepper-mini">
                         <button onclick="window.updateStat('${p.name}', 'a', -1)">-</button>
                         <span>${p.a}</span>
                         <button onclick="window.updateStat('${p.name}', 'a', 1)">+</button>
                     </div>
                 `;
-            }
+        }
 
-            // CS Control
-            let csContent = `<span class="stat-num">${p.cs}</span>`;
-            if (isAdmin) {
-                csContent = `
+        // CS Control
+        let csContent = `<span class="stat-num">${p.cs}</span>`;
+        if (isAdmin) {
+            csContent = `
                     <div class="stepper-mini">
                         <button onclick="window.updateStat('${p.name}', 'cs', -1)">-</button>
                         <span>${p.cs}</span>
                         <button onclick="window.updateStat('${p.name}', 'cs', 1)">+</button>
                     </div>
                 `;
-            }
+        }
 
-            tr.innerHTML = `
+        tr.innerHTML = `
                 <td class="rank-cell">${index + 1}</td>
                 <td class="player-cell">
                     <div class="flex-align">
@@ -2324,265 +2370,265 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <td class="text-center">${assistsContent}</td>
                 <td class="text-center">${csContent}</td>
             `;
-            tbody.appendChild(tr);
-        });
-    }
+        tbody.appendChild(tr);
+    });
+}
 
-    window.updateManualStat = async function (name, type, val) {
-        if (!playerStatsManual[name]) playerStatsManual[name] = { g: 0, a: 0, cs: 0 };
-        playerStatsManual[name][type] = parseInt(val) || 0;
-        await saveData(); renderApp();
-    };
+window.updateManualStat = async function (name, type, val) {
+    if (!playerStatsManual[name]) playerStatsManual[name] = { g: 0, a: 0, cs: 0 };
+    playerStatsManual[name][type] = parseInt(val) || 0;
+    await saveData(); renderApp();
+};
 
-    function renderAttendance() {
-        if (!attendanceList) return;
-        attendanceList.innerHTML = '';
-        const squad = savedSquadData[currentTeam] || [];
-        const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
-        const isAdmin = window.isAdminCheck();
+function renderAttendance() {
+    if (!attendanceList) return;
+    attendanceList.innerHTML = '';
+    const squad = savedSquadData[currentTeam] || [];
+    const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+    const isAdmin = window.isAdminCheck();
 
-        // Button Visibility Logic and Click Handler for "Confirmar Asistencia" button
-        const btns = document.querySelectorAll('.confirm-weekly-btn');
-        btns.forEach(btn => {
-            if (currentUser && !isAdmin) {
-                btn.classList.remove('hidden');
-            } else {
-                btn.classList.add('hidden');
+    // Button Visibility Logic and Click Handler for "Confirmar Asistencia" button
+    const btns = document.querySelectorAll('.confirm-weekly-btn');
+    btns.forEach(btn => {
+        if (currentUser && !isAdmin) {
+            btn.classList.remove('hidden');
+        } else {
+            btn.classList.add('hidden');
+        }
+
+        btn.onclick = async () => {
+            if (!currentUser) return alert('Debes iniciar sesión.');
+            if (!attendance[currentTeam]) attendance[currentTeam] = {};
+            if (!attendance[currentTeam][currentUser]) attendance[currentTeam][currentUser] = {};
+            const userAtt = attendance[currentTeam][currentUser];
+            const incomplete = days.some(d => userAtt[d] === undefined || userAtt[d] === null);
+            if (incomplete) return alert('⚠️ Por favor completa tu asistencia de Domingo a Jueves (✔/✖/➖) antes de confirmar.');
+            try {
+                await window.saveAttendanceData();
+                alert('✅ Asistencia confirmada y guardada correctamente.');
+            } catch (err) {
+                console.error(err);
+                alert('Error al guardar asistencia.');
             }
+        };
+    });
 
-            btn.onclick = async () => {
-                if (!currentUser) return alert('Debes iniciar sesión.');
-                if (!attendance[currentTeam]) attendance[currentTeam] = {};
-                if (!attendance[currentTeam][currentUser]) attendance[currentTeam][currentUser] = {};
-                const userAtt = attendance[currentTeam][currentUser];
-                const incomplete = days.some(d => userAtt[d] === undefined || userAtt[d] === null);
-                if (incomplete) return alert('⚠️ Por favor completa tu asistencia de Domingo a Jueves (✔/✖/➖) antes de confirmar.');
-                try {
-                    await window.saveAttendanceData();
-                    alert('✅ Asistencia confirmada y guardada correctamente.');
-                } catch (err) {
-                    console.error(err);
-                    alert('Error al guardar asistencia.');
-                }
-            };
-        });
+    // Filter squad: admins see all, users only see themselves
+    const visibleSquad = isAdmin
+        ? squad
+        : squad.filter(p => p.name === currentUser);
 
-        // Filter squad: admins see all, users only see themselves
-        const visibleSquad = isAdmin
-            ? squad
-            : squad.filter(p => p.name === currentUser);
-
-        // Show message if user is not in squad
-        if (!isAdmin && visibleSquad.length === 0 && currentUser) {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td colspan="${isAdmin ? 7 : 6}" style="text-align: center; color: var(--text-muted); padding: 20px;">
+    // Show message if user is not in squad
+    if (!isAdmin && visibleSquad.length === 0 && currentUser) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td colspan="${isAdmin ? 7 : 6}" style="text-align: center; color: var(--text-muted); padding: 20px;">
                 No estás en la plantilla de este equipo
             </td>`;
-            attendanceList.appendChild(tr);
-            return;
-        }
-
-        visibleSquad.forEach(p => {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td><strong>${p.name}</strong></td>`;
-            days.forEach(d => {
-                const val = (attendance[currentTeam]?.[p.name]?.[d]);
-                let icon;
-                if (val === true) icon = 'ph-check-circle text-green';
-                else if (val === false) icon = 'ph-x-circle text-red';
-                else if (val === 'maybe') icon = 'ph-question text-yellow';
-                else icon = 'ph-circle';
-                const td = document.createElement('td');
-                td.innerHTML = `<i class="ph-bold ${icon}"></i>`;
-                td.onclick = () => window.toggleAttendance(p.name, d);
-                td.style.cursor = 'pointer';
-                tr.appendChild(td);
-            });
-
-            // Add reset button for admins
-            if (isAdmin) {
-                const tdReset = document.createElement('td');
-                tdReset.innerHTML = `<button class="circle-btn reset-attendance-btn" title="Resetear asistencia" style="background: rgba(255,100,100,0.2); border: none; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;">
-                    <i class="ph-bold ph-arrow-counter-clockwise" style="color: #ff6b6b; font-size: 14px;"></i>
-                </button>`;
-                tdReset.querySelector('button').onclick = (e) => {
-                    e.stopPropagation();
-                    window.resetPlayerAttendance(p.name);
-                };
-                tr.appendChild(tdReset);
-            }
-
-            attendanceList.appendChild(tr);
-        });
+        attendanceList.appendChild(tr);
+        return;
     }
 
-    // Function to reset a player's attendance (admin only)
-    window.resetPlayerAttendance = async function (name) {
-        if (!window.isAdminCheck()) return;
+    visibleSquad.forEach(p => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td><strong>${p.name}</strong></td>`;
+        days.forEach(d => {
+            const val = (attendance[currentTeam]?.[p.name]?.[d]);
+            let icon;
+            if (val === true) icon = 'ph-check-circle text-green';
+            else if (val === false) icon = 'ph-x-circle text-red';
+            else if (val === 'maybe') icon = 'ph-question text-yellow';
+            else icon = 'ph-circle';
+            const td = document.createElement('td');
+            td.innerHTML = `<i class="ph-bold ${icon}"></i>`;
+            td.onclick = () => window.toggleAttendance(p.name, d);
+            td.style.cursor = 'pointer';
+            tr.appendChild(td);
+        });
 
-        if (!confirm(`¿Resetear la asistencia de ${name}? El jugador podrá volver a marcar su asistencia.`)) return;
-
-        // Reset all days to null/undefined
-        if (!attendance[currentTeam]) attendance[currentTeam] = {};
-        attendance[currentTeam][name] = {};
-
-        // Update UI
-        renderAttendance();
-
-        // Save to server
-        try {
-            await window.saveAttendanceData();
-            console.log(`✅ Asistencia de ${name} reseteada`);
-        } catch (e) {
-            console.error('Error resetting attendance:', e);
-            alert('Error al guardar el reset de asistencia');
-        }
-    };
-
-    // --- Profile Module ---
-
-    // Global function to view a player's profile
-    // Global function to view a player's profile
-    window.viewPlayerProfile = function (name) {
-        console.log("Viewing profile for:", name);
-        if (!name) return;
-        currentProfileUser = name;
-        if (window.switchView) window.switchView('perfil'); // Use standard navigation
-    };
-
-    window.renderPerfil = function () {
-        // Target: Explicitly viewed user OR current logged in user (if not admin)
-        const targetUser = currentProfileUser || (currentUser && !currentUser.includes('admin') ? currentUser : null);
-        console.log("RenderPerfil Target:", targetUser); // Debug
-
-        if (!targetUser) {
-            console.log("No target user for profile, redirecting...");
-            if (window.switchView) window.switchView('matches');
-            return;
+        // Add reset button for admins
+        if (isAdmin) {
+            const tdReset = document.createElement('td');
+            tdReset.innerHTML = `<button class="circle-btn reset-attendance-btn" title="Resetear asistencia" style="background: rgba(255,100,100,0.2); border: none; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                    <i class="ph-bold ph-arrow-counter-clockwise" style="color: #ff6b6b; font-size: 14px;"></i>
+                </button>`;
+            tdReset.querySelector('button').onclick = (e) => {
+                e.stopPropagation();
+                window.resetPlayerAttendance(p.name);
+            };
+            tr.appendChild(tdReset);
         }
 
-        const profName = getEl('profName');
-        if (!profName) return;
-        profName.textContent = targetUser;
+        attendanceList.appendChild(tr);
+    });
+}
 
-        // ... (Header Title Logic) ...
-        const headerTitle = getEl('profileViewTitle');
-        if (headerTitle) {
-            headerTitle.textContent = (targetUser === currentUser) ? 'Mi Perfil de Jugador' : `Perfil de ${targetUser}`;
-        }
+// Function to reset a player's attendance (admin only)
+window.resetPlayerAttendance = async function (name) {
+    if (!window.isAdminCheck()) return;
 
-        // Back Button Logic
-        const profileHeader = document.querySelector('#perfilView .section-header');
-        let backBtn = getEl('profileBackBtn');
-        if (!backBtn && profileHeader) {
-            backBtn = document.createElement('button');
-            backBtn.id = 'profileBackBtn';
-            backBtn.className = 'circle-btn';
-            backBtn.innerHTML = '<i class="ph-bold ph-arrow-left"></i>';
-            backBtn.style.cssText = 'margin-right:15px; background:rgba(255,255,255,0.1); border:none; width:40px; height:40px; border-radius:50%; color:white; cursor:pointer; display:flex; align-items:center; justify-content:center;';
-            backBtn.onclick = () => window.switchView('plantilla'); // Explicit return to squad
-            profileHeader.prepend(backBtn);
-        }
-        if (backBtn) {
-            backBtn.style.display = (targetUser === currentUser) ? 'none' : 'flex';
-        }
+    if (!confirm(`¿Resetear la asistencia de ${name}? El jugador podrá volver a marcar su asistencia.`)) return;
 
-        // --- Photo and Customization Logic (Merged) ---
-        const profile = userProfiles[targetUser] || {};
-        const photoContainer = getEl('profPhotoDisplay');
-        const editPhotoBtn = document.querySelector('label[for="profPhotoInput"]');
-        const sidePanels = getEl('profSidePanels');
-        const securityPanel = getEl('profSecurityPanel');
+    // Reset all days to null/undefined
+    if (!attendance[currentTeam]) attendance[currentTeam] = {};
+    attendance[currentTeam][name] = {};
 
-        const isOwn = (targetUser === currentUser);
+    // Update UI
+    renderAttendance();
 
-        if (photoContainer) {
-            if (profile.photo) {
-                photoContainer.innerHTML = `<img src="${profile.photo}" style="width:100%; height:100%; border-radius:22px; object-fit:cover;">`;
+    // Save to server
+    try {
+        await window.saveAttendanceData();
+        console.log(`✅ Asistencia de ${name} reseteada`);
+    } catch (e) {
+        console.error('Error resetting attendance:', e);
+        alert('Error al guardar el reset de asistencia');
+    }
+};
 
-                // Add Delete Button if viewing own profile
-                if (isOwn && !getEl('profDeletePhotoBtn') && editPhotoBtn && editPhotoBtn.parentNode) {
-                    const delBtn = document.createElement('button');
-                    delBtn.id = 'profDeletePhotoBtn';
-                    delBtn.className = 'prof-delete-btn';
-                    delBtn.innerHTML = '<i class="ph-bold ph-trash"></i>';
-                    delBtn.onclick = async (e) => {
-                        e.preventDefault();
-                        if (confirm('¿Eliminar foto de perfil?')) {
-                            delete userProfiles[currentUser].photo;
-                            await saveData();
-                            renderPerfil();
-                        }
-                    };
-                    editPhotoBtn.parentNode.appendChild(delBtn);
-                }
-            } else {
-                photoContainer.innerHTML = `<i class="ph ph-user"></i>`;
-                const dBtn = getEl('profDeletePhotoBtn');
-                if (dBtn) dBtn.remove();
-            }
-        }
+// --- Profile Module ---
 
-        if (editPhotoBtn) editPhotoBtn.classList.toggle('hidden', !isOwn);
-        if (sidePanels) sidePanels.classList.toggle('hidden', !isOwn);
-        if (securityPanel) securityPanel.classList.toggle('hidden', !isOwn);
+// Global function to view a player's profile
+// Global function to view a player's profile
+window.viewPlayerProfile = function (name) {
+    console.log("Viewing profile for:", name);
+    if (!name) return;
+    currentProfileUser = name;
+    if (window.switchView) window.switchView('perfil'); // Use standard navigation
+};
 
-        if (profile.color) {
-            window.updateProfileColor(profile.color, false);
-        }
+window.renderPerfil = function () {
+    // Target: Explicitly viewed user OR current logged in user (if not admin)
+    const targetUser = currentProfileUser || (currentUser && !currentUser.includes('admin') ? currentUser : null);
+    console.log("RenderPerfil Target:", targetUser); // Debug
 
-        // Find player in squad
-        const squad = (savedSquadData['main'] || []).concat(savedSquadData['CDSports'] || []);
-        const player = squad.find(p => p.name === targetUser);
+    if (!targetUser) {
+        console.log("No target user for profile, redirecting...");
+        if (window.switchView) window.switchView('matches');
+        return;
+    }
 
-        if (player) {
-            getEl('profPos').textContent = player.pos || 'ST';
-            getEl('profNum').textContent = '#' + (player.number || '00');
-        } else {
-            getEl('profPos').textContent = '-';
-            getEl('profNum').textContent = '#--';
-        }
+    const profName = getEl('profName');
+    if (!profName) return;
+    profName.textContent = targetUser;
 
-        // Stats: Combine match-level stats + manual adjustments from Stats tab
-        const totals = window.calculatePlayerTotalStats(targetUser);
+    // ... (Header Title Logic) ...
+    const headerTitle = getEl('profileViewTitle');
+    if (headerTitle) {
+        headerTitle.textContent = (targetUser === currentUser) ? 'Mi Perfil de Jugador' : `Perfil de ${targetUser}`;
+    }
 
-        getEl('profGoles').textContent = totals.g;
-        getEl('profAsists').textContent = totals.a;
-        getEl('profCS').textContent = totals.cs;
-        if (getEl('profPJ')) getEl('profPJ').textContent = totals.pj;
+    // Back Button Logic
+    const profileHeader = document.querySelector('#perfilView .section-header');
+    let backBtn = getEl('profileBackBtn');
+    if (!backBtn && profileHeader) {
+        backBtn = document.createElement('button');
+        backBtn.id = 'profileBackBtn';
+        backBtn.className = 'circle-btn';
+        backBtn.innerHTML = '<i class="ph-bold ph-arrow-left"></i>';
+        backBtn.style.cssText = 'margin-right:15px; background:rgba(255,255,255,0.1); border:none; width:40px; height:40px; border-radius:50%; color:white; cursor:pointer; display:flex; align-items:center; justify-content:center;';
+        backBtn.onclick = () => window.switchView('plantilla'); // Explicit return to squad
+        profileHeader.prepend(backBtn);
+    }
+    if (backBtn) {
+        backBtn.style.display = (targetUser === currentUser) ? 'none' : 'flex';
+    }
 
-        // Visual Updates (with error safety)
-        setTimeout(() => {
-            try {
-                const updateCircle = (id, val, max = 10) => {
-                    const circle = getEl(id);
-                    if (circle) {
-                        const percent = Math.min(100, (val / max) * 100);
-                        circle.setAttribute('stroke-dasharray', `${percent}, 100`);
+    // --- Photo and Customization Logic (Merged) ---
+    const profile = userProfiles[targetUser] || {};
+    const photoContainer = getEl('profPhotoDisplay');
+    const editPhotoBtn = document.querySelector('label[for="profPhotoInput"]');
+    const sidePanels = getEl('profSidePanels');
+    const securityPanel = getEl('profSecurityPanel');
+
+    const isOwn = (targetUser === currentUser);
+
+    if (photoContainer) {
+        if (profile.photo) {
+            photoContainer.innerHTML = `<img src="${profile.photo}" style="width:100%; height:100%; border-radius:22px; object-fit:cover;">`;
+
+            // Add Delete Button if viewing own profile
+            if (isOwn && !getEl('profDeletePhotoBtn') && editPhotoBtn && editPhotoBtn.parentNode) {
+                const delBtn = document.createElement('button');
+                delBtn.id = 'profDeletePhotoBtn';
+                delBtn.className = 'prof-delete-btn';
+                delBtn.innerHTML = '<i class="ph-bold ph-trash"></i>';
+                delBtn.onclick = async (e) => {
+                    e.preventDefault();
+                    if (confirm('¿Eliminar foto de perfil?')) {
+                        delete userProfiles[currentUser].photo;
+                        await saveData();
+                        renderPerfil();
                     }
                 };
+                editPhotoBtn.parentNode.appendChild(delBtn);
+            }
+        } else {
+            photoContainer.innerHTML = `<i class="ph ph-user"></i>`;
+            const dBtn = getEl('profDeletePhotoBtn');
+            if (dBtn) dBtn.remove();
+        }
+    }
 
-                updateCircle('profGolesCircle', totals.g, 20);
-                updateCircle('profAsistsCircle', totals.a, 15);
-                updateCircle('profCSCircle', totals.cs, 10);
+    if (editPhotoBtn) editPhotoBtn.classList.toggle('hidden', !isOwn);
+    if (sidePanels) sidePanels.classList.toggle('hidden', !isOwn);
+    if (securityPanel) securityPanel.classList.toggle('hidden', !isOwn);
 
-                const performance = Math.min(100, ((totals.g * 2 + totals.a * 1.5 + totals.cs * 3) / 50) * 100);
+    if (profile.color) {
+        window.updateProfileColor(profile.color, false);
+    }
 
-                if (typeof perfBar !== 'undefined' && perfBar) perfBar.style.width = performance + '%';
-                if (getEl('perfVal')) getEl('perfVal').textContent = Math.round(performance) + '%';
-            } catch (e) { console.error("Error updating profile visuals:", e); }
-        }, 100);
+    // Find player in squad
+    const squad = (savedSquadData['main'] || []).concat(savedSquadData['CDSports'] || []);
+    const player = squad.find(p => p.name === targetUser);
 
-        // --- Add Link to Album (Robust) ---
+    if (player) {
+        getEl('profPos').textContent = player.pos || 'ST';
+        getEl('profNum').textContent = '#' + (player.number || '00');
+    } else {
+        getEl('profPos').textContent = '-';
+        getEl('profNum').textContent = '#--';
+    }
+
+    // Stats: Combine match-level stats + manual adjustments from Stats tab
+    const totals = window.calculatePlayerTotalStats(targetUser);
+
+    getEl('profGoles').textContent = totals.g;
+    getEl('profAsists').textContent = totals.a;
+    getEl('profCS').textContent = totals.cs;
+    if (getEl('profPJ')) getEl('profPJ').textContent = totals.pj;
+
+    // Visual Updates (with error safety)
+    setTimeout(() => {
         try {
-            let infoPanel = document.querySelector('.player-main-info');
-            if (infoPanel) {
-                let albumBtn = getEl('profileAlbumBtn');
-                if (!albumBtn) {
-                    albumBtn = document.createElement('button');
-                    albumBtn.id = 'profileAlbumBtn';
-                    albumBtn.className = 'action-btn';
-                    albumBtn.style.cssText = `
+            const updateCircle = (id, val, max = 10) => {
+                const circle = getEl(id);
+                if (circle) {
+                    const percent = Math.min(100, (val / max) * 100);
+                    circle.setAttribute('stroke-dasharray', `${percent}, 100`);
+                }
+            };
+
+            updateCircle('profGolesCircle', totals.g, 20);
+            updateCircle('profAsistsCircle', totals.a, 15);
+            updateCircle('profCSCircle', totals.cs, 10);
+
+            const performance = Math.min(100, ((totals.g * 2 + totals.a * 1.5 + totals.cs * 3) / 50) * 100);
+
+            if (typeof perfBar !== 'undefined' && perfBar) perfBar.style.width = performance + '%';
+            if (getEl('perfVal')) getEl('perfVal').textContent = Math.round(performance) + '%';
+        } catch (e) { console.error("Error updating profile visuals:", e); }
+    }, 100);
+
+    // --- Add Link to Album (Robust) ---
+    try {
+        let infoPanel = document.querySelector('.player-main-info');
+        if (infoPanel) {
+            let albumBtn = getEl('profileAlbumBtn');
+            if (!albumBtn) {
+                albumBtn = document.createElement('button');
+                albumBtn.id = 'profileAlbumBtn';
+                albumBtn.className = 'action-btn';
+                albumBtn.style.cssText = `
                         background: linear-gradient(135deg, #ffd700, #ffaa00);
                         color: #000;
                         font-weight: 800;
@@ -2597,202 +2643,248 @@ document.addEventListener('DOMContentLoaded', async () => {
                         margin-top: 10px;
                         box-shadow: 0 4px 15px rgba(255, 215, 0, 0.4);
                     `;
-                    albumBtn.innerHTML = '<i class="ph-fill ph-package"></i> VER ÁLBUM';
-                    infoPanel.appendChild(albumBtn);
-                }
-                // Always ensure it's pointing to the correct user
-                albumBtn.onclick = () => {
-                    // Initialize album for target user
-                    if (window.initAlbum) window.initAlbum(targetUser);
-
-                    // Navigate to album view by clicking the nav button
-                    const albumNavBtn = document.querySelector('.sub-nav-btn[data-view="album"]');
-                    if (albumNavBtn) {
-                        albumNavBtn.click();
-                    } else {
-                        // Fallback: manually switch views
-                        document.querySelectorAll('.view-container').forEach(v => v.classList.add('hidden'));
-                        const albumView = document.getElementById('albumView');
-                        if (albumView) albumView.classList.remove('hidden');
-                    }
-                };
+                albumBtn.innerHTML = '<i class="ph-fill ph-package"></i> VER ÁLBUM';
+                infoPanel.appendChild(albumBtn);
             }
-        } catch (e) { console.error("Error adding album button:", e); }
-    };
+            // Always ensure it's pointing to the correct user
+            albumBtn.onclick = () => {
+                // Initialize album for target user
+                if (window.initAlbum) window.initAlbum(targetUser);
 
-    window.renderAttendance = renderAttendance;
+                // Navigate to album view by clicking the nav button
+                const albumNavBtn = document.querySelector('.sub-nav-btn[data-view="album"]');
+                if (albumNavBtn) {
+                    albumNavBtn.click();
+                } else {
+                    // Fallback: manually switch views
+                    document.querySelectorAll('.view-container').forEach(v => v.classList.add('hidden'));
+                    const albumView = document.getElementById('albumView');
+                    if (albumView) albumView.classList.remove('hidden');
+                }
+            };
+        }
+    } catch (e) { console.error("Error adding album button:", e); }
+};
 
-    function renderTraining() {
-        if (!getEl('trainingCountList')) return;
-        const list = getEl('trainingCountList');
-        list.innerHTML = '';
-        const squad = savedSquadData[currentTeam] || [];
+window.renderAttendance = renderAttendance;
 
-        squad.forEach(p => {
-            const att = attendance[currentTeam]?.[p.name] || {};
-            const count = Object.values(att).filter(v => v === true).length;
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td><strong>${p.name}</strong></td><td><span class="att-count-badge">${count}</span> Sesiones</td><td class="admin-only hidden"></td>`;
-            list.appendChild(tr);
-        });
-        updateAuthUI();
+function renderTraining() {
+    if (!getEl('trainingCountList')) return;
+    const list = getEl('trainingCountList');
+    list.innerHTML = '';
+    const squad = savedSquadData[currentTeam] || [];
+
+    squad.forEach(p => {
+        const att = attendance[currentTeam]?.[p.name] || {};
+        const count = Object.values(att).filter(v => v === true).length;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td><strong>${p.name}</strong></td><td><span class="att-count-badge">${count}</span> Sesiones</td><td class="admin-only hidden"></td>`;
+        list.appendChild(tr);
+    });
+    updateAuthUI();
+}
+window.renderTraining = renderTraining;
+
+if (saveAttendanceBtn) saveAttendanceBtn.onclick = async () => {
+    try {
+        await window.saveAttendanceData();
+        window.showToast('Asistencia guardada correctamente', 'success');
+    } catch (e) {
+        window.showToast('Error al guardar asistencia', 'error');
+        console.error('Attendance save error:', e.message);
     }
-    window.renderTraining = renderTraining;
-
-    if (saveAttendanceBtn) saveAttendanceBtn.onclick = async () => {
+};
+if (resetAttendanceBtn) resetAttendanceBtn.onclick = async () => {
+    if (confirm('¿Reiniciar asistencia de este equipo?')) {
+        attendance[currentTeam] = {};
         try {
             await window.saveAttendanceData();
-            window.showToast('Asistencia guardada correctamente', 'success');
+            renderAttendance();
+            window.showToast('Asistencia reiniciada', 'success');
         } catch (e) {
-            window.showToast('Error al guardar asistencia', 'error');
-            console.error('Attendance save error:', e.message);
+            window.showToast('Error al reiniciar asistencia', 'error');
+            console.error('Attendance reset error:', e.message);
         }
+    }
+};
+
+
+
+// --- Simulation ---
+// --- Simulation / Plays Module ---
+
+// Toggle Sidebar Tabs
+window.switchBuilderTab = function (tab) {
+    document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.sidebar-content').forEach(c => c.classList.remove('active', 'hidden'));
+    document.querySelectorAll('.sidebar-content').forEach(c => c.classList.add('hidden'));
+
+    const btn = document.querySelector(`.sidebar - tab[onclick *= "${tab}"]`);
+    if (btn) btn.classList.add('active');
+
+    const content = getEl(tab === 'players' ? 'builderTabPlayers' : 'builderTabPlays');
+    if (content) {
+        content.classList.remove('hidden');
+        setTimeout(() => content.classList.add('active'), 10);
+    }
+};
+
+// Specific Token Adders
+window.addBallToken = () => window.addPlayerToPitch({ number: '', type: 'ball' });
+window.addConeToken = () => window.addPlayerToPitch({ number: '', type: 'cone' });
+
+window.addPlayerToPitch = function (player, posX = '50%', posY = '50%', id = null) {
+    const pitch = getEl('builderPitch');
+    if (!pitch) return;
+    const isAdmin = window.isAdminCheck();
+
+    const tokenId = id || Date.now() + Math.random().toString(36).substr(2, 5);
+    const token = document.createElement('div');
+    token.className = 'pitch-token'; // New Premium Class
+    if (player.type === 'ball') token.classList.add('token-ball');
+    if (player.type === 'cone') token.classList.add('token-cone');
+
+    token.dataset.id = tokenId;
+    token.dataset.num = player.number || '';
+    token.dataset.type = player.type || 'player';
+
+    // Inner Content (ROBUST Chapas Structure)
+    const inner = document.createElement('div');
+    inner.className = 'token-inner';
+
+    if (player.type !== 'ball' && player.type !== 'cone') {
+        inner.textContent = player.number || '';
+        // Apply team color if available (could extend later)
+    }
+
+    token.appendChild(inner);
+
+    token.style.left = posX;
+    token.style.top = posY;
+
+    // Intro animation (pop in)
+    token.style.transform = 'translate(-50%, -50%) scale(0)';
+    setTimeout(() => {
+        token.style.transition = 'transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+        token.style.transform = 'translate(-50%, -50%) scale(1)';
+        setTimeout(() => { token.style.transition = 'none'; }, 300); // Remove transition after pop for fluid drag
+    }, 10);
+
+    // Dragging Logic
+    token.onmousedown = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        isDraggingToken = true;
+        draggedToken = token;
+
+        const rect = token.getBoundingClientRect();
+        dragOffset.x = e.clientX - rect.left - rect.width / 2;
+        dragOffset.y = e.clientY - rect.top - rect.height / 2;
+
+        token.style.cursor = 'grabbing';
+        token.style.zIndex = '2000';
+        token.classList.add('dragging');
     };
-    if (resetAttendanceBtn) resetAttendanceBtn.onclick = async () => {
-        if (confirm('¿Reiniciar asistencia de este equipo?')) {
-            attendance[currentTeam] = {};
-            try {
-                await window.saveAttendanceData();
-                renderAttendance();
-                window.showToast('Asistencia reiniciada', 'success');
-            } catch (e) {
-                window.showToast('Error al reiniciar asistencia', 'error');
-                console.error('Attendance reset error:', e.message);
-            }
-        }
-    };
 
-
-
-    // --- Simulation ---
-    // --- Simulation / Plays Module ---
-
-    // Toggle Sidebar Tabs
-    window.switchBuilderTab = function (tab) {
-        document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.sidebar-content').forEach(c => c.classList.remove('active', 'hidden'));
-        document.querySelectorAll('.sidebar-content').forEach(c => c.classList.add('hidden'));
-
-        const btn = document.querySelector(`.sidebar - tab[onclick *= "${tab}"]`);
-        if (btn) btn.classList.add('active');
-
-        const content = getEl(tab === 'players' ? 'builderTabPlayers' : 'builderTabPlays');
-        if (content) {
-            content.classList.remove('hidden');
-            setTimeout(() => content.classList.add('active'), 10);
-        }
-    };
-
-    // Specific Token Adders
-    window.addBallToken = () => window.addPlayerToPitch({ number: '', type: 'ball' });
-    window.addConeToken = () => window.addPlayerToPitch({ number: '', type: 'cone' });
-
-    window.addPlayerToPitch = function (player, posX = '50%', posY = '50%', id = null) {
-        const pitch = getEl('builderPitch');
-        if (!pitch) return;
-        const isAdmin = window.isAdminCheck();
-
-        const tokenId = id || Date.now() + Math.random().toString(36).substr(2, 5);
-        const token = document.createElement('div');
-        token.className = 'pitch-token'; // New Premium Class
-        if (player.type === 'ball') token.classList.add('token-ball');
-        if (player.type === 'cone') token.classList.add('token-cone');
-
-        token.dataset.id = tokenId;
-        token.dataset.num = player.number || '';
-        token.dataset.type = player.type || 'player';
-
-        // Inner Content (ROBUST Chapas Structure)
-        const inner = document.createElement('div');
-        inner.className = 'token-inner';
-
-        if (player.type !== 'ball' && player.type !== 'cone') {
-            inner.textContent = player.number || '';
-            // Apply team color if available (could extend later)
-        }
-
-        token.appendChild(inner);
-
-        token.style.left = posX;
-        token.style.top = posY;
-
-        // Intro animation (pop in)
+    // Double click to remove
+    token.ondblclick = async (e) => {
+        e.stopPropagation();
         token.style.transform = 'translate(-50%, -50%) scale(0)';
-        setTimeout(() => {
-            token.style.transition = 'transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
-            token.style.transform = 'translate(-50%, -50%) scale(1)';
-            setTimeout(() => { token.style.transition = 'none'; }, 300); // Remove transition after pop for fluid drag
-        }, 10);
-
-        // Dragging Logic
-        token.onmousedown = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            isDraggingToken = true;
-            draggedToken = token;
-
-            const rect = token.getBoundingClientRect();
-            dragOffset.x = e.clientX - rect.left - rect.width / 2;
-            dragOffset.y = e.clientY - rect.top - rect.height / 2;
-
-            token.style.cursor = 'grabbing';
-            token.style.zIndex = '2000';
-            token.classList.add('dragging');
-        };
-
-        // Double click to remove
-        token.ondblclick = async (e) => {
-            e.stopPropagation();
-            token.style.transform = 'translate(-50%, -50%) scale(0)';
-            setTimeout(async () => {
-                token.remove();
-                await window.saveTactics();
-            }, 200);
-        };
-
-        pitch.appendChild(token);
+        setTimeout(async () => {
+            token.remove();
+            await window.saveTactics();
+        }, 200);
     };
 
-    // Global Drag Handlers (Attached once to window)
-    // Global Drag Handlers
-    window.addEventListener('mousemove', (e) => {
-        if (!isDraggingToken || !draggedToken) return;
+    pitch.appendChild(token);
+};
 
-        const pitch = getEl('builderPitch');
-        if (!pitch) return;
+// Global Drag Handlers (Attached once to window)
+// Global Drag Handlers
+window.addEventListener('mousemove', (e) => {
+    if (!isDraggingToken || !draggedToken) return;
 
-        const rect = pitch.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0) return; // Prevent division by zero
+    const pitch = getEl('builderPitch');
+    if (!pitch) return;
 
-        // Calculate relative position %
-        let x = ((e.clientX - dragOffset.x - rect.left) / rect.width) * 100;
-        let y = ((e.clientY - dragOffset.y - rect.top) / rect.height) * 100;
+    const rect = pitch.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return; // Prevent division by zero
 
-        // Strict Clamping 0-100
-        x = Math.max(0, Math.min(100, x));
-        y = Math.max(0, Math.min(100, y));
+    // Calculate relative position %
+    let x = ((e.clientX - dragOffset.x - rect.left) / rect.width) * 100;
+    let y = ((e.clientY - dragOffset.y - rect.top) / rect.height) * 100;
 
-        if (isNaN(x) || isNaN(y)) return; // Safety check
+    // Strict Clamping 0-100
+    x = Math.max(0, Math.min(100, x));
+    y = Math.max(0, Math.min(100, y));
 
-        draggedToken.style.left = `${x}% `;
-        draggedToken.style.top = `${y}% `;
+    if (isNaN(x) || isNaN(y)) return; // Safety check
+
+    draggedToken.style.left = `${x}% `;
+    draggedToken.style.top = `${y}% `;
+});
+
+window.addEventListener('mouseup', async () => {
+    if (isDraggingToken && draggedToken) {
+        isDraggingToken = false;
+        draggedToken.style.cursor = 'grab';
+        draggedToken.style.zIndex = '100';
+        draggedToken.style.transform = 'translate(-50%, -50%) scale(1)';
+        draggedToken.classList.remove('dragging');
+
+        draggedToken = null;
+        window.saveTactics();
+    }
+});
+
+// Save Logic (Modified for Multiple Plays)
+window.saveTactics = async function () {
+    const pitch = getEl('builderPitch');
+    const tokens = [];
+    pitch.querySelectorAll('.pitch-token').forEach(t => {
+        tokens.push({
+            id: t.dataset.id,
+            num: t.dataset.num,
+            type: t.dataset.type,
+            x: t.style.left,
+            y: t.style.top
+        });
     });
 
-    window.addEventListener('mouseup', async () => {
-        if (isDraggingToken && draggedToken) {
-            isDraggingToken = false;
-            draggedToken.style.cursor = 'grab';
-            draggedToken.style.zIndex = '100';
-            draggedToken.style.transform = 'translate(-50%, -50%) scale(1)';
-            draggedToken.classList.remove('dragging');
+    // Initialize array if empty
+    if (!Array.isArray(tacticsData[currentTeam])) {
+        tacticsData[currentTeam] = [];
+    }
 
-            draggedToken = null;
-            window.saveTactics();
+    // Find or Create Play
+    if (!currentPlayId) {
+        // If no play selected, save to a default 'Primary' slot
+        const defaultPlay = tacticsData[currentTeam].find(p => p.id === 'default');
+        if (defaultPlay) {
+            defaultPlay.tokens = tokens;
+            currentPlayId = 'default';
+        } else {
+            const newPlay = { id: 'default', name: 'Pizarra Principal', tokens: tokens };
+            tacticsData[currentTeam].push(newPlay);
+            currentPlayId = 'default';
         }
-    });
+    } else {
+        const playIndex = tacticsData[currentTeam].findIndex(p => p.id === currentPlayId);
+        if (playIndex !== -1) {
+            tacticsData[currentTeam][playIndex].tokens = tokens;
+        }
+    }
 
-    // Save Logic (Modified for Multiple Plays)
-    window.saveTactics = async function () {
+    await saveData();
+};
+
+// Save New Play Button Handler
+if (getEl('saveNewPlayBtn')) {
+    getEl('saveNewPlayBtn').onclick = async () => {
+        const name = getEl('newPlayName').value.trim();
+        if (!name) return alert('Ponle un nombre a la jugada.');
+
+        // Create copy of current board state
         const pitch = getEl('builderPitch');
         const tokens = [];
         pitch.querySelectorAll('.pitch-token').forEach(t => {
@@ -2805,322 +2897,276 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         });
 
-        // Initialize array if empty
-        if (!Array.isArray(tacticsData[currentTeam])) {
-            tacticsData[currentTeam] = [];
-        }
+        const newPlay = { id: Date.now().toString(), name: name, tokens: tokens };
 
-        // Find or Create Play
-        if (!currentPlayId) {
-            // If no play selected, save to a default 'Primary' slot
-            const defaultPlay = tacticsData[currentTeam].find(p => p.id === 'default');
-            if (defaultPlay) {
-                defaultPlay.tokens = tokens;
-                currentPlayId = 'default';
-            } else {
-                const newPlay = { id: 'default', name: 'Pizarra Principal', tokens: tokens };
-                tacticsData[currentTeam].push(newPlay);
-                currentPlayId = 'default';
-            }
-        } else {
-            const playIndex = tacticsData[currentTeam].findIndex(p => p.id === currentPlayId);
-            if (playIndex !== -1) {
-                tacticsData[currentTeam][playIndex].tokens = tokens;
-            }
-        }
+        if (!Array.isArray(tacticsData[currentTeam])) tacticsData[currentTeam] = [];
+        tacticsData[currentTeam].push(newPlay);
 
+        currentPlayId = newPlay.id;
+        getEl('newPlayName').value = '';
         await saveData();
+        renderSimulacion(); // Refresh list
+        alert('Jugada guardada!');
     };
+}
 
-    // Save New Play Button Handler
-    if (getEl('saveNewPlayBtn')) {
-        getEl('saveNewPlayBtn').onclick = async () => {
-            const name = getEl('newPlayName').value.trim();
-            if (!name) return alert('Ponle un nombre a la jugada.');
+window.loadPlay = function (playId) {
+    currentPlayId = playId;
+    renderSimulacion(); // Re-render everything
+};
 
-            // Create copy of current board state
-            const pitch = getEl('builderPitch');
-            const tokens = [];
-            pitch.querySelectorAll('.pitch-token').forEach(t => {
-                tokens.push({
-                    id: t.dataset.id,
-                    num: t.dataset.num,
-                    type: t.dataset.type,
-                    x: t.style.left,
-                    y: t.style.top
-                });
+window.deletePlay = async function (e, playId) {
+    e.stopPropagation(); // prevent load
+    if (!confirm('¿Borrar esta jugada?')) return;
+
+    tacticsData[currentTeam] = tacticsData[currentTeam].filter(p => p.id !== playId);
+    if (currentPlayId === playId) currentPlayId = null; // Reset if deleting current
+    await saveData();
+    renderSimulacion();
+};
+
+window.clearTactics = async function () {
+    if (!confirm('¿Limpiar pizarra?')) return;
+    getEl('builderPitch').querySelectorAll('.pitch-token').forEach(t => t.remove());
+    await window.saveTactics();
+}
+
+window.downloadTacticsImage = function () {
+    const pitch = getEl('builderPitch');
+    html2canvas(pitch, { backgroundColor: '#1e1e1e' }).then(canvas => {
+        const link = document.createElement('a');
+        link.download = `pizarra_${currentTeam}_${Date.now()}.png`;
+        link.href = canvas.toDataURL();
+        link.click();
+    });
+};
+
+function renderSimulacion() {
+    const builderList = getEl('builderPlayerList');
+    const savedList = getEl('savedPlaysList');
+    const pitch = getEl('builderPitch');
+    const isAdmin = window.isAdminCheck();
+
+    // 1. Render Player List (Sidebar) - Available for all users
+    if (builderList) {
+        builderList.innerHTML = '';
+        const squad = savedSquadData[currentTeam] || [];
+
+        if (squad.length > 0) {
+            squad.forEach(p => {
+                const card = document.createElement('div');
+                card.className = 'builder-card'; // Wrapper
+                card.dataset.name = p.name; // For tooltip
+                card.title = p.name; // Tooltip on hover
+
+                // Inner "Chapa" look similar to pitch tokens
+                card.innerHTML = `<div class="card-inner">${p.number}</div>`;
+
+                card.onclick = () => window.addPlayerToPitch(p);
+                builderList.appendChild(card);
             });
-
-            const newPlay = { id: Date.now().toString(), name: name, tokens: tokens };
-
-            if (!Array.isArray(tacticsData[currentTeam])) tacticsData[currentTeam] = [];
-            tacticsData[currentTeam].push(newPlay);
-
-            currentPlayId = newPlay.id;
-            getEl('newPlayName').value = '';
-            await saveData();
-            renderSimulacion(); // Refresh list
-            alert('Jugada guardada!');
-        };
-    }
-
-    window.loadPlay = function (playId) {
-        currentPlayId = playId;
-        renderSimulacion(); // Re-render everything
-    };
-
-    window.deletePlay = async function (e, playId) {
-        e.stopPropagation(); // prevent load
-        if (!confirm('¿Borrar esta jugada?')) return;
-
-        tacticsData[currentTeam] = tacticsData[currentTeam].filter(p => p.id !== playId);
-        if (currentPlayId === playId) currentPlayId = null; // Reset if deleting current
-        await saveData();
-        renderSimulacion();
-    };
-
-    window.clearTactics = async function () {
-        if (!confirm('¿Limpiar pizarra?')) return;
-        getEl('builderPitch').querySelectorAll('.pitch-token').forEach(t => t.remove());
-        await window.saveTactics();
-    }
-
-    window.downloadTacticsImage = function () {
-        const pitch = getEl('builderPitch');
-        html2canvas(pitch, { backgroundColor: '#1e1e1e' }).then(canvas => {
-            const link = document.createElement('a');
-            link.download = `pizarra_${currentTeam}_${Date.now()}.png`;
-            link.href = canvas.toDataURL();
-            link.click();
-        });
-    };
-
-    function renderSimulacion() {
-        const builderList = getEl('builderPlayerList');
-        const savedList = getEl('savedPlaysList');
-        const pitch = getEl('builderPitch');
-        const isAdmin = window.isAdminCheck();
-
-        // 1. Render Player List (Sidebar) - Available for all users
-        if (builderList) {
-            builderList.innerHTML = '';
-            const squad = savedSquadData[currentTeam] || [];
-
-            if (squad.length > 0) {
-                squad.forEach(p => {
-                    const card = document.createElement('div');
-                    card.className = 'builder-card'; // Wrapper
-                    card.dataset.name = p.name; // For tooltip
-                    card.title = p.name; // Tooltip on hover
-
-                    // Inner "Chapa" look similar to pitch tokens
-                    card.innerHTML = `<div class="card-inner">${p.number}</div>`;
-
-                    card.onclick = () => window.addPlayerToPitch(p);
-                    builderList.appendChild(card);
-                });
-            } else {
-                builderList.innerHTML = `<p style="opacity:0.5; text-align:center; padding:20px;">No hay jugadores en la plantilla</p>`;
-            }
+        } else {
+            builderList.innerHTML = `<p style="opacity:0.5; text-align:center; padding:20px;">No hay jugadores en la plantilla</p>`;
         }
+    }
 
-        // 2. Render Saved Plays List
-        if (savedList) {
-            savedList.innerHTML = '';
-            const plays = Array.isArray(tacticsData[currentTeam]) ? tacticsData[currentTeam] : [];
+    // 2. Render Saved Plays List
+    if (savedList) {
+        savedList.innerHTML = '';
+        const plays = Array.isArray(tacticsData[currentTeam]) ? tacticsData[currentTeam] : [];
 
-            plays.forEach(p => {
-                const item = document.createElement('div');
-                item.className = `saved-play-item ${p.id === currentPlayId ? 'active' : ''}`;
-                item.onclick = () => window.loadPlay(p.id);
+        plays.forEach(p => {
+            const item = document.createElement('div');
+            item.className = `saved-play-item ${p.id === currentPlayId ? 'active' : ''}`;
+            item.onclick = () => window.loadPlay(p.id);
 
-                let deleteBtn = '';
-                if (isAdmin) {
-                    deleteBtn = `<i class="ph-bold ph-trash text-red" onclick="window.deletePlay(event, '${p.id}')" style="padding:5px; cursor:pointer;"></i>`;
-                }
+            let deleteBtn = '';
+            if (isAdmin) {
+                deleteBtn = `<i class="ph-bold ph-trash text-red" onclick="window.deletePlay(event, '${p.id}')" style="padding:5px; cursor:pointer;"></i>`;
+            }
 
-                item.innerHTML = `
+            item.innerHTML = `
                     <div>
                         <span class="play-name">${p.name}</span>
                         <span class="play-date">${new Date(parseInt(p.id) || Date.now()).toLocaleDateString()}</span>
                     </div>
                     ${deleteBtn}
                 `;
-                savedList.appendChild(item);
-            });
-        }
-
-        // 3. Render Pitch Content
-        // Determine which tokens to show
-        let tokensToShow = [];
-        if (currentPlayId) {
-            const play = (tacticsData[currentTeam] || []).find(p => p.id === currentPlayId);
-            if (play) {
-                tokensToShow = play.tokens || [];
-                if (getEl('currentPlayTitle')) getEl('currentPlayTitle').textContent = play.name;
-            }
-        } else {
-            // Fallback or empty
-            if (getEl('currentPlayTitle')) getEl('currentPlayTitle').textContent = 'Selecciona una jugada';
-        }
-
-        pitch.querySelectorAll('.pitch-token').forEach(t => t.remove());
-        tokensToShow.forEach(t => {
-            window.addPlayerToPitch({ number: t.num, type: t.type }, t.x, t.y, t.id);
+            savedList.appendChild(item);
         });
     }
 
-    // Dedicated polling already handled by global interval above
-    /*
-    setInterval(async () => {
-        if (currentView === 'simulacion' && !window.isAdminCheck()) {
-            await syncData(); // This updates tacticsData and calls renderApp -> renderSimulacion
+    // 3. Render Pitch Content
+    // Determine which tokens to show
+    let tokensToShow = [];
+    if (currentPlayId) {
+        const play = (tacticsData[currentTeam] || []).find(p => p.id === currentPlayId);
+        if (play) {
+            tokensToShow = play.tokens || [];
+            if (getEl('currentPlayTitle')) getEl('currentPlayTitle').textContent = play.name;
         }
-    }, 3000);
-    */
+    } else {
+        // Fallback or empty
+        if (getEl('currentPlayTitle')) getEl('currentPlayTitle').textContent = 'Selecciona una jugada';
+    }
 
-    // --- Lineup Selection ---
-    window.initializeLineup = function (f, savedLineup) {
-        if (!pitchContainer) return;
-        pitchContainer.innerHTML = '';
-        const posArr = formations[f] || formations['4-3-3'];
+    pitch.querySelectorAll('.pitch-token').forEach(t => t.remove());
+    tokensToShow.forEach(t => {
+        window.addPlayerToPitch({ number: t.num, type: t.type }, t.x, t.y, t.id);
+    });
+}
 
-        // If savedLineup is provided (from editing), use it. Otherwise check currentLineup.
-        const lineupToUse = savedLineup || currentLineup;
+// Dedicated polling already handled by global interval above
+/*
+setInterval(async () => {
+    if (currentView === 'simulacion' && !window.isAdminCheck()) {
+        await syncData(); // This updates tacticsData and calls renderApp -> renderSimulacion
+    }
+}, 3000);
+*/
 
-        // Create a map of position -> name from saved lineup for quick lookup
-        const savedPositions = {};
-        if (lineupToUse && lineupToUse.length > 0) {
-            lineupToUse.forEach(p => {
-                if (p && p.pos && p.name) {
-                    savedPositions[p.pos] = p.name;
-                }
-            });
-        }
+// --- Lineup Selection ---
+window.initializeLineup = function (f, savedLineup) {
+    if (!pitchContainer) return;
+    pitchContainer.innerHTML = '';
+    const posArr = formations[f] || formations['4-3-3'];
 
-        // Rebuild currentLineup with all 11 positions, filling in names from saved data
-        currentLineup = posArr.map(p => ({
-            pos: p.n,
-            name: savedPositions[p.n] || ''
-        }));
+    // If savedLineup is provided (from editing), use it. Otherwise check currentLineup.
+    const lineupToUse = savedLineup || currentLineup;
 
-        posArr.forEach((p, idx) => {
-            const div = document.createElement('div');
-            div.className = 'pitch-player';
-            div.style.top = `${p.t}%`;
-            div.style.left = `${p.l}%`;
-            const dot = document.createElement('div');
-            dot.className = 'player-dot';
-            dot.textContent = p.n;
-            const nameLabel = document.createElement('div');
-            nameLabel.className = 'player-name-label';
-            nameLabel.textContent = currentLineup[idx]?.name || 'Seleccionar';
-            div.appendChild(dot);
-            div.appendChild(nameLabel);
-            div.onclick = () => window.showPlayerSelectionModal(idx, nameLabel);
-            pitchContainer.appendChild(div);
-        });
-    };
-
-    window.showPlayerSelectionModal = function (idx, label) {
-        const modal = getEl('playerSelectModal');
-        const list = getEl('playerSelectList');
-        list.innerHTML = '<div class="selection-item clear" onclick="window.selectPlayerForLineup(' + idx + ', \'\', \'Seleccionar\')">Vacío</div>';
-        (savedSquadData[currentTeam] || []).forEach(p => {
-            const div = document.createElement('div'); div.className = 'selection-item';
-            div.innerHTML = `<strong>${p.number}</strong> ${p.name}`;
-            div.onclick = () => window.selectPlayerForLineup(idx, p.name, label);
-            list.appendChild(div);
-        });
-        modal.classList.remove('hidden');
-    };
-
-    window.selectPlayerForLineup = function (idx, name, label) {
-        currentLineup[idx].name = name;
-        if (typeof label === 'object') label.textContent = name || 'Seleccionar';
-        getEl('playerSelectModal').classList.add('hidden');
-
-        // Refresh stats list to move player to "Titulares" vs "Reservas"
-        // Preserve current input values
-        if (typeof window.getMatchStatsFromDOM === 'function') {
-            const currentStats = window.getMatchStatsFromDOM();
-            populateMatchPlayerStats(currentStats);
-        }
-    };
-
-    // --- Calendar ---
-    window.addCalendarEvent = async function (e) {
-        e.preventDefault();
-        const date = calDateInput.value;
-        const time = calTimeInput.value; // Capturar hora
-        const opponent = window.sanitize(calOpponentInput.value.trim());
-        const phone = window.sanitize(calPhoneInput ? calPhoneInput.value.trim() : '');
-
-        if (!date || !opponent) return;
-
-        if (!calendarData[currentTeam]) calendarData[currentTeam] = [];
-        calendarData[currentTeam].push({ id: Date.now(), date, time, opponent, phone });
-
-        // Optimistic UI: Render and Close first
-        calendarForm.reset();
-        calendarModal.classList.add('hidden');
-        renderCalendar();
-        window.showToast('Evento creado. Guardando...', 'info');
-
-        // Background Sync
-        (async () => {
-            try {
-                // 1. Save Data
-                await saveData();
-
-                // 2. Send Notification
-                console.log("Intentando enviar notificación a Discord...");
-                await window.sendMatchNotification({ rival: opponent, fecha: date, hora: time });
-
-                window.showToast('Evento guardado y notificado', 'success');
-            } catch (e) {
-                console.error(e);
-                window.showToast('Error al guardar evento en servidor', 'error');
+    // Create a map of position -> name from saved lineup for quick lookup
+    const savedPositions = {};
+    if (lineupToUse && lineupToUse.length > 0) {
+        lineupToUse.forEach(p => {
+            if (p && p.pos && p.name) {
+                savedPositions[p.pos] = p.name;
             }
-        })();
-    };
+        });
+    }
 
-    window.sendMatchNotification = async function (matchData) {
+    // Rebuild currentLineup with all 11 positions, filling in names from saved data
+    currentLineup = posArr.map(p => ({
+        pos: p.n,
+        name: savedPositions[p.n] || ''
+    }));
+
+    posArr.forEach((p, idx) => {
+        const div = document.createElement('div');
+        div.className = 'pitch-player';
+        div.style.top = `${p.t}%`;
+        div.style.left = `${p.l}%`;
+        const dot = document.createElement('div');
+        dot.className = 'player-dot';
+        dot.textContent = p.n;
+        const nameLabel = document.createElement('div');
+        nameLabel.className = 'player-name-label';
+        nameLabel.textContent = currentLineup[idx]?.name || 'Seleccionar';
+        div.appendChild(dot);
+        div.appendChild(nameLabel);
+        div.onclick = () => window.showPlayerSelectionModal(idx, nameLabel);
+        pitchContainer.appendChild(div);
+    });
+};
+
+window.showPlayerSelectionModal = function (idx, label) {
+    const modal = getEl('playerSelectModal');
+    const list = getEl('playerSelectList');
+    list.innerHTML = '<div class="selection-item clear" onclick="window.selectPlayerForLineup(' + idx + ', \'\', \'Seleccionar\')">Vacío</div>';
+    (savedSquadData[currentTeam] || []).forEach(p => {
+        const div = document.createElement('div'); div.className = 'selection-item';
+        div.innerHTML = `<strong>${p.number}</strong> ${p.name}`;
+        div.onclick = () => window.selectPlayerForLineup(idx, p.name, label);
+        list.appendChild(div);
+    });
+    modal.classList.remove('hidden');
+};
+
+window.selectPlayerForLineup = function (idx, name, label) {
+    currentLineup[idx].name = name;
+    if (typeof label === 'object') label.textContent = name || 'Seleccionar';
+    getEl('playerSelectModal').classList.add('hidden');
+
+    // Refresh stats list to move player to "Titulares" vs "Reservas"
+    // Preserve current input values
+    if (typeof window.getMatchStatsFromDOM === 'function') {
+        const currentStats = window.getMatchStatsFromDOM();
+        populateMatchPlayerStats(currentStats);
+    }
+};
+
+// --- Calendar ---
+window.addCalendarEvent = async function (e) {
+    e.preventDefault();
+    const date = calDateInput.value;
+    const time = calTimeInput.value; // Capturar hora
+    const opponent = window.sanitize(calOpponentInput.value.trim());
+    const phone = window.sanitize(calPhoneInput ? calPhoneInput.value.trim() : '');
+
+    if (!date || !opponent) return;
+
+    if (!calendarData[currentTeam]) calendarData[currentTeam] = [];
+    calendarData[currentTeam].push({ id: Date.now(), date, time, opponent, phone });
+
+    // Optimistic UI: Render and Close first
+    calendarForm.reset();
+    calendarModal.classList.add('hidden');
+    renderCalendar();
+    window.showToast('Evento creado. Guardando...', 'info');
+
+    // Background Sync
+    (async () => {
         try {
-            console.log("📡 Enviando notificación...", matchData);
-            // IMPORTANTE: Usamos la API para no exponer el Webhook en el navegador y evitar bloqueos de CORS
-            await fetch('/api/notify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    rival: matchData.rival || matchData.opponent,
-                    fecha: matchData.fecha || matchData.date
-                })
-            });
-            console.log("✅ Proceso de notificación finalizado");
-        } catch (e) {
-            console.error("❌ Error en la comunicación con la API de notificación:", e);
-        }
-    };
-    if (calendarForm) calendarForm.onsubmit = window.addCalendarEvent;
-
-    window.deleteCalendarEvent = async function (id) {
-        if (confirm('¿Borrar evento?')) {
-            calendarData[currentTeam] = (calendarData[currentTeam] || []).filter(e => e.id !== id);
+            // 1. Save Data
             await saveData();
-            renderCalendar();
-            getEl('calendarDetailModal').classList.add('hidden');
+
+            // 2. Send Notification
+            console.log("Intentando enviar notificación a Discord...");
+            await window.sendMatchNotification({ rival: opponent, fecha: date, hora: time });
+
+            window.showToast('Evento guardado y notificado', 'success');
+        } catch (e) {
+            console.error(e);
+            window.showToast('Error al guardar evento en servidor', 'error');
         }
-    };
-    // Ensure global access
-    window.deleteCalendarEvent = deleteCalendarEvent;
-    window.deleteCalendarEvent = deleteCalendarEvent;
+    })();
+};
 
-    window.showEventDetails = function (event) {
-        const modal = getEl('calendarDetailModal');
-        const content = getEl('eventDetailBody');
+window.sendMatchNotification = async function (matchData) {
+    try {
+        console.log("📡 Enviando notificación...", matchData);
+        // IMPORTANTE: Usamos la API para no exponer el Webhook en el navegador y evitar bloqueos de CORS
+        await fetch('/api/notify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                rival: matchData.rival || matchData.opponent,
+                fecha: matchData.fecha || matchData.date
+            })
+        });
+        console.log("✅ Proceso de notificación finalizado");
+    } catch (e) {
+        console.error("❌ Error en la comunicación con la API de notificación:", e);
+    }
+};
+if (calendarForm) calendarForm.onsubmit = window.addCalendarEvent;
 
-        content.innerHTML = `
+window.deleteCalendarEvent = async function (id) {
+    if (confirm('¿Borrar evento?')) {
+        calendarData[currentTeam] = (calendarData[currentTeam] || []).filter(e => e.id !== id);
+        await saveData();
+        renderCalendar();
+        getEl('calendarDetailModal').classList.add('hidden');
+    }
+};
+// Ensure global access
+window.deleteCalendarEvent = deleteCalendarEvent;
+window.deleteCalendarEvent = deleteCalendarEvent;
+
+window.showEventDetails = function (event) {
+    const modal = getEl('calendarDetailModal');
+    const content = getEl('eventDetailBody');
+
+    content.innerHTML = `
             <div style="text-align:center; padding-bottom:15px; border-bottom:1px solid var(--card-border); margin-bottom:15px;">
                 <h2 style="font-size:24px; color:var(--primary-accent); margin-bottom:5px;">⚽ ${event.opponent}</h2>
                 <div style="display:flex; justify-content:center; gap:15px; color:white; font-size:14px; opacity:0.8;">
@@ -3145,95 +3191,95 @@ document.addEventListener('DOMContentLoaded', async () => {
                         </button>
                     </div>
                 `;
-        // Ensure admin buttons are visible if user is admin
-        updateAuthUI();
-        modal.classList.remove('hidden');
-    };
+    // Ensure admin buttons are visible if user is admin
+    updateAuthUI();
+    modal.classList.remove('hidden');
+};
 
-    // Close Detail Modal Handler
-    if (getEl('closeCalendarDetailBtn')) getEl('closeCalendarDetailBtn').onclick = () => getEl('calendarDetailModal').classList.add('hidden');
+// Close Detail Modal Handler
+if (getEl('closeCalendarDetailBtn')) getEl('closeCalendarDetailBtn').onclick = () => getEl('calendarDetailModal').classList.add('hidden');
 
-    function renderCalendar() {
-        if (!getEl('calendarGrid')) return;
-        const calendarGrid = getEl('calendarGrid');
-        const monthYearDisplay = getEl('currentMonthLabel');
+function renderCalendar() {
+    if (!getEl('calendarGrid')) return;
+    const calendarGrid = getEl('calendarGrid');
+    const monthYearDisplay = getEl('currentMonthLabel');
 
-        calendarGrid.innerHTML = '';
+    calendarGrid.innerHTML = '';
 
-        const year = calendarCurrentDate.getFullYear();
-        const month = calendarCurrentDate.getMonth();
+    const year = calendarCurrentDate.getFullYear();
+    const month = calendarCurrentDate.getMonth();
 
-        const monthNames = CalendarEngine ? CalendarEngine.MONTH_NAMES : ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-        const dayNames = CalendarEngine ? CalendarEngine.DAY_NAMES : ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-        const fullDayNames = CalendarEngine ? CalendarEngine.FULL_DAY_NAMES : ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-        monthYearDisplay.textContent = `${monthNames[month]} ${year}`;
+    const monthNames = CalendarEngine ? CalendarEngine.MONTH_NAMES : ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const dayNames = CalendarEngine ? CalendarEngine.DAY_NAMES : ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const fullDayNames = CalendarEngine ? CalendarEngine.FULL_DAY_NAMES : ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    monthYearDisplay.textContent = `${monthNames[month]} ${year}`;
 
-        const events = calendarData[currentTeam] || [];
-        const today = new Date();
-        const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
-        const todayDate = today.getDate();
+    const events = calendarData[currentTeam] || [];
+    const today = new Date();
+    const isCurrentMonth = today.getFullYear() === year && today.getMonth() === month;
+    const todayDate = today.getDate();
 
-        let eventsThisMonth = [];
-        let eventsByDay = {};
+    let eventsThisMonth = [];
+    let eventsByDay = {};
 
-        if (CalendarEngine) {
-            eventsThisMonth = CalendarEngine.getEventsForMonth(events, year, month);
-            if (eventsThisMonth.length > 0) {
-                eventsByDay = CalendarEngine.groupEventsByDay(eventsThisMonth);
-            }
-        } else {
-            // Fallback Legacy Logic
-            eventsThisMonth = events.filter(e => {
-                const eDate = new Date(e.date);
-                return eDate.getMonth() === month && eDate.getFullYear() === year;
-            }).sort((a, b) => new Date(a.date) - new Date(b.date));
-
-            if (eventsThisMonth.length > 0) {
-                eventsThisMonth.forEach(event => {
-                    const eDate = new Date(event.date);
-                    const day = eDate.getDate();
-                    if (!eventsByDay[day]) eventsByDay[day] = [];
-                    eventsByDay[day].push(event);
-                });
-            }
+    if (CalendarEngine) {
+        eventsThisMonth = CalendarEngine.getEventsForMonth(events, year, month);
+        if (eventsThisMonth.length > 0) {
+            eventsByDay = CalendarEngine.groupEventsByDay(eventsThisMonth);
         }
+    } else {
+        // Fallback Legacy Logic
+        eventsThisMonth = events.filter(e => {
+            const eDate = new Date(e.date);
+            return eDate.getMonth() === month && eDate.getFullYear() === year;
+        }).sort((a, b) => new Date(a.date) - new Date(b.date));
 
-        if (eventsThisMonth.length === 0) {
-            calendarGrid.innerHTML = `
+        if (eventsThisMonth.length > 0) {
+            eventsThisMonth.forEach(event => {
+                const eDate = new Date(event.date);
+                const day = eDate.getDate();
+                if (!eventsByDay[day]) eventsByDay[day] = [];
+                eventsByDay[day].push(event);
+            });
+        }
+    }
+
+    if (eventsThisMonth.length === 0) {
+        calendarGrid.innerHTML = `
                 <div class="calendar-empty-state">
                     <i class="ph-duotone ph-calendar-blank"></i>
                     <p>No hay partidos programados este mes</p>
                     <small>Usa las flechas para navegar a otros meses</small>
                 </div>
             `;
-            return;
-        }
+        return;
+    }
 
-        // Render only days with events as compact cards
-        Object.keys(eventsByDay).sort((a, b) => parseInt(a) - parseInt(b)).forEach(day => {
-            const d = parseInt(day);
-            const currentDayDate = new Date(year, month, d);
-            const dayOfWeek = currentDayDate.getDay();
-            const dayName = dayNames[dayOfWeek];
-            const fullDayName = fullDayNames[dayOfWeek];
-            const isToday = isCurrentMonth && d === todayDate;
+    // Render only days with events as compact cards
+    Object.keys(eventsByDay).sort((a, b) => parseInt(a) - parseInt(b)).forEach(day => {
+        const d = parseInt(day);
+        const currentDayDate = new Date(year, month, d);
+        const dayOfWeek = currentDayDate.getDay();
+        const dayName = dayNames[dayOfWeek];
+        const fullDayName = fullDayNames[dayOfWeek];
+        const isToday = isCurrentMonth && d === todayDate;
 
-            const card = document.createElement('div');
-            card.className = `calendar-event-card${isToday ? ' today' : ''}`;
+        const card = document.createElement('div');
+        card.className = `calendar-event-card${isToday ? ' today' : ''}`;
 
-            let eventsHtml = '';
-            eventsByDay[day].forEach(event => {
-                const timeStr = event.time || '--:--';
-                eventsHtml += `
+        let eventsHtml = '';
+        eventsByDay[day].forEach(event => {
+            const timeStr = event.time || '--:--';
+            eventsHtml += `
                     <div class="event-item" onclick="window.showEventDetails(${JSON.stringify(event).replace(/"/g, '&quot;')})">
                         <span class="event-time">${timeStr}</span>
                         <span class="event-vs">vs ${event.opponent}</span>
                         <i class="ph-bold ph-caret-right event-arrow"></i>
                     </div>
                 `;
-            });
+        });
 
-            card.innerHTML = `
+        card.innerHTML = `
                 <div class="event-card-date">
                     <span class="event-day-num">${d}</span>
                     <span class="event-day-name">${dayName}</span>
@@ -3242,93 +3288,93 @@ document.addEventListener('DOMContentLoaded', async () => {
                     ${eventsHtml}
                 </div>
             `;
-            calendarGrid.appendChild(card);
-        });
-    }
+        calendarGrid.appendChild(card);
+    });
+}
 
-    window.clearCurrentMonth = async function () {
-        if (!window.isCurrentTeamAdmin) return alert('Solo admins');
-        const monthLabel = getEl('currentMonthLabel').textContent;
-        if (confirm(`¿Borrar TODOS los eventos de ${monthLabel}?`)) {
-            const year = calendarCurrentDate.getFullYear();
-            const month = calendarCurrentDate.getMonth();
+window.clearCurrentMonth = async function () {
+    if (!window.isCurrentTeamAdmin) return alert('Solo admins');
+    const monthLabel = getEl('currentMonthLabel').textContent;
+    if (confirm(`¿Borrar TODOS los eventos de ${monthLabel}?`)) {
+        const year = calendarCurrentDate.getFullYear();
+        const month = calendarCurrentDate.getMonth();
 
-            calendarData[currentTeam] = (calendarData[currentTeam] || []).filter(e => {
-                const eDate = new Date(e.date);
-                return !(eDate.getMonth() === month && eDate.getFullYear() === year);
-            });
-
-            await saveData();
-            renderCalendar();
-        }
-    };
-
-    // --- Scouting Module ---
-    window.addRival = async function (e) {
-        e.preventDefault();
-        const name = getEl('rivalName').value.trim();
-        const danger = getEl('rivalDanger').value;
-        const style = getEl('rivalStyle').value.trim();
-        const keyPlayer = getEl('rivalKeyPlayer').value.trim();
-        const analysis = getEl('rivalAnalysis').value.trim();
-
-        if (!name) return;
-
-        if (!rivalsData[currentTeam]) rivalsData[currentTeam] = [];
-        rivalsData[currentTeam].push({
-            id: Date.now(),
-            name,
-            danger,
-            style,
-            keyPlayer,
-            analysis
+        calendarData[currentTeam] = (calendarData[currentTeam] || []).filter(e => {
+            const eDate = new Date(e.date);
+            return !(eDate.getMonth() === month && eDate.getFullYear() === year);
         });
 
         await saveData();
-        getEl('scoutingForm').reset();
+        renderCalendar();
+    }
+};
+
+// --- Scouting Module ---
+window.addRival = async function (e) {
+    e.preventDefault();
+    const name = getEl('rivalName').value.trim();
+    const danger = getEl('rivalDanger').value;
+    const style = getEl('rivalStyle').value.trim();
+    const keyPlayer = getEl('rivalKeyPlayer').value.trim();
+    const analysis = getEl('rivalAnalysis').value.trim();
+
+    if (!name) return;
+
+    if (!rivalsData[currentTeam]) rivalsData[currentTeam] = [];
+    rivalsData[currentTeam].push({
+        id: Date.now(),
+        name,
+        danger,
+        style,
+        keyPlayer,
+        analysis
+    });
+
+    await saveData();
+    getEl('scoutingForm').reset();
+    renderScouting();
+};
+if (getEl('scoutingForm')) getEl('scoutingForm').onsubmit = window.addRival;
+
+window.deleteRival = async function (id) {
+    if (confirm('¿Eliminar informe de rival?')) {
+        rivalsData[currentTeam] = rivalsData[currentTeam].filter(r => r.id !== id);
+        await saveData();
         renderScouting();
-    };
-    if (getEl('scoutingForm')) getEl('scoutingForm').onsubmit = window.addRival;
+    }
+};
 
-    window.deleteRival = async function (id) {
-        if (confirm('¿Eliminar informe de rival?')) {
-            rivalsData[currentTeam] = rivalsData[currentTeam].filter(r => r.id !== id);
-            await saveData();
-            renderScouting();
-        }
-    };
+window.renderScouting = function () {
+    const grid = getEl('rivalsGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
 
-    window.renderScouting = function () {
-        const grid = getEl('rivalsGrid');
-        if (!grid) return;
-        grid.innerHTML = '';
+    const filterName = getEl('rivalSearch').value.toLowerCase();
+    const filterDanger = getEl('dangerFilter').value;
 
-        const filterName = getEl('rivalSearch').value.toLowerCase();
-        const filterDanger = getEl('dangerFilter').value;
+    const rivals = rivalsData[currentTeam] || [];
+    const filtered = rivals.filter(r => {
+        const matchesName = r.name.toLowerCase().includes(filterName);
+        const matchesDanger = filterDanger === 'all' || r.danger === filterDanger;
+        return matchesName && matchesDanger;
+    });
 
-        const rivals = rivalsData[currentTeam] || [];
-        const filtered = rivals.filter(r => {
-            const matchesName = r.name.toLowerCase().includes(filterName);
-            const matchesDanger = filterDanger === 'all' || r.danger === filterDanger;
-            return matchesName && matchesDanger;
-        });
+    if (filtered.length === 0) {
+        grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; color:rgba(255,255,255,0.5); padding:40px;">No se encontraron rivales.</div>';
+        return;
+    }
 
-        if (filtered.length === 0) {
-            grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; color:rgba(255,255,255,0.5); padding:40px;">No se encontraron rivales.</div>';
-            return;
-        }
+    filtered.forEach(r => {
+        const dangerColor = r.danger === 'Alto' ? '#ff4757' : (r.danger === 'Medio' ? '#ffa502' : '#2ed573');
+        const card = document.createElement('div');
+        card.className = 'glass-panel';
+        card.style.position = 'relative';
+        card.style.overflow = 'hidden';
+        card.style.transition = 'transform 0.2s';
+        card.onmouseover = () => card.style.transform = 'translateY(-5px)';
+        card.onmouseout = () => card.style.transform = 'translateY(0)';
 
-        filtered.forEach(r => {
-            const dangerColor = r.danger === 'Alto' ? '#ff4757' : (r.danger === 'Medio' ? '#ffa502' : '#2ed573');
-            const card = document.createElement('div');
-            card.className = 'glass-panel';
-            card.style.position = 'relative';
-            card.style.overflow = 'hidden';
-            card.style.transition = 'transform 0.2s';
-            card.onmouseover = () => card.style.transform = 'translateY(-5px)';
-            card.onmouseout = () => card.style.transform = 'translateY(0)';
-
-            card.innerHTML = `
+        card.innerHTML = `
                     <div style="position:absolute; top:0; left:0; width:4px; height:100%; background:${dangerColor}"></div>
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:15px; padding-left:10px;">
                     <h3 style="margin:0; font-size:18px;">${r.name}</h3>
@@ -3348,323 +3394,323 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <p style="font-size:13px; line-height:1.4; color:rgba(255,255,255,0.8); white-space:pre-wrap;">${r.analysis}</p>
                     </div>
                 ` : ''
-                }
+            }
 
                 <button onclick="window.deleteRival(${r.id})" class="admin-only hidden action-btn secondary small"
                     style="margin-top:15px; width:100%; border-color:#ff475750; color:#ff4757;">
                     <i class="ph ph-trash"></i> Eliminar
                 </button>
                 `;
-            grid.appendChild(card);
-        });
-        updateAuthUI();
-    };
+        grid.appendChild(card);
+    });
+    updateAuthUI();
+};
 
-    if (getEl('rivalSearch')) getEl('rivalSearch').addEventListener('input', renderScouting);
-    if (getEl('dangerFilter')) getEl('dangerFilter').addEventListener('change', renderScouting);
-    window.renderCalendar = renderCalendar;
+if (getEl('rivalSearch')) getEl('rivalSearch').addEventListener('input', renderScouting);
+if (getEl('dangerFilter')) getEl('dangerFilter').addEventListener('change', renderScouting);
+window.renderCalendar = renderCalendar;
 
-    window.prevMonth = function () {
-        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1);
-        renderCalendar();
-    };
+window.prevMonth = function () {
+    calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() - 1);
+    renderCalendar();
+};
 
-    window.nextMonth = function () {
-        calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1);
-        renderCalendar();
-    };
+window.nextMonth = function () {
+    calendarCurrentDate.setMonth(calendarCurrentDate.getMonth() + 1);
+    renderCalendar();
+};
 
-    // --- Media Tools ---
-    window.switchPhotocallSubView = function (view) {
-        document.querySelectorAll('.photocall-sub-view').forEach(s => s.classList.add('hidden'));
-        getEl('photocallHero').classList.remove('hidden');
-        if (view === 'gallery') getEl('photocallGallery').classList.remove('hidden');
-        else if (view === 'tools') getEl('photocallTools').classList.remove('hidden');
-    };
+// --- Media Tools ---
+window.switchPhotocallSubView = function (view) {
+    document.querySelectorAll('.photocall-sub-view').forEach(s => s.classList.add('hidden'));
+    getEl('photocallHero').classList.remove('hidden');
+    if (view === 'gallery') getEl('photocallGallery').classList.remove('hidden');
+    else if (view === 'tools') getEl('photocallTools').classList.remove('hidden');
+};
 
-    window.openMediaTool = function (id) {
-        document.querySelectorAll('.photocall-sub-view').forEach(s => s.classList.add('hidden'));
-        getEl('photocallHero').classList.add('hidden');
-        getEl('tool-' + id).classList.remove('hidden');
-    };
+window.openMediaTool = function (id) {
+    document.querySelectorAll('.photocall-sub-view').forEach(s => s.classList.add('hidden'));
+    getEl('photocallHero').classList.add('hidden');
+    getEl('tool-' + id).classList.remove('hidden');
+};
 
-    window.openMediaHub = function () {
-        // Return to the tools selection menu
-        window.switchPhotocallSubView('tools');
-    };
+window.openMediaHub = function () {
+    // Return to the tools selection menu
+    window.switchPhotocallSubView('tools');
+};
 
-    // Filter Logic
-    let currentGalleryFilter = 'TODO';
+// Filter Logic
+let currentGalleryFilter = 'TODO';
 
-    function renderPhotocall() {
-        const grid = getEl('photoGrid');
-        if (!grid) return;
-        grid.innerHTML = '';
+function renderPhotocall() {
+    const grid = getEl('photoGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
 
-        const allData = photocallData[currentTeam] || [];
+    const allData = photocallData[currentTeam] || [];
 
-        // Filter Data
-        const filteredData = currentGalleryFilter === 'TODO'
-            ? allData
-            : allData.filter(p => (p.tag || 'OTROS').toUpperCase() === currentGalleryFilter);
+    // Filter Data
+    const filteredData = currentGalleryFilter === 'TODO'
+        ? allData
+        : allData.filter(p => (p.tag || 'OTROS').toUpperCase() === currentGalleryFilter);
 
-        if (filteredData.length === 0) {
-            grid.innerHTML = '<div class="empty-gallery-state"><i class="ph ph-image"></i><p>No hay contenido en esta categoría.</p></div>';
-            return;
-        }
+    if (filteredData.length === 0) {
+        grid.innerHTML = '<div class="empty-gallery-state"><i class="ph ph-image"></i><p>No hay contenido en esta categoría.</p></div>';
+        return;
+    }
 
-        filteredData.forEach(p => {
-            // Find original index
-            const originalIdx = allData.indexOf(p);
+    filteredData.forEach(p => {
+        // Find original index
+        const originalIdx = allData.indexOf(p);
 
-            const item = document.createElement('div');
-            item.className = 'gallery-item';
+        const item = document.createElement('div');
+        item.className = 'gallery-item';
 
-            // Simplified structure as requested by user
-            item.innerHTML = `
+        // Simplified structure as requested by user
+        item.innerHTML = `
                     <img src="${p.url}" alt="${p.title || 'Foto'}" loading="lazy">
                         `;
 
-            // Click to open lightbox
-            item.onclick = () => {
-                const lightbox = document.getElementById('lightboxModal');
-                const lightboxImg = document.getElementById('lightboxImage');
-                if (lightbox && lightboxImg) {
-                    lightboxImg.src = p.url;
-                    lightbox.classList.remove('hidden');
-                    lightbox.style.display = 'flex'; // Ensure flex for centering
-                }
-            };
-
-            grid.appendChild(item);
-        });
-
-        updateAuthUI();
-        setupFilters();
-    }
-
-    function setupFilters() {
-        const btns = document.querySelectorAll('.fc-filter-btn');
-        btns.forEach(btn => {
-            btn.onclick = () => {
-                // Update active state
-                btns.forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-
-                // Update State & Render
-                currentGalleryFilter = btn.dataset.filter;
-                renderPhotocall();
-            };
-        });
-    }
-
-    // Close Lightbox Logic
-    const closeBtn = document.getElementById('closeLightboxBtn');
-    if (closeBtn) {
-        closeBtn.onclick = () => {
-            const modal = document.getElementById('lightboxModal');
-            modal.classList.add('hidden');
-            modal.style.display = 'none';
-        };
-    }
-
-    // Close on background click
-    const galleryLbModal = document.getElementById('lightboxModal');
-    if (galleryLbModal) {
-        galleryLbModal.onclick = (e) => {
-            if (e.target === galleryLbModal) {
-                galleryLbModal.classList.add('hidden');
-                galleryLbModal.style.display = 'none';
+        // Click to open lightbox
+        item.onclick = () => {
+            const lightbox = document.getElementById('lightboxModal');
+            const lightboxImg = document.getElementById('lightboxImage');
+            if (lightbox && lightboxImg) {
+                lightboxImg.src = p.url;
+                lightbox.classList.remove('hidden');
+                lightbox.style.display = 'flex'; // Ensure flex for centering
             }
+        };
+
+        grid.appendChild(item);
+    });
+
+    updateAuthUI();
+    setupFilters();
+}
+
+function setupFilters() {
+    const btns = document.querySelectorAll('.fc-filter-btn');
+    btns.forEach(btn => {
+        btn.onclick = () => {
+            // Update active state
+            btns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            // Update State & Render
+            currentGalleryFilter = btn.dataset.filter;
+            renderPhotocall();
+        };
+    });
+}
+
+// Close Lightbox Logic
+const closeBtn = document.getElementById('closeLightboxBtn');
+if (closeBtn) {
+    closeBtn.onclick = () => {
+        const modal = document.getElementById('lightboxModal');
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+    };
+}
+
+// Close on background click
+const galleryLbModal = document.getElementById('lightboxModal');
+if (galleryLbModal) {
+    galleryLbModal.onclick = (e) => {
+        if (e.target === galleryLbModal) {
+            galleryLbModal.classList.add('hidden');
+            galleryLbModal.style.display = 'none';
         }
     }
+}
 
-    // Photo Upload with Category Selection
-    const photoUpload = getEl('photoUpload');
-    let pendingPhotoData = null; // Store the uploaded photo data temporarily
+// Photo Upload with Category Selection
+const photoUpload = getEl('photoUpload');
+let pendingPhotoData = null; // Store the uploaded photo data temporarily
 
-    if (photoUpload) {
-        photoUpload.onchange = (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
+if (photoUpload) {
+    photoUpload.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
 
+        const reader = new FileReader();
+        reader.onload = (re) => {
+            // Store the photo data
+            pendingPhotoData = re.target.result;
+
+            // Show preview
+            const previewImg = getEl('photoPreviewImg');
+            if (previewImg) {
+                previewImg.src = pendingPhotoData;
+                previewImg.style.display = 'block';
+            }
+
+            // Reset form
+            const titleInput = getEl('photoTitleInput');
+            if (titleInput) titleInput.value = '';
+            const categorySelect = getEl('photoCategorySelect');
+            if (categorySelect) categorySelect.value = 'MOMENTO';
+
+            // Show modal
+            const modal = getEl('photoUploadModal');
+            if (modal) modal.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+
+        // Reset input to allow same file selection again
+        e.target.value = '';
+    };
+}
+
+// Photo Upload Form Submit
+const photoUploadForm = getEl('photoUploadForm');
+if (photoUploadForm) {
+    photoUploadForm.onsubmit = async (e) => {
+        e.preventDefault();
+
+        if (!pendingPhotoData) return;
+
+        const title = getEl('photoTitleInput')?.value || 'Nuevo Recuerdo';
+        const category = getEl('photoCategorySelect')?.value || 'MOMENTO';
+
+        const newPhoto = {
+            url: pendingPhotoData,
+            title: title,
+            date: new Date().toLocaleDateString(),
+            tag: category
+        };
+
+        photocallData[currentTeam].push(newPhoto);
+        await saveData();
+        renderPhotocall();
+
+        // Close modal and reset
+        getEl('photoUploadModal')?.classList.add('hidden');
+        pendingPhotoData = null;
+        getEl('photoPreviewImg').style.display = 'none';
+    };
+}
+
+window.deletePhoto = function (idx) {
+    if (!window.isAdminCheck()) return alert('Solo administradores pueden borrar fotos.');
+    if (!confirm('¿Borrar esta foto?')) return;
+    photocallData[currentTeam].splice(idx, 1);
+    saveData();
+    renderPhotocall();
+};
+
+// --- TOTW Save & Preview ---
+// TOTW Preview Logic
+const totwInputs = ['futName', 'futRating', 'futPos', 'futImg', 'futPac', 'futSho', 'futPas', 'futDri', 'futDef', 'futPhy'];
+totwInputs.forEach(id => {
+    const inp = getEl(id);
+    if (inp) {
+        inp.oninput = () => {
+            if (id === 'futImg') {
+                const img = getEl('cardImg');
+                if (img) img.src = inp.value || 'https://fifastatic.fifaindex.com/FIFA23/players/177003.png';
+            } else {
+                const targetId = 'card' + id.replace('fut', '');
+                const targetEl = getEl(targetId);
+                if (targetEl) targetEl.textContent = inp.value;
+            }
+        };
+    }
+});
+
+const saveTotwBtn = getEl('saveTotwBtn');
+if (saveTotwBtn) {
+    saveTotwBtn.onclick = () => {
+        const node = getEl('futCardNode');
+        if (!node) return;
+        html2canvas(node, { useCORS: true }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = 'fut-card.jpg';
+            link.href = canvas.toDataURL('image/jpeg', 0.9);
+            link.click();
+        }).catch(err => alert("Error al generar la carta: " + err));
+    };
+}
+
+// Matchday Creator
+// Matchday Preview Logic
+const mdInputs = ['mdRival', 'mdComp', 'mdTime', 'mdPlayerImg'];
+mdInputs.forEach(id => {
+    const inp = getEl(id);
+    if (inp) {
+        inp.oninput = () => {
+            if (id === 'mdPlayerImg') {
+                const img = getEl('mdPreviewImg');
+                if (img) img.src = inp.value;
+            } else if (id === 'mdComp') {
+                const compDisp = getEl('mdCompDisplay');
+                if (compDisp) compDisp.textContent = inp.value;
+            } else if (id === 'mdRival') {
+                const rivalDisp = getEl('mdRivalDisplay');
+                if (rivalDisp) rivalDisp.textContent = inp.value;
+            } else if (id === 'mdTime') {
+                const timeDisp = getEl('mdTimeDisplay');
+                if (timeDisp) timeDisp.textContent = inp.value;
+            }
+        };
+    }
+});
+
+const mdBgUpload = getEl('mdBgUpload');
+if (mdBgUpload) {
+    mdBgUpload.onchange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
             const reader = new FileReader();
             reader.onload = (re) => {
-                // Store the photo data
-                pendingPhotoData = re.target.result;
-
-                // Show preview
-                const previewImg = getEl('photoPreviewImg');
-                if (previewImg) {
-                    previewImg.src = pendingPhotoData;
-                    previewImg.style.display = 'block';
-                }
-
-                // Reset form
-                const titleInput = getEl('photoTitleInput');
-                if (titleInput) titleInput.value = '';
-                const categorySelect = getEl('photoCategorySelect');
-                if (categorySelect) categorySelect.value = 'MOMENTO';
-
-                // Show modal
-                const modal = getEl('photoUploadModal');
-                if (modal) modal.classList.remove('hidden');
+                const mCanvas = getEl('matchdayCanvas');
+                if (mCanvas) mCanvas.querySelector('.matchday-canvas').style.backgroundImage = `url(${re.target.result})`;
             };
             reader.readAsDataURL(file);
-
-            // Reset input to allow same file selection again
-            e.target.value = '';
-        };
-    }
-
-    // Photo Upload Form Submit
-    const photoUploadForm = getEl('photoUploadForm');
-    if (photoUploadForm) {
-        photoUploadForm.onsubmit = async (e) => {
-            e.preventDefault();
-
-            if (!pendingPhotoData) return;
-
-            const title = getEl('photoTitleInput')?.value || 'Nuevo Recuerdo';
-            const category = getEl('photoCategorySelect')?.value || 'MOMENTO';
-
-            const newPhoto = {
-                url: pendingPhotoData,
-                title: title,
-                date: new Date().toLocaleDateString(),
-                tag: category
-            };
-
-            photocallData[currentTeam].push(newPhoto);
-            await saveData();
-            renderPhotocall();
-
-            // Close modal and reset
-            getEl('photoUploadModal')?.classList.add('hidden');
-            pendingPhotoData = null;
-            getEl('photoPreviewImg').style.display = 'none';
-        };
-    }
-
-    window.deletePhoto = function (idx) {
-        if (!window.isAdminCheck()) return alert('Solo administradores pueden borrar fotos.');
-        if (!confirm('¿Borrar esta foto?')) return;
-        photocallData[currentTeam].splice(idx, 1);
-        saveData();
-        renderPhotocall();
+        }
     };
+}
 
-    // --- TOTW Save & Preview ---
-    // TOTW Preview Logic
-    const totwInputs = ['futName', 'futRating', 'futPos', 'futImg', 'futPac', 'futSho', 'futPas', 'futDri', 'futDef', 'futPhy'];
-    totwInputs.forEach(id => {
-        const inp = getEl(id);
-        if (inp) {
-            inp.oninput = () => {
-                if (id === 'futImg') {
-                    const img = getEl('cardImg');
-                    if (img) img.src = inp.value || 'https://fifastatic.fifaindex.com/FIFA23/players/177003.png';
-                } else {
-                    const targetId = 'card' + id.replace('fut', '');
-                    const targetEl = getEl(targetId);
-                    if (targetEl) targetEl.textContent = inp.value;
-                }
-            };
-        }
-    });
+const exportMatchdayBtn = getEl('exportMatchdayBtn');
+if (exportMatchdayBtn) {
+    exportMatchdayBtn.onclick = () => {
+        const node = getEl('matchdayExportNode');
+        if (!node) return;
+        html2canvas(node, { useCORS: true, backgroundColor: null }).then(canvas => {
+            const link = document.createElement('a');
+            link.download = 'matchday.jpg';
+            link.href = canvas.toDataURL('image/jpeg', 0.9);
+            link.click();
+        }).catch(err => alert("Error al exportar Matchday: " + err));
+    };
+}
 
-    const saveTotwBtn = getEl('saveTotwBtn');
-    if (saveTotwBtn) {
-        saveTotwBtn.onclick = () => {
-            const node = getEl('futCardNode');
-            if (!node) return;
-            html2canvas(node, { useCORS: true }).then(canvas => {
-                const link = document.createElement('a');
-                link.download = 'fut-card.jpg';
-                link.href = canvas.toDataURL('image/jpeg', 0.9);
-                link.click();
-            }).catch(err => alert("Error al generar la carta: " + err));
-        };
+// --- Settings & Password Management ---
+async function renderSettings() {
+    const resetList = getEl('userResetList');
+    if (!resetList) return;
+
+    if (!window.isAdminCheck()) {
+        const adminSection = getEl('adminSettingsSection');
+        if (adminSection) adminSection.classList.add('hidden');
+        return;
     }
 
-    // Matchday Creator
-    // Matchday Preview Logic
-    const mdInputs = ['mdRival', 'mdComp', 'mdTime', 'mdPlayerImg'];
-    mdInputs.forEach(id => {
-        const inp = getEl(id);
-        if (inp) {
-            inp.oninput = () => {
-                if (id === 'mdPlayerImg') {
-                    const img = getEl('mdPreviewImg');
-                    if (img) img.src = inp.value;
-                } else if (id === 'mdComp') {
-                    const compDisp = getEl('mdCompDisplay');
-                    if (compDisp) compDisp.textContent = inp.value;
-                } else if (id === 'mdRival') {
-                    const rivalDisp = getEl('mdRivalDisplay');
-                    if (rivalDisp) rivalDisp.textContent = inp.value;
-                } else if (id === 'mdTime') {
-                    const timeDisp = getEl('mdTimeDisplay');
-                    if (timeDisp) timeDisp.textContent = inp.value;
-                }
-            };
-        }
-    });
+    resetList.innerHTML = '<p style="padding:10px; opacity:0.5;">Cargando jugadores...</p>';
 
-    const mdBgUpload = getEl('mdBgUpload');
-    if (mdBgUpload) {
-        mdBgUpload.onchange = (e) => {
-            const file = e.target.files[0];
-            if (file) {
-                const reader = new FileReader();
-                reader.onload = (re) => {
-                    const mCanvas = getEl('matchdayCanvas');
-                    if (mCanvas) mCanvas.querySelector('.matchday-canvas').style.backgroundImage = `url(${re.target.result})`;
-                };
-                reader.readAsDataURL(file);
-            }
-        };
-    }
+    try {
+        const res = await fetch(`/ api / club / ${window.currentClubId}/users`);
+        const users = await res.json();
 
-    const exportMatchdayBtn = getEl('exportMatchdayBtn');
-    if (exportMatchdayBtn) {
-        exportMatchdayBtn.onclick = () => {
-            const node = getEl('matchdayExportNode');
-            if (!node) return;
-            html2canvas(node, { useCORS: true, backgroundColor: null }).then(canvas => {
-                const link = document.createElement('a');
-                link.download = 'matchday.jpg';
-                link.href = canvas.toDataURL('image/jpeg', 0.9);
-                link.click();
-            }).catch(err => alert("Error al exportar Matchday: " + err));
-        };
-    }
-
-    // --- Settings & Password Management ---
-    async function renderSettings() {
-        const resetList = getEl('userResetList');
-        if (!resetList) return;
-
-        if (!window.isAdminCheck()) {
-            const adminSection = getEl('adminSettingsSection');
-            if (adminSection) adminSection.classList.add('hidden');
-            return;
-        }
-
-        resetList.innerHTML = '<p style="padding:10px; opacity:0.5;">Cargando jugadores...</p>';
-
-        try {
-            const res = await fetch(`/ api / club / ${window.currentClubId}/users`);
-            const users = await res.json();
-
-            resetList.innerHTML = '';
-            if (users.length === 0) {
-                resetList.innerHTML = '<p style="padding:10px; opacity:0.5;">No hay jugadores registrados.</p>';
-            } else {
-                users.forEach(u => {
-                    const div = document.createElement('div');
-                    div.className = 'user-entry';
-                    div.innerHTML = `
+        resetList.innerHTML = '';
+        if (users.length === 0) {
+            resetList.innerHTML = '<p style="padding:10px; opacity:0.5;">No hay jugadores registrados.</p>';
+        } else {
+            users.forEach(u => {
+                const div = document.createElement('div');
+                div.className = 'user-entry';
+                div.innerHTML = `
                         <span><strong>${u.username}</strong></span>
                         <div style="display:flex; gap:10px;">
                             <button class="action-btn secondary small" onclick="window.resetUserPassword('${u.username}')">
@@ -3675,692 +3721,692 @@ document.addEventListener('DOMContentLoaded', async () => {
                             </button>
                         </div>
                     `;
-                    resetList.appendChild(div);
-                });
-            }
-        } catch (e) {
-            console.error(e);
-            resetList.innerHTML = '<p style="color:#ff4757; padding:10px;">Error al cargar jugadores.</p>';
+                resetList.appendChild(div);
+            });
         }
+    } catch (e) {
+        console.error(e);
+        resetList.innerHTML = '<p style="color:#ff4757; padding:10px;">Error al cargar jugadores.</p>';
     }
+}
 
-    // Modal Form Handler for Password (Unifying with Backend API)
-    const passForm = getEl('changePassForm');
-    if (passForm) {
-        passForm.onsubmit = async (e) => {
-            e.preventDefault();
-            const oldPass = getEl('pOldPass').value;
-            const newPass = getEl('pNewPass').value;
+// Modal Form Handler for Password (Unifying with Backend API)
+const passForm = getEl('changePassForm');
+if (passForm) {
+    passForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const oldPass = getEl('pOldPass').value;
+        const newPass = getEl('pNewPass').value;
 
-            if (newPass.length < 6) { alert('La contraseña debe tener al menos 6 caracteres'); return; }
-
-            try {
-                const res = await fetch('/api/auth/change-password', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        username: currentUser,
-                        oldPassword: oldPass,
-                        newPassword: newPass,
-                        slug: TEAM_SLUG
-                    })
-                });
-
-                const data = await res.json();
-                if (res.ok) {
-                    window.showToast('Contraseña actualizada correctamente', 'success');
-                    passForm.reset();
-                    getEl('passwordModal').classList.add('hidden');
-                } else {
-                    window.showToast('Error: ' + (data.error || 'No se pudo actualizar'), 'error');
-                }
-            } catch (err) {
-                console.error('Password update error:', err.message);
-                window.showToast('Error de conexión', 'error');
-            }
-        };
-    }
-
-    window.resetUserPassword = async function (username) {
-        const newPass = prompt(`Introduce la nueva contraseña para ${username}:`, '123456');
-        if (newPass) {
-            const idx = registeredUsers.findIndex(u => u.user === username);
-            if (idx !== -1) {
-                registeredUsers[idx].pass = newPass;
-                await saveData();
-                window.showToast(`Contraseña de ${username} actualizada`, 'success');
-                renderSettings();
-            }
-        }
-    };
-
-    window.deleteUser = async function (username) {
-        if (!confirm(`¿Eliminar permanentemente a ${username}?`)) return;
+        if (newPass.length < 6) { alert('La contraseña debe tener al menos 6 caracteres'); return; }
 
         try {
-            // Try server API first
-            const res = await fetch('/api/auth/user', {
-                method: 'DELETE',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-team-slug': TEAM_SLUG,
-                    'x-admin-password': localStorage.getItem(`adminPass_${TEAM_SLUG}`)
-                },
-                body: JSON.stringify({ slug: TEAM_SLUG, username })
+            const res = await fetch('/api/auth/change-password', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username: currentUser,
+                    oldPassword: oldPass,
+                    newPassword: newPass,
+                    slug: TEAM_SLUG
+                })
             });
 
+            const data = await res.json();
             if (res.ok) {
-                alert(`Usuario ${username} eliminado.`);
-                // Reload user list from server
-                if (window.currentClubId) {
-                    try {
-                        const usersRes = await fetch(`/api/club/${window.currentClubId}/users`);
-                        if (usersRes.ok) {
-                            const users = await usersRes.json();
-                            // Update local cache
-                            registeredUsers = users.map(u => ({ user: u.username, username: u.username, id: u.id }));
-                        }
-                    } catch (e) { console.error('Error reloading users:', e); }
-                }
-                renderSettings();
+                window.showToast('Contraseña actualizada correctamente', 'success');
+                passForm.reset();
+                getEl('passwordModal').classList.add('hidden');
             } else {
-                const err = await res.json().catch(() => ({ error: 'Error desconocido' }));
-                alert(`Error: ${err.error || 'No se pudo eliminar'}`);
+                window.showToast('Error: ' + (data.error || 'No se pudo actualizar'), 'error');
             }
-        } catch (e) {
-            console.error('Delete user error:', e);
-            alert('Error de conexión al eliminar usuario');
+        } catch (err) {
+            console.error('Password update error:', err.message);
+            window.showToast('Error de conexión', 'error');
         }
     };
+}
 
-    // --- Navigation ---
-    window.switchView = function (id) {
-        // Alias Mapping for robustness
-        const aliases = { 'squad': 'plantilla' };
-        const realId = aliases[id] || id;
-
-        currentView = realId; // Use real ID for logic
-        localStorage.setItem('lastView', realId); // Persistence
-
-        // Hide ALL view containers
-        views.forEach(v => v.classList.add('hidden'));
-
-        // Ensure specific tool views are also closed if they are not the target
-        if (realId !== 'photocall') {
-            document.querySelectorAll('.media-tool-section').forEach(el => el.classList.add('hidden'));
+window.resetUserPassword = async function (username) {
+    const newPass = prompt(`Introduce la nueva contraseña para ${username}:`, '123456');
+    if (newPass) {
+        const idx = registeredUsers.findIndex(u => u.user === username);
+        if (idx !== -1) {
+            registeredUsers[idx].pass = newPass;
+            await saveData();
+            window.showToast(`Contraseña de ${username} actualizada`, 'success');
+            renderSettings();
         }
+    }
+};
 
-        const targetView = getEl(realId + 'View');
-        if (targetView) targetView.classList.remove('hidden');
+window.deleteUser = async function (username) {
+    if (!confirm(`¿Eliminar permanentemente a ${username}?`)) return;
 
-        subNavBtns.forEach(b => {
-            const view = b.dataset.view;
-            let isMatch = view === realId || aliases[view] === realId;
-
-            // SPECIAL CASE: Only highlight 'perfil' tab if viewing own profile
-            if (view === 'perfil' && realId === 'perfil') {
-                const target = currentProfileUser || (currentUser && !currentUser.includes('admin') ? currentUser : null);
-                if (target !== currentUser) isMatch = false;
-            }
-
-            b.classList.toggle('active', isMatch);
+    try {
+        // Try server API first
+        const res = await fetch('/api/auth/user', {
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-team-slug': TEAM_SLUG,
+                'x-admin-password': localStorage.getItem(`adminPass_${TEAM_SLUG}`)
+            },
+            body: JSON.stringify({ slug: TEAM_SLUG, username })
         });
 
-        if (realId === 'calendar' || realId === 'calendario') window.renderCalendar();
-        if (realId === 'album') window.initAlbum(); // Add Album Init
-        if (id === 'simulacion') window.renderSimulacion(); // Create logic if missing
-        if (id === 'tacticas') {
-            window.renderTacticsBoard(); // Initialize players on field
-            window.startLiveTacticsPolling(); // Start live sync for players
+        if (res.ok) {
+            alert(`Usuario ${username} eliminado.`);
+            // Reload user list from server
+            if (window.currentClubId) {
+                try {
+                    const usersRes = await fetch(`/api/club/${window.currentClubId}/users`);
+                    if (usersRes.ok) {
+                        const users = await usersRes.json();
+                        // Update local cache
+                        registeredUsers = users.map(u => ({ user: u.username, username: u.username, id: u.id }));
+                    }
+                } catch (e) { console.error('Error reloading users:', e); }
+            }
+            renderSettings();
         } else {
-            window.stopLiveTacticsPolling(); // Stop polling when leaving tactics
+            const err = await res.json().catch(() => ({ error: 'Error desconocido' }));
+            alert(`Error: ${err.error || 'No se pudo eliminar'}`);
         }
-        window.renderApp();
+    } catch (e) {
+        console.error('Delete user error:', e);
+        alert('Error de conexión al eliminar usuario');
     }
-    subNavBtns.forEach(b => b.onclick = () => {
-        const target = b.dataset.view;
-        // If clicking 'perfil' tab directly, reset to own profile
-        if (target === 'perfil') {
-            currentProfileUser = null;
-        }
-        window.switchView(target);
-    });
-    tabBtns.forEach(b => b.onclick = () => {
-        tabBtns.forEach(x => x.classList.remove('active')); b.classList.add('active');
-        currentTeam = b.dataset.team; renderApp();
-    });
+};
 
-    if (mobileModeBtn) {
-        mobileModeBtn.onclick = () => {
-            document.body.classList.toggle('mobile-simulation-mode');
-            const isMob = document.body.classList.contains('mobile-simulation-mode');
-            const icon = mobileModeBtn.querySelector('i');
-            if (icon) icon.className = isMob ? 'ph-duotone ph-laptop' : 'ph-duotone ph-rocket-launch';
-            setTimeout(() => { if (currentView === 'tactics') window.initWhiteboard(); }, 150);
-        };
+// --- Navigation ---
+window.switchView = function (id) {
+    // Alias Mapping for robustness
+    const aliases = { 'squad': 'plantilla' };
+    const realId = aliases[id] || id;
+
+    currentView = realId; // Use real ID for logic
+    localStorage.setItem('lastView', realId); // Persistence
+
+    // Hide ALL view containers
+    views.forEach(v => v.classList.add('hidden'));
+
+    // Ensure specific tool views are also closed if they are not the target
+    if (realId !== 'photocall') {
+        document.querySelectorAll('.media-tool-section').forEach(el => el.classList.add('hidden'));
     }
 
+    const targetView = getEl(realId + 'View');
+    if (targetView) targetView.classList.remove('hidden');
 
+    subNavBtns.forEach(b => {
+        const view = b.dataset.view;
+        let isMatch = view === realId || aliases[view] === realId;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    window.changeProfilePhoto = function (e) {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        // Validate Size (Max 2MB)
-        if (file.size > 2 * 1024 * 1024) {
-            alert("La imagen es demasiado grande. Máximo 2MB.");
-            return;
+        // SPECIAL CASE: Only highlight 'perfil' tab if viewing own profile
+        if (view === 'perfil' && realId === 'perfil') {
+            const target = currentProfileUser || (currentUser && !currentUser.includes('admin') ? currentUser : null);
+            if (target !== currentUser) isMatch = false;
         }
 
-        const reader = new FileReader();
-        reader.onload = async (re) => {
+        b.classList.toggle('active', isMatch);
+    });
+
+    if (realId === 'calendar' || realId === 'calendario') window.renderCalendar();
+    if (realId === 'album') window.initAlbum(); // Add Album Init
+    if (id === 'simulacion') window.renderSimulacion(); // Create logic if missing
+    if (id === 'tacticas') {
+        window.renderTacticsBoard(); // Initialize players on field
+        window.startLiveTacticsPolling(); // Start live sync for players
+    } else {
+        window.stopLiveTacticsPolling(); // Stop polling when leaving tactics
+    }
+    window.renderApp();
+}
+subNavBtns.forEach(b => b.onclick = () => {
+    const target = b.dataset.view;
+    // If clicking 'perfil' tab directly, reset to own profile
+    if (target === 'perfil') {
+        currentProfileUser = null;
+    }
+    window.switchView(target);
+});
+tabBtns.forEach(b => b.onclick = () => {
+    tabBtns.forEach(x => x.classList.remove('active')); b.classList.add('active');
+    currentTeam = b.dataset.team; renderApp();
+});
+
+if (mobileModeBtn) {
+    mobileModeBtn.onclick = () => {
+        document.body.classList.toggle('mobile-simulation-mode');
+        const isMob = document.body.classList.contains('mobile-simulation-mode');
+        const icon = mobileModeBtn.querySelector('i');
+        if (icon) icon.className = isMob ? 'ph-duotone ph-laptop' : 'ph-duotone ph-rocket-launch';
+        setTimeout(() => { if (currentView === 'tactics') window.initWhiteboard(); }, 150);
+    };
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+window.changeProfilePhoto = function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    // Validate Size (Max 2MB)
+    if (file.size > 2 * 1024 * 1024) {
+        alert("La imagen es demasiado grande. Máximo 2MB.");
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async (re) => {
+        if (!userProfiles[currentUser]) userProfiles[currentUser] = {};
+        userProfiles[currentUser].photo = re.target.result;
+        await saveData();
+        window.renderPerfil();
+        alert("Foto actualizada correctamente.");
+    };
+    reader.onerror = (err) => alert("Error al leer el archivo: " + err);
+    reader.readAsDataURL(file);
+};
+
+// --- Photocall Subviews Logic ---
+window.switchPhotocallSubView = function (view) {
+    console.log("Switching photocall subview to:", view);
+};
+if (getEl('photocallToolsBtn')) getEl('photocallToolsBtn').onclick = () => {
+    alert('Herramientas de prensa activadas');
+};
+
+window.updateProfileColor = async function (color, save = true) {
+    const card = getEl('playerProfileCard');
+    if (card) {
+        card.style.borderColor = color.includes('--') ? `var(${color})` : color;
+        const highlightColor = color.includes('--') ? `var(${color})` : color;
+        getEl('profName').style.color = highlightColor;
+
+        if (save) {
             if (!userProfiles[currentUser]) userProfiles[currentUser] = {};
-            userProfiles[currentUser].photo = re.target.result;
+            userProfiles[currentUser].color = color;
             await saveData();
-            window.renderPerfil();
-            alert("Foto actualizada correctamente.");
-        };
-        reader.onerror = (err) => alert("Error al leer el archivo: " + err);
-        reader.readAsDataURL(file);
+        }
+    }
+};
+
+// --- App Render ---
+window.renderApp = function () {
+    const tm = matches.filter(m => (m.teamId || 'main') === currentTeam);
+
+    // Stop live tactics polling when leaving tacticas view
+    if (currentView !== 'tacticas' && window.stopLiveTacticsPolling) {
+        window.stopLiveTacticsPolling();
+    }
+
+    if (currentView === 'home') { window.renderLiveHub(); window.renderNews(); } // Added News Render
+    else if (currentView === 'matches') { renderMatches(tm); updateStatsSummary(tm); }
+    else if (currentView === 'plantilla') renderSquad();
+    else if (currentView === 'stats') renderStats();
+    else if (currentView === 'attendance') renderAttendance();
+    else if (currentView === 'calendario') renderCalendar();
+    else if (currentView === 'photocall') renderPhotocall();
+    else if (currentView === 'training') renderTraining();
+    else if (currentView === 'scouting') renderScouting();
+    else if (currentView === 'perfil') renderPerfil();
+    else if (currentView === 'ajustes') renderSettings();
+    else if (currentView === 'simulacion') renderSimulacion(); // Added
+    else if (currentView === 'tacticas') {
+        // Render the tactics board and start live polling for non-admins
+        if (window.renderTacticsBoard) window.renderTacticsBoard();
+        if (window.startLiveTacticsPolling) window.startLiveTacticsPolling();
+    }
+    updateAuthUI();
+    window.renderLiveHub(); // Added Live Hub Render
+}
+
+
+// Init Event Listeners for Calendar (Missing in previous update)
+const prevMonthBtn = getEl('prevMonthBtn');
+const nextMonthBtn = getEl('nextMonthBtn');
+if (prevMonthBtn) prevMonthBtn.onclick = window.prevMonth;
+if (nextMonthBtn) nextMonthBtn.onclick = window.nextMonth;
+
+// Modal Listeners
+if (loginBtn) loginBtn.onclick = () => loginModal.classList.remove('hidden');
+if (signupBtn) signupBtn.onclick = () => signupModal.classList.remove('hidden');
+if (addSquadPlayerBtn) addSquadPlayerBtn.onclick = () => { editingPlayerId = null; playerForm.reset(); playerModal.classList.remove('hidden'); };
+if (addCalendarEventBtn) addCalendarEventBtn.onclick = () => calendarModal.classList.remove('hidden');
+
+document.querySelectorAll('.close-btn, .modal-volver, #cancelMatchBtn, #closeShareBtn').forEach(btn => {
+    btn.onclick = () => {
+        document.querySelectorAll('.modal-overlay').forEach(m => m.classList.add('hidden'));
+    };
+});
+
+if (formationSelect) formationSelect.onchange = () => window.initializeLineup(formationSelect.value);
+
+// --- Tactics / Simulation Logic (Moved Inside) ---
+let tacticsPollingInterval = null;
+
+function createTacticPiece(id, x, y, number) {
+    const el = document.createElement('div');
+    el.className = 'builder-player';
+    if (number === '' || number === null) el.classList.add('token-ball');
+    el.style.left = x + '%';
+    el.style.top = y + '%';
+    el.style.transition = 'left 0.3s ease, top 0.3s ease';
+    el.textContent = number;
+    el.dataset.id = id;
+
+    // Admin Drag Logic
+    let isDragging = false;
+    const board = getEl('builderPitch');
+
+    const moveAt = (clientX, clientY) => {
+        const rect = board.getBoundingClientRect();
+        let nx = ((clientX - rect.left) / rect.width) * 100;
+        let ny = ((clientY - rect.top) / rect.height) * 100;
+        nx = Math.max(0, Math.min(95, nx));
+        ny = Math.max(0, Math.min(95, ny));
+        el.style.left = nx + '%';
+        el.style.top = ny + '%';
     };
 
-    // --- Photocall Subviews Logic ---
-    window.switchPhotocallSubView = function (view) {
-        console.log("Switching photocall subview to:", view);
-    };
-    if (getEl('photocallToolsBtn')) getEl('photocallToolsBtn').onclick = () => {
-        alert('Herramientas de prensa activadas');
+    const onDragStart = (e) => {
+        // Unrestricted drag
+        isDragging = true;
+        el.classList.add('dragging'); // Lock updates
+        el.style.transition = 'none';
     };
 
-    window.updateProfileColor = async function (color, save = true) {
-        const card = getEl('playerProfileCard');
-        if (card) {
-            card.style.borderColor = color.includes('--') ? `var(${color})` : color;
-            const highlightColor = color.includes('--') ? `var(${color})` : color;
-            getEl('profName').style.color = highlightColor;
+    const onDragMove = (e) => {
+        if (!isDragging) return;
+        const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+        const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+        moveAt(clientX, clientY);
+        if (e.touches) e.preventDefault();
+    };
 
-            if (save) {
-                if (!userProfiles[currentUser]) userProfiles[currentUser] = {};
-                userProfiles[currentUser].color = color;
+    const onDragEnd = async () => {
+        if (isDragging) {
+            isDragging = false;
+            el.classList.remove('dragging'); // Unlock
+            el.style.transition = 'left 0.3s ease, top 0.3s ease';
+            if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
+            const pieceData = tacticsData[currentTeam].find(x => x.id === id);
+            if (pieceData) {
+                pieceData.x = parseFloat(el.style.left);
+                pieceData.y = parseFloat(el.style.top);
                 await saveData();
             }
         }
     };
 
-    // --- App Render ---
-    window.renderApp = function () {
-        const tm = matches.filter(m => (m.teamId || 'main') === currentTeam);
+    el.onmousedown = onDragStart;
+    window.addEventListener('mousemove', onDragMove);
+    window.addEventListener('mouseup', onDragEnd);
 
-        // Stop live tactics polling when leaving tacticas view
-        if (currentView !== 'tacticas' && window.stopLiveTacticsPolling) {
-            window.stopLiveTacticsPolling();
-        }
+    el.addEventListener('touchstart', onDragStart, { passive: false });
+    window.addEventListener('touchmove', onDragMove, { passive: false });
+    window.addEventListener('touchend', onDragEnd);
 
-        if (currentView === 'home') { window.renderLiveHub(); window.renderNews(); } // Added News Render
-        else if (currentView === 'matches') { renderMatches(tm); updateStatsSummary(tm); }
-        else if (currentView === 'plantilla') renderSquad();
-        else if (currentView === 'stats') renderStats();
-        else if (currentView === 'attendance') renderAttendance();
-        else if (currentView === 'calendario') renderCalendar();
-        else if (currentView === 'photocall') renderPhotocall();
-        else if (currentView === 'training') renderTraining();
-        else if (currentView === 'scouting') renderScouting();
-        else if (currentView === 'perfil') renderPerfil();
-        else if (currentView === 'ajustes') renderSettings();
-        else if (currentView === 'simulacion') renderSimulacion(); // Added
-        else if (currentView === 'tacticas') {
-            // Render the tactics board and start live polling for non-admins
-            if (window.renderTacticsBoard) window.renderTacticsBoard();
-            if (window.startLiveTacticsPolling) window.startLiveTacticsPolling();
-        }
-        updateAuthUI();
-        window.renderLiveHub(); // Added Live Hub Render
-    }
-
-
-    // Init Event Listeners for Calendar (Missing in previous update)
-    const prevMonthBtn = getEl('prevMonthBtn');
-    const nextMonthBtn = getEl('nextMonthBtn');
-    if (prevMonthBtn) prevMonthBtn.onclick = window.prevMonth;
-    if (nextMonthBtn) nextMonthBtn.onclick = window.nextMonth;
-
-    // Modal Listeners
-    if (loginBtn) loginBtn.onclick = () => loginModal.classList.remove('hidden');
-    if (signupBtn) signupBtn.onclick = () => signupModal.classList.remove('hidden');
-    if (addSquadPlayerBtn) addSquadPlayerBtn.onclick = () => { editingPlayerId = null; playerForm.reset(); playerModal.classList.remove('hidden'); };
-    if (addCalendarEventBtn) addCalendarEventBtn.onclick = () => calendarModal.classList.remove('hidden');
-
-    document.querySelectorAll('.close-btn, .modal-volver, #cancelMatchBtn, #closeShareBtn').forEach(btn => {
-        btn.onclick = () => {
-            document.querySelectorAll('.modal-overlay').forEach(m => m.classList.add('hidden'));
-        };
-    });
-
-    if (formationSelect) formationSelect.onchange = () => window.initializeLineup(formationSelect.value);
-
-    // --- Tactics / Simulation Logic (Moved Inside) ---
-    let tacticsPollingInterval = null;
-
-    function createTacticPiece(id, x, y, number) {
-        const el = document.createElement('div');
-        el.className = 'builder-player';
-        if (number === '' || number === null) el.classList.add('token-ball');
-        el.style.left = x + '%';
-        el.style.top = y + '%';
-        el.style.transition = 'left 0.3s ease, top 0.3s ease';
-        el.textContent = number;
-        el.dataset.id = id;
-
-        // Admin Drag Logic
-        let isDragging = false;
-        const board = getEl('builderPitch');
-
-        const moveAt = (clientX, clientY) => {
-            const rect = board.getBoundingClientRect();
-            let nx = ((clientX - rect.left) / rect.width) * 100;
-            let ny = ((clientY - rect.top) / rect.height) * 100;
-            nx = Math.max(0, Math.min(95, nx));
-            ny = Math.max(0, Math.min(95, ny));
-            el.style.left = nx + '%';
-            el.style.top = ny + '%';
-        };
-
-        const onDragStart = (e) => {
-            // Unrestricted drag
-            isDragging = true;
-            el.classList.add('dragging'); // Lock updates
-            el.style.transition = 'none';
-        };
-
-        const onDragMove = (e) => {
-            if (!isDragging) return;
-            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
-            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
-            moveAt(clientX, clientY);
-            if (e.touches) e.preventDefault();
-        };
-
-        const onDragEnd = async () => {
-            if (isDragging) {
-                isDragging = false;
-                el.classList.remove('dragging'); // Unlock
-                el.style.transition = 'left 0.3s ease, top 0.3s ease';
-                if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
-                const pieceData = tacticsData[currentTeam].find(x => x.id === id);
-                if (pieceData) {
-                    pieceData.x = parseFloat(el.style.left);
-                    pieceData.y = parseFloat(el.style.top);
-                    await saveData();
-                }
-            }
-        };
-
-        el.onmousedown = onDragStart;
-        window.addEventListener('mousemove', onDragMove);
-        window.addEventListener('mouseup', onDragEnd);
-
-        el.addEventListener('touchstart', onDragStart, { passive: false });
-        window.addEventListener('touchmove', onDragMove, { passive: false });
-        window.addEventListener('touchend', onDragEnd);
-
-        el.ondblclick = async () => {
-            // Unrestricted delete
-            if (confirm('¿Quitar ficha?')) {
-                tacticsData[currentTeam] = tacticsData[currentTeam].filter(x => x.id !== id);
-                el.remove();
-                await saveData();
-            }
-        };
-
-        return el;
-    }
-
-
-    // Duplicate renderAttendance removed - using the one defined earlier in the file
-
-    // ... (Profile Logic) ...
-
-    window.refreshTacticsPositions = async function () {
-        if (window.isAdminCheck()) return;
-        try {
-            const response = await fetch(API_URL);
-            const allData = await response.json();
-            const serverTactics = allData.tactics[currentTeam] || [];
-            tacticsData[currentTeam] = serverTactics;
-            const board = getEl('builderPitch');
-            if (!board) return;
-
-            // Only update if not currently interacting
-            // We use a global flag or check elements
-            serverTactics.forEach(p => {
-                const el = board.querySelector(`[data-id="${p.id}"]`);
-                if (el) {
-                    // Check if dragging
-                    if (!el.classList.contains('dragging')) {
-                        el.style.left = p.x + '%';
-                        el.style.top = p.y + '%';
-                        // Safety: ensure transition is active if not dragging
-                        el.style.transition = 'left 0.3s ease, top 0.3s ease';
-                    }
-                } else {
-                    const newPiece = createTacticPiece(p.id, p.x, p.y, p.number);
-                    if (p.type === 'ball') newPiece.classList.add('token-ball');
-                    board.appendChild(newPiece);
-                }
-            });
-
-            Array.from(board.children).forEach(child => {
-                if (child.classList.contains('builder-player')) {
-                    const idPiece = child.dataset.id;
-                    if (!serverTactics.find(p => p.id.toString() === idPiece.toString())) {
-                        // Don't remove if dragging (edge case)
-                        if (!child.classList.contains('dragging')) child.remove();
-                    }
-                }
-            });
-        } catch (e) { console.error("Polling error", e); }
-    };
-
-    // --- LIGHTBOX LOGIC ---
-    window.openLightbox = function (imgSrc) {
-        const modal = getEl('lightboxModal');
-        const img = getEl('lightboxImg');
-        if (modal && img) {
-            img.src = imgSrc;
-            modal.classList.remove('hidden');
-            modal.style.display = 'flex'; // Force flex
-        }
-    };
-
-    window.closeLightbox = function () {
-        const modal = getEl('lightboxModal');
-        if (modal) {
-            modal.classList.add('hidden');
-            modal.style.display = 'none';
-        }
-    };
-
-    // Close lightbox on outside click
-    const lbModal = getEl('lightboxModal');
-    if (lbModal) {
-        lbModal.onclick = (e) => {
-            if (e.target === lbModal) window.closeLightbox();
-        };
-    }
-
-    // --- MOBILE CALENDAR INTERACTION ---
-    // Delegated listener for calendar events
-    document.addEventListener('click', (e) => {
-        // Lightbox for Photo Grid
-        if (e.target.closest('.photo-card')) {
-            const card = e.target.closest('.photo-card');
-            const img = card.querySelector('img');
-            if (img) window.openLightbox(img.src);
-        }
-
-        // Mobile Calendar Expand
-        if (window.innerWidth < 768 && e.target.closest('.calendar-event')) {
-            const eventCard = e.target.closest('.calendar-event');
-            // Toggle expanded class
-            // But we need to make sure we aren't clicking a button inside it
-            if (!e.target.closest('button')) {
-                eventCard.classList.toggle('expanded');
-            }
-        }
-    });
-
-    window.initTacticsBoard = function () {
-        const board = getEl('builderPitch');
-        if (!board) return;
-        board.innerHTML = '<div class="pitch-lines"></div>';
-        const data = tacticsData[currentTeam] || [];
-        data.forEach(p => {
-            const piece = createTacticPiece(p.id, p.x, p.y, p.number);
-            if (p.type === 'ball') piece.classList.add('token-ball');
-            board.appendChild(piece);
-        });
-        window.renderBuilderPlayerList();
-    };
-
-    window.renderSimulacion = function () {
-        const board = getEl('builderPitch');
-        if (!board) return;
-        if (board.innerHTML.trim() === '' || (board.children.length === 1 && board.querySelector('.pitch-lines'))) {
-            window.initTacticsBoard();
-        }
-        if (tacticsPollingInterval) clearInterval(tacticsPollingInterval);
-        if (!window.isAdminCheck()) {
-            tacticsPollingInterval = setInterval(window.refreshTacticsPositions, 1000);
-        }
-    };
-
-    window.renderBuilderPlayerList = function () {
-        const list = getEl('builderPlayerList');
-        if (!list) return;
-        list.innerHTML = '';
-        const squad = savedSquadData[currentTeam] || [];
-        squad.forEach(p => {
-            const card = document.createElement('div');
-            card.className = 'builder-card';
-            card.innerHTML = `<span>${p.number || '00'}</span><small>${p.name}</small>`;
-            card.onclick = () => window.addPlayerToPitch(p);
-            list.appendChild(card);
-        });
-        const info = document.createElement('p');
-        info.style.fontSize = '12px'; info.style.color = '#888'; info.style.marginTop = '15px';
-        info.textContent = 'Haz clic en un jugador para añadirlo al campo. Arrastra para mover.';
-        list.appendChild(info);
-    };
-
-    window.addBallToken = async function () {
-        // Unrestricted
-        if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
-        const newPiece = { id: Date.now(), x: 50, y: 50, number: '', type: 'ball' };
-        tacticsData[currentTeam].push(newPiece);
-        await saveData();
-        window.initTacticsBoard();
-    };
-
-    window.clearTactics = async function () {
-        // Unrestricted
-        if (confirm('¿Borrar toda la pizarra?')) {
-            tacticsData[currentTeam] = [];
+    el.ondblclick = async () => {
+        // Unrestricted delete
+        if (confirm('¿Quitar ficha?')) {
+            tacticsData[currentTeam] = tacticsData[currentTeam].filter(x => x.id !== id);
+            el.remove();
             await saveData();
-            window.initTacticsBoard();
         }
     };
 
-    window.addPlayerToPitch = async function (player) {
-        // Unrestricted
-        if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
-        const newPiece = { id: Date.now(), x: 50, y: 50, number: player.number, type: 'player', name: player.name };
-        tacticsData[currentTeam].push(newPiece);
-        await saveData();
-        window.initTacticsBoard();
-    };
-
-    // --- Weekly Attendance Confirmation handled in renderAttendance ---
+    return el;
+}
 
 
+// Duplicate renderAttendance removed - using the one defined earlier in the file
 
-    // --- FC IQ TACTICS LOGIC ---
+// ... (Profile Logic) ...
 
-    // Roles Definitions
-    const FC_ROLES = [
-        { code: 'GK', name: 'Portero', icon: 'ph-hands-clapping' },
-        { code: 'SW', name: 'Portero Cierre', icon: 'ph-person-simple-run' },
-        { code: 'BPD', name: 'Defensa con Toque', icon: 'ph-article' },
-        { code: 'CD', name: 'Defensa Central', icon: 'ph-shield' },
-        { code: 'WB', name: 'Carrilero', icon: 'ph-arrow-up-right' },
-        { code: 'IWB', name: 'Carrilero Invertido', icon: 'ph-arrow-elbow-left-up' },
-        { code: 'DLP', name: 'Pivote Organizador', icon: 'ph-vinyl-record' },
-        { code: 'BBM', name: 'Todoterreno', icon: 'ph-arrows-left-right' },
-        { code: 'HB', name: 'Medio Cierre', icon: 'ph-anchor' },
-        { code: 'CM', name: 'Mediocentro', icon: 'ph-crosshair' },
-        { code: 'AM', name: 'Mediapunta', icon: 'ph-lightning' },
-        { code: 'W', name: 'Extremo', icon: 'ph-airplane-tilt' },
-        { code: 'IW', name: 'Extremo Invertido', icon: 'ph-arrow-elbow-right-up' },
-        { code: 'SS', name: 'Segundo Delantero', icon: 'ph-ghost' },
-        { code: 'F9', name: 'Falso 9', icon: 'ph-mask-happy' },
-        { code: 'TM', name: 'Hombre Objetivo', icon: 'ph-target' },
-        { code: 'AF', name: 'Delantero Avanzado', icon: 'ph-sword' },
-        { code: 'PF', name: 'Delantero Presionante', icon: 'ph-paw-print' }
-    ];
+window.refreshTacticsPositions = async function () {
+    if (window.isAdminCheck()) return;
+    try {
+        const response = await fetch(API_URL);
+        const allData = await response.json();
+        const serverTactics = allData.tactics[currentTeam] || [];
+        tacticsData[currentTeam] = serverTactics;
+        const board = getEl('builderPitch');
+        if (!board) return;
 
-    window.getDefaultTactics = function () {
-        return window.getFormation('4-3-3');
-    };
-
-    window.TACTICAL_FORMATIONS = {
-        '4-3-3': [
-            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
-            { id: 2, x: 15, y: 75, role: 'WB', number: 3 },
-            { id: 3, x: 38, y: 75, role: 'CD', number: 4 },
-            { id: 4, x: 62, y: 75, role: 'CD', number: 5 },
-            { id: 5, x: 85, y: 75, role: 'WB', number: 2 },
-            { id: 6, x: 50, y: 60, role: 'DLP', number: 6 },
-            { id: 7, x: 35, y: 45, role: 'BBM', number: 8 },
-            { id: 8, x: 65, y: 45, role: 'AM', number: 10 },
-            { id: 9, x: 15, y: 25, role: 'IW', number: 11 },
-            { id: 10, x: 85, y: 25, role: 'W', number: 7 },
-            { id: 11, x: 50, y: 15, role: 'F9', number: 9 }
-        ],
-        '4-4-2': [
-            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
-            { id: 2, x: 15, y: 75, role: 'WB', number: 3 },
-            { id: 3, x: 38, y: 75, role: 'CD', number: 4 },
-            { id: 4, x: 62, y: 75, role: 'CD', number: 5 },
-            { id: 5, x: 85, y: 75, role: 'WB', number: 2 },
-            { id: 6, x: 15, y: 50, role: 'W', number: 11 },
-            { id: 7, x: 38, y: 50, role: 'CM', number: 8 },
-            { id: 8, x: 62, y: 50, role: 'CM', number: 6 },
-            { id: 9, x: 85, y: 50, role: 'W', number: 7 },
-            { id: 10, x: 35, y: 20, role: 'AF', number: 9 },
-            { id: 11, x: 65, y: 20, role: 'TM', number: 19 }
-        ],
-        '4-2-3-1': [
-            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
-            { id: 2, x: 15, y: 75, role: 'WB', number: 3 },
-            { id: 3, x: 38, y: 75, role: 'CD', number: 4 },
-            { id: 4, x: 62, y: 75, role: 'CD', number: 5 },
-            { id: 5, x: 85, y: 75, role: 'WB', number: 2 },
-            { id: 6, x: 35, y: 60, role: 'DLP', number: 6 },
-            { id: 7, x: 65, y: 60, role: 'BBM', number: 8 },
-            { id: 8, x: 50, y: 40, role: 'AM', number: 10 },
-            { id: 9, x: 15, y: 40, role: 'IW', number: 11 },
-            { id: 10, x: 85, y: 40, role: 'W', number: 7 },
-            { id: 11, x: 50, y: 15, role: 'AF', number: 9 }
-        ],
-        '5-3-2': [
-            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
-            { id: 2, x: 10, y: 65, role: 'WB', number: 3 },
-            { id: 3, x: 30, y: 75, role: 'CD', number: 4 },
-            { id: 4, x: 50, y: 78, role: 'SW', number: 5 },
-            { id: 5, x: 70, y: 75, role: 'CD', number: 2 },
-            { id: 6, x: 90, y: 65, role: 'WB', number: 12 },
-            { id: 7, x: 35, y: 50, role: 'CM', number: 8 },
-            { id: 8, x: 50, y: 50, role: 'CM', number: 6 },
-            { id: 9, x: 65, y: 50, role: 'CM', number: 10 },
-            { id: 10, x: 35, y: 20, role: 'AF', number: 9 },
-            { id: 11, x: 65, y: 20, role: 'AF', number: 19 }
-        ],
-        '3-5-2': [
-            { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
-            { id: 2, x: 30, y: 75, role: 'CD', number: 4 },
-            { id: 3, x: 50, y: 78, role: 'CD', number: 5 },
-            { id: 4, x: 70, y: 75, role: 'CD', number: 2 },
-            { id: 5, x: 10, y: 50, role: 'W', number: 3 },
-            { id: 6, x: 90, y: 50, role: 'W', number: 7 },
-            { id: 7, x: 35, y: 55, role: 'DLP', number: 6 },
-            { id: 8, x: 65, y: 55, role: 'BBM', number: 8 },
-            { id: 9, x: 50, y: 40, role: 'AM', number: 10 },
-            { id: 10, x: 35, y: 20, role: 'AF', number: 9 },
-            { id: 11, x: 65, y: 20, role: 'TM', number: 19 }
-        ]
-    };
-
-    window.getFormation = function (name) {
-        // Return deep copy to prevent reference issues
-        return JSON.parse(JSON.stringify(window.TACTICAL_FORMATIONS[name] || window.TACTICAL_FORMATIONS['4-3-3']));
-    };
-
-    window.applyFormation = function (name) {
-        const formationTemplate = window.getFormation(name); // Deep copy of template
-        const squad = savedSquadData[currentTeam] || []; // Get current squad
-
-        // Merge Squad into Formation
-        // We map the first 11 squad players to the 11 formation slots
-        formationTemplate.forEach((slot, index) => {
-            if (squad[index]) {
-                const player = squad[index];
-                slot.name = player.name; // Sync Name
-                slot.number = player.number || slot.number; // Sync Number
-                slot.playerId = player.id; // Store Reference
-                // slot.role is kept from template default, or could be inferred
+        // Only update if not currently interacting
+        // We use a global flag or check elements
+        serverTactics.forEach(p => {
+            const el = board.querySelector(`[data-id="${p.id}"]`);
+            if (el) {
+                // Check if dragging
+                if (!el.classList.contains('dragging')) {
+                    el.style.left = p.x + '%';
+                    el.style.top = p.y + '%';
+                    // Safety: ensure transition is active if not dragging
+                    el.style.transition = 'left 0.3s ease, top 0.3s ease';
+                }
             } else {
-                slot.name = 'Vacante';
+                const newPiece = createTacticPiece(p.id, p.x, p.y, p.number);
+                if (p.type === 'ball') newPiece.classList.add('token-ball');
+                board.appendChild(newPiece);
             }
         });
 
-        tacticsData[currentTeam] = formationTemplate;
-        window.renderTacticsBoard();
-        console.log(`Applied formation ${name} with ${squad.length} players linked.`);
-    };
-
-    window.renderTacticsBoard = function () {
-        const container = getEl('tacticalPlayersLayer');
-        if (!container) return;
-        container.innerHTML = '';
-
-        // Get Current Team Data
-        let teamTactics = tacticsData[currentTeam];
-
-        // Auto-init if empty using current squad
-        if (!teamTactics || teamTactics.length === 0) {
-            window.applyFormation('4-3-3');
-            teamTactics = tacticsData[currentTeam];
-        }
-
-        teamTactics.forEach(p => {
-            const el = document.createElement('div');
-            el.className = `tactical-player ${p.role ? 'has-role' : ''}`;
-            el.style.left = `${p.x}%`;
-            el.style.top = `${p.y}%`;
-            el.dataset.id = p.id;
-
-            // Find Icon
-            const roleDef = FC_ROLES.find(r => r.code === p.role) || { icon: 'ph-circle', name: '' };
-
-            // Format Name (First word or Initial. Lastname)
-            let displayName = p.name || '';
-            if (displayName.includes(' ')) {
-                const parts = displayName.split(' ');
-                displayName = parts[0][0] + '. ' + parts[parts.length - 1];
+        Array.from(board.children).forEach(child => {
+            if (child.classList.contains('builder-player')) {
+                const idPiece = child.dataset.id;
+                if (!serverTactics.find(p => p.id.toString() === idPiece.toString())) {
+                    // Don't remove if dragging (edge case)
+                    if (!child.classList.contains('dragging')) child.remove();
+                }
             }
-            if (displayName.length > 10) displayName = displayName.substring(0, 8) + '..';
+        });
+    } catch (e) { console.error("Polling error", e); }
+};
 
-            el.innerHTML = `
+// --- LIGHTBOX LOGIC ---
+window.openLightbox = function (imgSrc) {
+    const modal = getEl('lightboxModal');
+    const img = getEl('lightboxImg');
+    if (modal && img) {
+        img.src = imgSrc;
+        modal.classList.remove('hidden');
+        modal.style.display = 'flex'; // Force flex
+    }
+};
+
+window.closeLightbox = function () {
+    const modal = getEl('lightboxModal');
+    if (modal) {
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+    }
+};
+
+// Close lightbox on outside click
+const lbModal = getEl('lightboxModal');
+if (lbModal) {
+    lbModal.onclick = (e) => {
+        if (e.target === lbModal) window.closeLightbox();
+    };
+}
+
+// --- MOBILE CALENDAR INTERACTION ---
+// Delegated listener for calendar events
+document.addEventListener('click', (e) => {
+    // Lightbox for Photo Grid
+    if (e.target.closest('.photo-card')) {
+        const card = e.target.closest('.photo-card');
+        const img = card.querySelector('img');
+        if (img) window.openLightbox(img.src);
+    }
+
+    // Mobile Calendar Expand
+    if (window.innerWidth < 768 && e.target.closest('.calendar-event')) {
+        const eventCard = e.target.closest('.calendar-event');
+        // Toggle expanded class
+        // But we need to make sure we aren't clicking a button inside it
+        if (!e.target.closest('button')) {
+            eventCard.classList.toggle('expanded');
+        }
+    }
+});
+
+window.initTacticsBoard = function () {
+    const board = getEl('builderPitch');
+    if (!board) return;
+    board.innerHTML = '<div class="pitch-lines"></div>';
+    const data = tacticsData[currentTeam] || [];
+    data.forEach(p => {
+        const piece = createTacticPiece(p.id, p.x, p.y, p.number);
+        if (p.type === 'ball') piece.classList.add('token-ball');
+        board.appendChild(piece);
+    });
+    window.renderBuilderPlayerList();
+};
+
+window.renderSimulacion = function () {
+    const board = getEl('builderPitch');
+    if (!board) return;
+    if (board.innerHTML.trim() === '' || (board.children.length === 1 && board.querySelector('.pitch-lines'))) {
+        window.initTacticsBoard();
+    }
+    if (tacticsPollingInterval) clearInterval(tacticsPollingInterval);
+    if (!window.isAdminCheck()) {
+        tacticsPollingInterval = setInterval(window.refreshTacticsPositions, 1000);
+    }
+};
+
+window.renderBuilderPlayerList = function () {
+    const list = getEl('builderPlayerList');
+    if (!list) return;
+    list.innerHTML = '';
+    const squad = savedSquadData[currentTeam] || [];
+    squad.forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'builder-card';
+        card.innerHTML = `<span>${p.number || '00'}</span><small>${p.name}</small>`;
+        card.onclick = () => window.addPlayerToPitch(p);
+        list.appendChild(card);
+    });
+    const info = document.createElement('p');
+    info.style.fontSize = '12px'; info.style.color = '#888'; info.style.marginTop = '15px';
+    info.textContent = 'Haz clic en un jugador para añadirlo al campo. Arrastra para mover.';
+    list.appendChild(info);
+};
+
+window.addBallToken = async function () {
+    // Unrestricted
+    if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
+    const newPiece = { id: Date.now(), x: 50, y: 50, number: '', type: 'ball' };
+    tacticsData[currentTeam].push(newPiece);
+    await saveData();
+    window.initTacticsBoard();
+};
+
+window.clearTactics = async function () {
+    // Unrestricted
+    if (confirm('¿Borrar toda la pizarra?')) {
+        tacticsData[currentTeam] = [];
+        await saveData();
+        window.initTacticsBoard();
+    }
+};
+
+window.addPlayerToPitch = async function (player) {
+    // Unrestricted
+    if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
+    const newPiece = { id: Date.now(), x: 50, y: 50, number: player.number, type: 'player', name: player.name };
+    tacticsData[currentTeam].push(newPiece);
+    await saveData();
+    window.initTacticsBoard();
+};
+
+// --- Weekly Attendance Confirmation handled in renderAttendance ---
+
+
+
+// --- FC IQ TACTICS LOGIC ---
+
+// Roles Definitions
+const FC_ROLES = [
+    { code: 'GK', name: 'Portero', icon: 'ph-hands-clapping' },
+    { code: 'SW', name: 'Portero Cierre', icon: 'ph-person-simple-run' },
+    { code: 'BPD', name: 'Defensa con Toque', icon: 'ph-article' },
+    { code: 'CD', name: 'Defensa Central', icon: 'ph-shield' },
+    { code: 'WB', name: 'Carrilero', icon: 'ph-arrow-up-right' },
+    { code: 'IWB', name: 'Carrilero Invertido', icon: 'ph-arrow-elbow-left-up' },
+    { code: 'DLP', name: 'Pivote Organizador', icon: 'ph-vinyl-record' },
+    { code: 'BBM', name: 'Todoterreno', icon: 'ph-arrows-left-right' },
+    { code: 'HB', name: 'Medio Cierre', icon: 'ph-anchor' },
+    { code: 'CM', name: 'Mediocentro', icon: 'ph-crosshair' },
+    { code: 'AM', name: 'Mediapunta', icon: 'ph-lightning' },
+    { code: 'W', name: 'Extremo', icon: 'ph-airplane-tilt' },
+    { code: 'IW', name: 'Extremo Invertido', icon: 'ph-arrow-elbow-right-up' },
+    { code: 'SS', name: 'Segundo Delantero', icon: 'ph-ghost' },
+    { code: 'F9', name: 'Falso 9', icon: 'ph-mask-happy' },
+    { code: 'TM', name: 'Hombre Objetivo', icon: 'ph-target' },
+    { code: 'AF', name: 'Delantero Avanzado', icon: 'ph-sword' },
+    { code: 'PF', name: 'Delantero Presionante', icon: 'ph-paw-print' }
+];
+
+window.getDefaultTactics = function () {
+    return window.getFormation('4-3-3');
+};
+
+window.TACTICAL_FORMATIONS = {
+    '4-3-3': [
+        { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+        { id: 2, x: 15, y: 75, role: 'WB', number: 3 },
+        { id: 3, x: 38, y: 75, role: 'CD', number: 4 },
+        { id: 4, x: 62, y: 75, role: 'CD', number: 5 },
+        { id: 5, x: 85, y: 75, role: 'WB', number: 2 },
+        { id: 6, x: 50, y: 60, role: 'DLP', number: 6 },
+        { id: 7, x: 35, y: 45, role: 'BBM', number: 8 },
+        { id: 8, x: 65, y: 45, role: 'AM', number: 10 },
+        { id: 9, x: 15, y: 25, role: 'IW', number: 11 },
+        { id: 10, x: 85, y: 25, role: 'W', number: 7 },
+        { id: 11, x: 50, y: 15, role: 'F9', number: 9 }
+    ],
+    '4-4-2': [
+        { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+        { id: 2, x: 15, y: 75, role: 'WB', number: 3 },
+        { id: 3, x: 38, y: 75, role: 'CD', number: 4 },
+        { id: 4, x: 62, y: 75, role: 'CD', number: 5 },
+        { id: 5, x: 85, y: 75, role: 'WB', number: 2 },
+        { id: 6, x: 15, y: 50, role: 'W', number: 11 },
+        { id: 7, x: 38, y: 50, role: 'CM', number: 8 },
+        { id: 8, x: 62, y: 50, role: 'CM', number: 6 },
+        { id: 9, x: 85, y: 50, role: 'W', number: 7 },
+        { id: 10, x: 35, y: 20, role: 'AF', number: 9 },
+        { id: 11, x: 65, y: 20, role: 'TM', number: 19 }
+    ],
+    '4-2-3-1': [
+        { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+        { id: 2, x: 15, y: 75, role: 'WB', number: 3 },
+        { id: 3, x: 38, y: 75, role: 'CD', number: 4 },
+        { id: 4, x: 62, y: 75, role: 'CD', number: 5 },
+        { id: 5, x: 85, y: 75, role: 'WB', number: 2 },
+        { id: 6, x: 35, y: 60, role: 'DLP', number: 6 },
+        { id: 7, x: 65, y: 60, role: 'BBM', number: 8 },
+        { id: 8, x: 50, y: 40, role: 'AM', number: 10 },
+        { id: 9, x: 15, y: 40, role: 'IW', number: 11 },
+        { id: 10, x: 85, y: 40, role: 'W', number: 7 },
+        { id: 11, x: 50, y: 15, role: 'AF', number: 9 }
+    ],
+    '5-3-2': [
+        { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+        { id: 2, x: 10, y: 65, role: 'WB', number: 3 },
+        { id: 3, x: 30, y: 75, role: 'CD', number: 4 },
+        { id: 4, x: 50, y: 78, role: 'SW', number: 5 },
+        { id: 5, x: 70, y: 75, role: 'CD', number: 2 },
+        { id: 6, x: 90, y: 65, role: 'WB', number: 12 },
+        { id: 7, x: 35, y: 50, role: 'CM', number: 8 },
+        { id: 8, x: 50, y: 50, role: 'CM', number: 6 },
+        { id: 9, x: 65, y: 50, role: 'CM', number: 10 },
+        { id: 10, x: 35, y: 20, role: 'AF', number: 9 },
+        { id: 11, x: 65, y: 20, role: 'AF', number: 19 }
+    ],
+    '3-5-2': [
+        { id: 1, x: 50, y: 90, role: 'GK', number: 1 },
+        { id: 2, x: 30, y: 75, role: 'CD', number: 4 },
+        { id: 3, x: 50, y: 78, role: 'CD', number: 5 },
+        { id: 4, x: 70, y: 75, role: 'CD', number: 2 },
+        { id: 5, x: 10, y: 50, role: 'W', number: 3 },
+        { id: 6, x: 90, y: 50, role: 'W', number: 7 },
+        { id: 7, x: 35, y: 55, role: 'DLP', number: 6 },
+        { id: 8, x: 65, y: 55, role: 'BBM', number: 8 },
+        { id: 9, x: 50, y: 40, role: 'AM', number: 10 },
+        { id: 10, x: 35, y: 20, role: 'AF', number: 9 },
+        { id: 11, x: 65, y: 20, role: 'TM', number: 19 }
+    ]
+};
+
+window.getFormation = function (name) {
+    // Return deep copy to prevent reference issues
+    return JSON.parse(JSON.stringify(window.TACTICAL_FORMATIONS[name] || window.TACTICAL_FORMATIONS['4-3-3']));
+};
+
+window.applyFormation = function (name) {
+    const formationTemplate = window.getFormation(name); // Deep copy of template
+    const squad = savedSquadData[currentTeam] || []; // Get current squad
+
+    // Merge Squad into Formation
+    // We map the first 11 squad players to the 11 formation slots
+    formationTemplate.forEach((slot, index) => {
+        if (squad[index]) {
+            const player = squad[index];
+            slot.name = player.name; // Sync Name
+            slot.number = player.number || slot.number; // Sync Number
+            slot.playerId = player.id; // Store Reference
+            // slot.role is kept from template default, or could be inferred
+        } else {
+            slot.name = 'Vacante';
+        }
+    });
+
+    tacticsData[currentTeam] = formationTemplate;
+    window.renderTacticsBoard();
+    console.log(`Applied formation ${name} with ${squad.length} players linked.`);
+};
+
+window.renderTacticsBoard = function () {
+    const container = getEl('tacticalPlayersLayer');
+    if (!container) return;
+    container.innerHTML = '';
+
+    // Get Current Team Data
+    let teamTactics = tacticsData[currentTeam];
+
+    // Auto-init if empty using current squad
+    if (!teamTactics || teamTactics.length === 0) {
+        window.applyFormation('4-3-3');
+        teamTactics = tacticsData[currentTeam];
+    }
+
+    teamTactics.forEach(p => {
+        const el = document.createElement('div');
+        el.className = `tactical-player ${p.role ? 'has-role' : ''}`;
+        el.style.left = `${p.x}%`;
+        el.style.top = `${p.y}%`;
+        el.dataset.id = p.id;
+
+        // Find Icon
+        const roleDef = FC_ROLES.find(r => r.code === p.role) || { icon: 'ph-circle', name: '' };
+
+        // Format Name (First word or Initial. Lastname)
+        let displayName = p.name || '';
+        if (displayName.includes(' ')) {
+            const parts = displayName.split(' ');
+            displayName = parts[0][0] + '. ' + parts[parts.length - 1];
+        }
+        if (displayName.length > 10) displayName = displayName.substring(0, 8) + '..';
+
+        el.innerHTML = `
                 <div class="tp-ring">
                     <span style="font-size:16px;">${p.number}</span>
                     <div class="tp-role-icon"><i class="ph-bold ${roleDef.icon}"></i></div>
@@ -4374,545 +4420,545 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
             `;
 
-            // Drag Events
-            el.onmousedown = (e) => startDrag(e, el, p);
-            el.ontouchstart = (e) => startDrag(e, el, p);
+        // Drag Events
+        el.onmousedown = (e) => startDrag(e, el, p);
+        el.ontouchstart = (e) => startDrag(e, el, p);
 
-            // Click for Menu
-            el.onclick = (e) => {
-                if (window.didDrag) return;
-                openRoleMenu(p, el);
-            };
+        // Click for Menu
+        el.onclick = (e) => {
+            if (window.didDrag) return;
+            openRoleMenu(p, el);
+        };
 
-            container.appendChild(el);
-        });
-    };
+        container.appendChild(el);
+    });
+};
 
-    let activeDrag = null;
-    let dragData = null;
+let activeDrag = null;
+let dragData = null;
+window.didDrag = false;
+
+function startDrag(e, el, data) {
+    if (e.target.closest('.role-menu')) return; // Ignore if menu
+
+    e.preventDefault(); // Prevent scroll/selection
     window.didDrag = false;
+    activeDrag = el;
+    dragData = data;
 
-    function startDrag(e, el, data) {
-        if (e.target.closest('.role-menu')) return; // Ignore if menu
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
-        e.preventDefault(); // Prevent scroll/selection
-        window.didDrag = false;
-        activeDrag = el;
-        dragData = data;
+    // Calculate offset (cursor vs element center)
+    const rect = el.getBoundingClientRect();
+    window.dragOffset = {
+        x: clientX - rect.left - (rect.width / 2),
+        y: clientY - rect.top - (rect.height / 2)
+    };
 
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const startX = clientX;
+    const startY = clientY;
 
-        // Calculate offset (cursor vs element center)
-        const rect = el.getBoundingClientRect();
-        window.dragOffset = {
-            x: clientX - rect.left - (rect.width / 2),
-            y: clientY - rect.top - (rect.height / 2)
-        };
+    const onMove = (em) => {
+        if (!activeDrag) return;
+        const cx = em.touches ? em.touches[0].clientX : em.clientX;
+        const cy = em.touches ? em.touches[0].clientY : em.clientY;
 
-        const startX = clientX;
-        const startY = clientY;
+        // Simple Drag Threshold
+        if (Math.abs(cx - startX) > 5 || Math.abs(cy - startY) > 5) window.didDrag = true;
 
-        const onMove = (em) => {
-            if (!activeDrag) return;
-            const cx = em.touches ? em.touches[0].clientX : em.clientX;
-            const cy = em.touches ? em.touches[0].clientY : em.clientY;
+        const pitch = getEl('tacticalPlayersLayer');
+        const pRect = pitch.getBoundingClientRect();
 
-            // Simple Drag Threshold
-            if (Math.abs(cx - startX) > 5 || Math.abs(cy - startY) > 5) window.didDrag = true;
+        // Calculate Percentage (0-100) relative to pitch
+        let newX = ((cx - pRect.left) / pRect.width) * 100;
+        let newY = ((cy - pRect.top) / pRect.height) * 100;
 
-            const pitch = getEl('tacticalPlayersLayer');
-            const pRect = pitch.getBoundingClientRect();
+        // Clamp
+        newX = Math.max(0, Math.min(100, newX));
+        newY = Math.max(0, Math.min(100, newY));
 
-            // Calculate Percentage (0-100) relative to pitch
-            let newX = ((cx - pRect.left) / pRect.width) * 100;
-            let newY = ((cy - pRect.top) / pRect.height) * 100;
+        activeDrag.style.left = `${newX}%`;
+        activeDrag.style.top = `${newY}%`;
 
-            // Clamp
-            newX = Math.max(0, Math.min(100, newX));
-            newY = Math.max(0, Math.min(100, newY));
+        // Update Data Live (Optimistic)
+        dragData.x = newX;
+        dragData.y = newY;
+    };
 
-            activeDrag.style.left = `${newX}%`;
-            activeDrag.style.top = `${newY}%`;
+    const onUp = async () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('touchend', onUp);
+        activeDrag = null;
 
-            // Update Data Live (Optimistic)
-            dragData.x = newX;
-            dragData.y = newY;
-        };
-
-        const onUp = async () => {
-            document.removeEventListener('mousemove', onMove);
-            document.removeEventListener('mouseup', onUp);
-            document.removeEventListener('touchmove', onMove);
-            document.removeEventListener('touchend', onUp);
-            activeDrag = null;
-
-            // Broadcast live position update (admin only)
-            if (window.isAdminCheck && window.isAdminCheck() && dragData) {
-                // Try Supabase Realtime first (instant)
-                if (window.broadcastTacticsUpdate) {
-                    await window.broadcastTacticsUpdate();
-                }
-
-                // Also save to API for persistence
-                try {
-                    await fetch('/api/live-tactics', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            team: currentTeam,
-                            positions: tacticsData[currentTeam]
-                        })
-                    });
-                    console.log('Live tactics saved to API');
-                } catch (err) {
-                    console.warn('Could not save live tactics:', err);
-                }
+        // Broadcast live position update (admin only)
+        if (window.isAdminCheck && window.isAdminCheck() && dragData) {
+            // Try Supabase Realtime first (instant)
+            if (window.broadcastTacticsUpdate) {
+                await window.broadcastTacticsUpdate();
             }
 
-            dragData = null;
-        };
-
-        document.addEventListener('mousemove', onMove);
-        document.addEventListener('mouseup', onUp);
-        document.addEventListener('touchmove', onMove, { passive: false });
-        document.addEventListener('touchend', onUp);
-    }
-
-    // --- LIVE TACTICS POLLING (for non-admins) ---
-    let liveTacticsInterval = null;
-
-    window.startLiveTacticsPolling = function () {
-        // Only poll if NOT admin (admins are broadcasters)
-        if (window.isAdminCheck && window.isAdminCheck()) {
-            console.log('Admin mode: not polling, broadcasting instead');
-            return;
-        }
-
-        // Start polling for live tactics updates
-        if (liveTacticsInterval) clearInterval(liveTacticsInterval);
-
-        liveTacticsInterval = setInterval(async () => {
+            // Also save to API for persistence
             try {
-                const res = await fetch(`/api/live-tactics?team=${currentTeam}`);
-                const data = await res.json();
-
-                if (data.positions && data.positions.length > 0) {
-                    tacticsData[currentTeam] = data.positions;
-                    window.renderTacticsBoard();
-                }
+                await fetch('/api/live-tactics', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        team: currentTeam,
+                        positions: tacticsData[currentTeam]
+                    })
+                });
+                console.log('Live tactics saved to API');
             } catch (err) {
-                // Silent fail - network issues should not spam console
+                console.warn('Could not save live tactics:', err);
             }
-        }, 1000); // Poll every 1 second
-
-        console.log('📡 Live tactics polling started');
-    };
-
-    window.stopLiveTacticsPolling = function () {
-        if (liveTacticsInterval) {
-            clearInterval(liveTacticsInterval);
-            liveTacticsInterval = null;
-            console.log('📡 Live tactics polling stopped');
         }
+
+        dragData = null;
     };
 
-    function openRoleMenu(playerData, el) {
-        const menu = getEl('roleSelectorMenu');
-        const list = getEl('roleOptionsList');
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onUp);
+}
 
-        // Populate
-        list.innerHTML = '';
-        FC_ROLES.forEach(role => {
-            const btn = document.createElement('button');
-            btn.className = `role-btn ${playerData.role === role.code ? 'active' : ''}`;
-            btn.innerHTML = `<span>${role.name}</span> <span style="opacity:0.6; font-size:10px;">${role.code}</span>`;
-            btn.onclick = () => {
-                playerData.role = role.code;
-                window.renderTacticsBoard(); // Re-render to update icon
-                menu.classList.add('hidden');
-            };
-            list.appendChild(btn);
-        });
+// --- LIVE TACTICS POLLING (for non-admins) ---
+let liveTacticsInterval = null;
 
-        // Position Menu near player
-        // Simple strategy: Center of screen or fixed offset? 
-        // Let's use absolute positioning relative to view container
-        const rect = el.getBoundingClientRect();
-        const viewRect = getEl('tacticasView').getBoundingClientRect();
-
-        // Calculate relative position
-        let top = rect.bottom - viewRect.top + 10;
-        let left = rect.left - viewRect.left - 80; // slightly centered
-
-        // Bounds Check
-        if (left < 10) left = 10;
-        if (left + 200 > viewRect.width) left = viewRect.width - 210;
-
-        menu.style.top = `${top}px`;
-        menu.style.left = `${left}px`;
-        menu.classList.remove('hidden');
+window.startLiveTacticsPolling = function () {
+    // Only poll if NOT admin (admins are broadcasters)
+    if (window.isAdminCheck && window.isAdminCheck()) {
+        console.log('Admin mode: not polling, broadcasting instead');
+        return;
     }
 
-    // --- TACTICS LIBRARY LOGIC ---
-    let tacticsLibrary = [];
+    // Start polling for live tactics updates
+    if (liveTacticsInterval) clearInterval(liveTacticsInterval);
 
-    window.renderLibrary = function () {
-        const list = getEl('tacticsLibraryList');
-        if (!list) return;
-        list.innerHTML = '';
+    liveTacticsInterval = setInterval(async () => {
+        try {
+            const res = await fetch(`/api/live-tactics?team=${currentTeam}`);
+            const data = await res.json();
 
-        if (tacticsLibrary.length === 0) {
-            list.innerHTML = '<div class="empty-msg">No hay jugadas guardadas</div>';
-            return;
+            if (data.positions && data.positions.length > 0) {
+                tacticsData[currentTeam] = data.positions;
+                window.renderTacticsBoard();
+            }
+        } catch (err) {
+            // Silent fail - network issues should not spam console
         }
+    }, 1000); // Poll every 1 second
 
-        tacticsLibrary.forEach((play, idx) => {
-            const item = document.createElement('div');
-            item.className = 'library-item';
-            item.innerHTML = `
+    console.log('📡 Live tactics polling started');
+};
+
+window.stopLiveTacticsPolling = function () {
+    if (liveTacticsInterval) {
+        clearInterval(liveTacticsInterval);
+        liveTacticsInterval = null;
+        console.log('📡 Live tactics polling stopped');
+    }
+};
+
+function openRoleMenu(playerData, el) {
+    const menu = getEl('roleSelectorMenu');
+    const list = getEl('roleOptionsList');
+
+    // Populate
+    list.innerHTML = '';
+    FC_ROLES.forEach(role => {
+        const btn = document.createElement('button');
+        btn.className = `role-btn ${playerData.role === role.code ? 'active' : ''}`;
+        btn.innerHTML = `<span>${role.name}</span> <span style="opacity:0.6; font-size:10px;">${role.code}</span>`;
+        btn.onclick = () => {
+            playerData.role = role.code;
+            window.renderTacticsBoard(); // Re-render to update icon
+            menu.classList.add('hidden');
+        };
+        list.appendChild(btn);
+    });
+
+    // Position Menu near player
+    // Simple strategy: Center of screen or fixed offset? 
+    // Let's use absolute positioning relative to view container
+    const rect = el.getBoundingClientRect();
+    const viewRect = getEl('tacticasView').getBoundingClientRect();
+
+    // Calculate relative position
+    let top = rect.bottom - viewRect.top + 10;
+    let left = rect.left - viewRect.left - 80; // slightly centered
+
+    // Bounds Check
+    if (left < 10) left = 10;
+    if (left + 200 > viewRect.width) left = viewRect.width - 210;
+
+    menu.style.top = `${top}px`;
+    menu.style.left = `${left}px`;
+    menu.classList.remove('hidden');
+}
+
+// --- TACTICS LIBRARY LOGIC ---
+let tacticsLibrary = [];
+
+window.renderLibrary = function () {
+    const list = getEl('tacticsLibraryList');
+    if (!list) return;
+    list.innerHTML = '';
+
+    if (tacticsLibrary.length === 0) {
+        list.innerHTML = '<div class="empty-msg">No hay jugadas guardadas</div>';
+        return;
+    }
+
+    tacticsLibrary.forEach((play, idx) => {
+        const item = document.createElement('div');
+        item.className = 'library-item';
+        item.innerHTML = `
                 <div style="display:flex; flex-direction:column;">
                     <span>${play.name}</span>
                     <small style="font-size:10px; color:#888;">${play.date}</small>
                 </div>
                 <button class="delete-btn" onclick="event.stopPropagation(); window.deletePlay(${idx})"><i class="ph-bold ph-trash"></i></button>
             `;
-            item.onclick = () => {
-                if (confirm(`¿Cargar jugada "${play.name}"?`)) {
-                    tacticsData[currentTeam] = JSON.parse(JSON.stringify(play.data)); // Deep copy restore
-                    window.renderTacticsBoard();
-                }
-            };
-            list.appendChild(item);
-        });
-    };
+        item.onclick = () => {
+            if (confirm(`¿Cargar jugada "${play.name}"?`)) {
+                tacticsData[currentTeam] = JSON.parse(JSON.stringify(play.data)); // Deep copy restore
+                window.renderTacticsBoard();
+            }
+        };
+        list.appendChild(item);
+    });
+};
 
-    window.deletePlay = async function (idx) {
-        if (confirm('¿Eliminar esta jugada?')) {
-            tacticsLibrary.splice(idx, 1);
-            await saveData();
+window.deletePlay = async function (idx) {
+    if (confirm('¿Eliminar esta jugada?')) {
+        tacticsLibrary.splice(idx, 1);
+        await saveData();
+        window.renderLibrary();
+    }
+};
+
+if (getEl('toggleLibraryBtn')) {
+    getEl('toggleLibraryBtn').onclick = () => {
+        const panel = getEl('tacticsLibraryPanel');
+        panel.classList.toggle('hidden');
+        if (!panel.classList.contains('hidden')) {
             window.renderLibrary();
         }
     };
+}
 
-    if (getEl('toggleLibraryBtn')) {
-        getEl('toggleLibraryBtn').onclick = () => {
-            const panel = getEl('tacticsLibraryPanel');
-            panel.classList.toggle('hidden');
-            if (!panel.classList.contains('hidden')) {
-                window.renderLibrary();
-            }
-        };
-    }
+// Prevent clicks inside the panel from closing it
+if (getEl('tacticsLibraryPanel')) {
+    getEl('tacticsLibraryPanel').onclick = (e) => {
+        e.stopPropagation();
+    };
+}
 
-    // Prevent clicks inside the panel from closing it
-    if (getEl('tacticsLibraryPanel')) {
-        getEl('tacticsLibraryPanel').onclick = (e) => {
-            e.stopPropagation();
-        };
-    }
+if (getEl('closeLibraryBtn')) {
+    getEl('closeLibraryBtn').onclick = () => getEl('tacticsLibraryPanel').classList.add('hidden');
+}
 
-    if (getEl('closeLibraryBtn')) {
-        getEl('closeLibraryBtn').onclick = () => getEl('tacticsLibraryPanel').classList.add('hidden');
-    }
+// --- DRAGGABLE LIBRARY PANEL (ADMIN ONLY) ---
+const libraryPanel = getEl('tacticsLibraryPanel');
+if (libraryPanel) {
+    let isDragging = false;
+    let dragOffsetX = 0;
+    let dragOffsetY = 0;
 
-    // --- DRAGGABLE LIBRARY PANEL (ADMIN ONLY) ---
-    const libraryPanel = getEl('tacticsLibraryPanel');
-    if (libraryPanel) {
-        let isDragging = false;
-        let dragOffsetX = 0;
-        let dragOffsetY = 0;
+    const onDragStart = (e) => {
+        // Only allow admins to drag
+        if (!window.isAdminCheck || !window.isAdminCheck()) return;
 
-        const onDragStart = (e) => {
-            // Only allow admins to drag
-            if (!window.isAdminCheck || !window.isAdminCheck()) return;
+        // Only start drag from the header (h4)
+        if (!e.target.closest('h4')) return;
 
-            // Only start drag from the header (h4)
-            if (!e.target.closest('h4')) return;
+        // Now we know we're dragging, prevent default
+        e.preventDefault();
+        e.stopPropagation();
 
-            // Now we know we're dragging, prevent default
-            e.preventDefault();
-            e.stopPropagation();
+        isDragging = true;
 
-            isDragging = true;
+        // Get the parent container for relative positioning
+        const parentRect = libraryPanel.parentElement.getBoundingClientRect();
+        const panelRect = libraryPanel.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
-            // Get the parent container for relative positioning
-            const parentRect = libraryPanel.parentElement.getBoundingClientRect();
-            const panelRect = libraryPanel.getBoundingClientRect();
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-            // Convert current position to left/top if using right positioning
-            if (!libraryPanel.style.left || libraryPanel.style.left === 'auto') {
-                libraryPanel.style.left = (panelRect.left - parentRect.left) + 'px';
-                libraryPanel.style.right = 'auto';
-            }
-            if (!libraryPanel.style.top || libraryPanel.style.top === 'auto') {
-                libraryPanel.style.top = (panelRect.top - parentRect.top) + 'px';
-            }
-
-            dragOffsetX = clientX - panelRect.left;
-            dragOffsetY = clientY - panelRect.top;
-
-            libraryPanel.style.cursor = 'grabbing';
-            libraryPanel.classList.add('is-dragging');
-        };
-
-        const onDragMove = (e) => {
-            if (!isDragging) return;
-            e.preventDefault();
-
-            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-
-            // Get the parent container for relative positioning
-            const parentRect = libraryPanel.parentElement.getBoundingClientRect();
-
-            // Calculate new position relative to parent
-            let newLeft = clientX - parentRect.left - dragOffsetX;
-            let newTop = clientY - parentRect.top - dragOffsetY;
-
-            // Clamp to keep panel visible
-            newLeft = Math.max(0, Math.min(parentRect.width - 100, newLeft));
-            newTop = Math.max(0, Math.min(parentRect.height - 50, newTop));
-
-            libraryPanel.style.left = newLeft + 'px';
-            libraryPanel.style.top = newTop + 'px';
+        // Convert current position to left/top if using right positioning
+        if (!libraryPanel.style.left || libraryPanel.style.left === 'auto') {
+            libraryPanel.style.left = (panelRect.left - parentRect.left) + 'px';
             libraryPanel.style.right = 'auto';
-        };
-
-        const onDragEnd = () => {
-            if (isDragging) {
-                isDragging = false;
-                libraryPanel.style.cursor = '';
-                libraryPanel.classList.remove('is-dragging');
-            }
-        };
-
-        libraryPanel.addEventListener('mousedown', onDragStart);
-        libraryPanel.addEventListener('touchstart', onDragStart, { passive: false });
-        document.addEventListener('mousemove', onDragMove);
-        document.addEventListener('touchmove', onDragMove, { passive: false });
-        document.addEventListener('mouseup', onDragEnd);
-        document.addEventListener('touchend', onDragEnd);
-
-        // Set cursor style on header for admins
-        const header = libraryPanel.querySelector('h4');
-        if (header) {
-            header.style.cursor = 'grab';
         }
+        if (!libraryPanel.style.top || libraryPanel.style.top === 'auto') {
+            libraryPanel.style.top = (panelRect.top - parentRect.top) + 'px';
+        }
+
+        dragOffsetX = clientX - panelRect.left;
+        dragOffsetY = clientY - panelRect.top;
+
+        libraryPanel.style.cursor = 'grabbing';
+        libraryPanel.classList.add('is-dragging');
+    };
+
+    const onDragMove = (e) => {
+        if (!isDragging) return;
+        e.preventDefault();
+
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+        // Get the parent container for relative positioning
+        const parentRect = libraryPanel.parentElement.getBoundingClientRect();
+
+        // Calculate new position relative to parent
+        let newLeft = clientX - parentRect.left - dragOffsetX;
+        let newTop = clientY - parentRect.top - dragOffsetY;
+
+        // Clamp to keep panel visible
+        newLeft = Math.max(0, Math.min(parentRect.width - 100, newLeft));
+        newTop = Math.max(0, Math.min(parentRect.height - 50, newTop));
+
+        libraryPanel.style.left = newLeft + 'px';
+        libraryPanel.style.top = newTop + 'px';
+        libraryPanel.style.right = 'auto';
+    };
+
+    const onDragEnd = () => {
+        if (isDragging) {
+            isDragging = false;
+            libraryPanel.style.cursor = '';
+            libraryPanel.classList.remove('is-dragging');
+        }
+    };
+
+    libraryPanel.addEventListener('mousedown', onDragStart);
+    libraryPanel.addEventListener('touchstart', onDragStart, { passive: false });
+    document.addEventListener('mousemove', onDragMove);
+    document.addEventListener('touchmove', onDragMove, { passive: false });
+    document.addEventListener('mouseup', onDragEnd);
+    document.addEventListener('touchend', onDragEnd);
+
+    // Set cursor style on header for admins
+    const header = libraryPanel.querySelector('h4');
+    if (header) {
+        header.style.cursor = 'grab';
     }
+}
 
-    if (getEl('saveTacticsBtn')) {
-        getEl('saveTacticsBtn').onclick = async () => {
-            const name = prompt("Nombre de la jugada:");
-            if (!name) return;
+if (getEl('saveTacticsBtn')) {
+    getEl('saveTacticsBtn').onclick = async () => {
+        const name = prompt("Nombre de la jugada:");
+        if (!name) return;
 
-            const tacticObj = {
-                name: name,
-                formation: getEl('tacticalFormationSelect')?.value || 'Libre',
-                tokens: tacticsData[currentTeam] // Current snapshot
-            };
+        const tacticObj = {
+            name: name,
+            formation: getEl('tacticalFormationSelect')?.value || 'Libre',
+            tokens: tacticsData[currentTeam] // Current snapshot
+        };
 
+        try {
+            const res = await fetch('/api/tactics', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    club_id: window.currentClubId,
+                    tactic: tacticObj
+                })
+            });
+
+            if (res.ok) {
+                // Refresh library
+                const tacticsRes = await fetch(`/api/club/${window.currentClubId}/tactics`);
+                if (tacticsRes.ok) {
+                    const rawTactics = await tacticsRes.json();
+                    // Map database fields to frontend format
+                    window.tacticsLibrary = rawTactics.map(t => ({
+                        id: t.id,
+                        name: t.name,
+                        date: new Date(t.created_at).toLocaleDateString(),
+                        data: t.tokens
+                    }));
+                    window.renderLibrary();
+                    alert('Jugada guardada en Biblioteca.');
+                }
+            } else {
+                alert("Error al guardar táctica");
+            }
+        } catch (e) {
+            console.error(e);
+            alert("Error de red");
+        }
+    };
+}
+
+// Original Formation Logic...
+if (getEl('tacticalFormationSelect')) {
+    getEl('tacticalFormationSelect').onchange = async (e) => {
+        if (confirm('¿Cambiar formación? Se perderán las posiciones actuales.')) {
+            window.applyFormation(e.target.value);
+
+            // Broadcast formation change to Live API
             try {
-                const res = await fetch('/api/tactics', {
+                await fetch('/api/live-tactics', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        club_id: window.currentClubId,
-                        tactic: tacticObj
+                        team: currentTeam,
+                        positions: tacticsData[currentTeam]
                     })
                 });
+            } catch (err) { console.error('Error Syncing Formation:', err); }
 
-                if (res.ok) {
-                    // Refresh library
-                    const tacticsRes = await fetch(`/api/club/${window.currentClubId}/tactics`);
-                    if (tacticsRes.ok) {
-                        const rawTactics = await tacticsRes.json();
-                        // Map database fields to frontend format
-                        window.tacticsLibrary = rawTactics.map(t => ({
-                            id: t.id,
-                            name: t.name,
-                            date: new Date(t.created_at).toLocaleDateString(),
-                            data: t.tokens
-                        }));
-                        window.renderLibrary();
-                        alert('Jugada guardada en Biblioteca.');
-                    }
-                } else {
-                    alert("Error al guardar táctica");
-                }
-            } catch (e) {
-                console.error(e);
-                alert("Error de red");
-            }
-        };
-    }
-
-    // Original Formation Logic...
-    if (getEl('tacticalFormationSelect')) {
-        getEl('tacticalFormationSelect').onchange = async (e) => {
-            if (confirm('¿Cambiar formación? Se perderán las posiciones actuales.')) {
-                window.applyFormation(e.target.value);
-
-                // Broadcast formation change to Live API
-                try {
-                    await fetch('/api/live-tactics', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            team: currentTeam,
-                            positions: tacticsData[currentTeam]
-                        })
-                    });
-                } catch (err) { console.error('Error Syncing Formation:', err); }
-
-            } else {
-                e.target.value = '4-3-3';
-            }
-        };
-    }
-
-    if (getEl('resetTacticsBtn')) {
-        getEl('resetTacticsBtn').onclick = async () => {
-            if (confirm('¿Reiniciar a la formación por defecto (4-3-3)?')) {
-                window.applyFormation('4-3-3');
-                if (getEl('tacticalFormationSelect')) getEl('tacticalFormationSelect').value = '4-3-3';
-                await saveData(); // Save the reset to persist on reload
-
-                // Broadcast reset to Live API so other users see it instantly
-                try {
-                    await fetch('/api/live-tactics', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            team: currentTeam,
-                            positions: tacticsData[currentTeam]
-                        })
-                    });
-                } catch (e) { console.error('Error Syncing Reset:', e); }
-            }
-        };
-    }
-
-    // Load State Extension
-    // Need to hook into existing loadState to read library
-    // Since loadState is defined earlier, we must rely on 'data' being global or accessible?
-    // Actually, I need to update loadState function to read tacticsLib.
-    // I can do this by handling it in the initial sync block or creating a restore helper.
-    // For now, let's assume 'data' contains it.
-    // I will modify loadState in previous chunk logic if possible, or just add a global init.
-    // Wait, loadState calls 'checkAndInitTactic'.
-    // Let's modify the loadState logic via a separate tool or assume it loads into a global config.
-    // Actually, 'tacticsLibrary' needs to be populated from 'savedData'.
-    // I will write a small init shim here.
-
-
-    // --- STICKER ALBUM LOGIC ---
-    // NOTE: window.stickersDB is populated by loadStateSaaS from server data.
-    // We define defaultStickers as a fallback, but always read from window.stickersDB.
-    const defaultStickers = [
-        { id: "s_001", name: "Escudo Club", type: "Special", rarity: "holographic", image: "https://placehold.co/300x400/FFD700/000000?text=ESCUDO", number: 1, section: "CD Real Sport" },
-        { id: "s_002", name: "Estadio", type: "Special", rarity: "gold", image: "https://placehold.co/300x400/008000/FFFFFF?text=ESTADIO", number: 2, section: "CD Real Sport" },
-        { id: "p_001", name: "Capitán", type: "Player", rarity: "gold", image: "https://placehold.co/300x400/0000FF/FFFFFF?text=CAPITAN", number: 3, section: "CD Real Sport" },
-        { id: "p_002", name: "Portero Top", type: "Player", rarity: "silver", image: "https://placehold.co/300x400/808080/FFFFFF?text=GK", number: 4, section: "CD Real Sport" },
-        { id: "p_003", name: "Goleador", type: "Player", rarity: "holographic", image: "https://placehold.co/300x400/FF00FF/FFFFFF?text=GOLEADOR", number: 5, section: "CD Real Sport" },
-        { id: "p_004", name: "Defensa Muro", type: "Player", rarity: "bronze", image: "https://placehold.co/300x400/A52A2A/FFFFFF?text=DEF", number: 6, section: "CD Real Sport" },
-        { id: "m_001", name: "Gol del Ascenso", type: "Moment", rarity: "holographic", image: "https://placehold.co/300x400/000/fff?text=MOMENTO", number: 7, section: "Momentos" },
-        { id: "m_002", name: "Paradón Final", type: "Moment", rarity: "gold", image: "https://placehold.co/300x400/000/fff?text=PARADON", number: 8, section: "Momentos" }
-    ];
-
-    // Helper function to get stickers - always returns fresh data from window.stickersDB
-    // Note: We only initialize with defaults if stickersDB doesn't exist at all (undefined)
-    // An empty array means all stickers were deleted intentionally
-    function getStickersDB() {
-        if (window.stickersDB === undefined) {
-            window.stickersDB = defaultStickers;
-        }
-        return window.stickersDB || [];
-    }
-
-    // -- Functions --
-    window.initAlbum = (targetUser = null) => {
-        const albumGrid = getEl('mainTeamGrid');
-        const momentsGrid = getEl('momentsGrid');
-        if (!albumGrid || !momentsGrid) return;
-
-        // Determine which user's album to show
-        const albumOwner = targetUser || window.viewingAlbumUser || currentUser;
-        window.viewingAlbumUser = albumOwner; // Store for persistence
-
-        // Show "back to profile" button if viewing someone else's
-        const backBtn = getEl('albumBackBtn');
-        if (backBtn) {
-            if (albumOwner && albumOwner !== currentUser) {
-                backBtn.style.display = 'flex';
-                backBtn.onclick = () => {
-                    window.viewingAlbumUser = null;
-                    if (window.viewPlayerProfile) window.viewPlayerProfile(albumOwner);
-                    else window.switchView('perfil');
-                };
-            } else {
-                backBtn.style.display = 'none';
-            }
-        }
-
-        // Update header/title if elements exist
-        const albumTitle = getEl('albumOwnerTitle');
-        if (albumTitle) {
-            albumTitle.textContent = (albumOwner === currentUser) ? 'Mi Álbum' : `Álbum de ${albumOwner}`;
-        }
-
-        // Hide personal actions for visitors
-        const openPackBtn = getEl('openPackBtn');
-        const coinContainer = getEl('coinDisplayContainer');
-        if (albumOwner && albumOwner !== currentUser) {
-            if (openPackBtn) openPackBtn.style.display = 'none';
-            if (coinContainer) coinContainer.style.display = 'none';
         } else {
-            if (openPackBtn) openPackBtn.style.display = '';
-            if (coinContainer) coinContainer.style.display = '';
-            window.updateCoinDisplay();
+            e.target.value = '4-3-3';
         }
+    };
+}
 
-        // Ensure collections object exists in global data
-        if (!window.savedData) window.savedData = {};
-        if (!window.savedData.collections) window.savedData.collections = {};
+if (getEl('resetTacticsBtn')) {
+    getEl('resetTacticsBtn').onclick = async () => {
+        if (confirm('¿Reiniciar a la formación por defecto (4-3-3)?')) {
+            window.applyFormation('4-3-3');
+            if (getEl('tacticalFormationSelect')) getEl('tacticalFormationSelect').value = '4-3-3';
+            await saveData(); // Save the reset to persist on reload
 
-        const albumUser = albumOwner;
-        let myCollection = window.savedData.collections[albumUser] || {};
+            // Broadcast reset to Live API so other users see it instantly
+            try {
+                await fetch('/api/live-tactics', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        team: currentTeam,
+                        positions: tacticsData[currentTeam]
+                    })
+                });
+            } catch (e) { console.error('Error Syncing Reset:', e); }
+        }
+    };
+}
 
-        // Admin Override: If admin, they virtually "own" everything for distribution purposes or viewing?
-        // "Administradores tienen todos los cromos y pueden repartir"
-        // Let's make Admins see quantity 1 for all if not in their collection, or just special UI
-        const isAdmin = window.isAdminCheck();
+// Load State Extension
+// Need to hook into existing loadState to read library
+// Since loadState is defined earlier, we must rely on 'data' being global or accessible?
+// Actually, I need to update loadState function to read tacticsLib.
+// I can do this by handling it in the initial sync block or creating a restore helper.
+// For now, let's assume 'data' contains it.
+// I will modify loadState in previous chunk logic if possible, or just add a global init.
+// Wait, loadState calls 'checkAndInitTactic'.
+// Let's modify the loadState logic via a separate tool or assume it loads into a global config.
+// Actually, 'tacticsLibrary' needs to be populated from 'savedData'.
+// I will write a small init shim here.
 
-        albumGrid.innerHTML = '';
-        momentsGrid.innerHTML = '';
 
-        let totalStickers = getStickersDB().length;
-        let ownedCount = 0;
-        let duplicatesCount = 0;
+// --- STICKER ALBUM LOGIC ---
+// NOTE: window.stickersDB is populated by loadStateSaaS from server data.
+// We define defaultStickers as a fallback, but always read from window.stickersDB.
+const defaultStickers = [
+    { id: "s_001", name: "Escudo Club", type: "Special", rarity: "holographic", image: "https://placehold.co/300x400/FFD700/000000?text=ESCUDO", number: 1, section: "CD Real Sport" },
+    { id: "s_002", name: "Estadio", type: "Special", rarity: "gold", image: "https://placehold.co/300x400/008000/FFFFFF?text=ESTADIO", number: 2, section: "CD Real Sport" },
+    { id: "p_001", name: "Capitán", type: "Player", rarity: "gold", image: "https://placehold.co/300x400/0000FF/FFFFFF?text=CAPITAN", number: 3, section: "CD Real Sport" },
+    { id: "p_002", name: "Portero Top", type: "Player", rarity: "silver", image: "https://placehold.co/300x400/808080/FFFFFF?text=GK", number: 4, section: "CD Real Sport" },
+    { id: "p_003", name: "Goleador", type: "Player", rarity: "holographic", image: "https://placehold.co/300x400/FF00FF/FFFFFF?text=GOLEADOR", number: 5, section: "CD Real Sport" },
+    { id: "p_004", name: "Defensa Muro", type: "Player", rarity: "bronze", image: "https://placehold.co/300x400/A52A2A/FFFFFF?text=DEF", number: 6, section: "CD Real Sport" },
+    { id: "m_001", name: "Gol del Ascenso", type: "Moment", rarity: "holographic", image: "https://placehold.co/300x400/000/fff?text=MOMENTO", number: 7, section: "Momentos" },
+    { id: "m_002", name: "Paradón Final", type: "Moment", rarity: "gold", image: "https://placehold.co/300x400/000/fff?text=PARADON", number: 8, section: "Momentos" }
+];
 
-        getStickersDB().forEach(sticker => {
-            let count = myCollection[sticker.id] || 0;
+// Helper function to get stickers - always returns fresh data from window.stickersDB
+// Note: We only initialize with defaults if stickersDB doesn't exist at all (undefined)
+// An empty array means all stickers were deleted intentionally
+function getStickersDB() {
+    if (window.stickersDB === undefined) {
+        window.stickersDB = defaultStickers;
+    }
+    return window.stickersDB || [];
+}
 
-            // Admin "God Mode": Visually possess all for interface consistency, but track real count for stats?
-            // Actually, better to just let Admin see everything unlocked.
-            const isUnlocked = count > 0 || isAdmin;
+// -- Functions --
+window.initAlbum = (targetUser = null) => {
+    const albumGrid = getEl('mainTeamGrid');
+    const momentsGrid = getEl('momentsGrid');
+    if (!albumGrid || !momentsGrid) return;
 
-            if (count > 0) ownedCount++;
-            if (count > 1) duplicatesCount += (count - 1);
+    // Determine which user's album to show
+    const albumOwner = targetUser || window.viewingAlbumUser || currentUser;
+    window.viewingAlbumUser = albumOwner; // Store for persistence
 
-            const slot = document.createElement('div');
-            // If Admin, show as 'holographic' or base rarity to look nice, even if count 0
-            const rarityClass = isUnlocked ? sticker.rarity : 'empty';
-            slot.className = `sticker-slot ${rarityClass} ${sticker.rarity}`;
-            slot.dataset.number = sticker.number;
+    // Show "back to profile" button if viewing someone else's
+    const backBtn = getEl('albumBackBtn');
+    if (backBtn) {
+        if (albumOwner && albumOwner !== currentUser) {
+            backBtn.style.display = 'flex';
+            backBtn.onclick = () => {
+                window.viewingAlbumUser = null;
+                if (window.viewPlayerProfile) window.viewPlayerProfile(albumOwner);
+                else window.switchView('perfil');
+            };
+        } else {
+            backBtn.style.display = 'none';
+        }
+    }
 
-            if (isUnlocked) {
-                // Render Sticker with lazy loading
-                slot.innerHTML = `
+    // Update header/title if elements exist
+    const albumTitle = getEl('albumOwnerTitle');
+    if (albumTitle) {
+        albumTitle.textContent = (albumOwner === currentUser) ? 'Mi Álbum' : `Álbum de ${albumOwner}`;
+    }
+
+    // Hide personal actions for visitors
+    const openPackBtn = getEl('openPackBtn');
+    const coinContainer = getEl('coinDisplayContainer');
+    if (albumOwner && albumOwner !== currentUser) {
+        if (openPackBtn) openPackBtn.style.display = 'none';
+        if (coinContainer) coinContainer.style.display = 'none';
+    } else {
+        if (openPackBtn) openPackBtn.style.display = '';
+        if (coinContainer) coinContainer.style.display = '';
+        window.updateCoinDisplay();
+    }
+
+    // Ensure collections object exists in global data
+    if (!window.savedData) window.savedData = {};
+    if (!window.savedData.collections) window.savedData.collections = {};
+
+    const albumUser = albumOwner;
+    let myCollection = window.savedData.collections[albumUser] || {};
+
+    // Admin Override: If admin, they virtually "own" everything for distribution purposes or viewing?
+    // "Administradores tienen todos los cromos y pueden repartir"
+    // Let's make Admins see quantity 1 for all if not in their collection, or just special UI
+    const isAdmin = window.isAdminCheck();
+
+    albumGrid.innerHTML = '';
+    momentsGrid.innerHTML = '';
+
+    let totalStickers = getStickersDB().length;
+    let ownedCount = 0;
+    let duplicatesCount = 0;
+
+    getStickersDB().forEach(sticker => {
+        let count = myCollection[sticker.id] || 0;
+
+        // Admin "God Mode": Visually possess all for interface consistency, but track real count for stats?
+        // Actually, better to just let Admin see everything unlocked.
+        const isUnlocked = count > 0 || isAdmin;
+
+        if (count > 0) ownedCount++;
+        if (count > 1) duplicatesCount += (count - 1);
+
+        const slot = document.createElement('div');
+        // If Admin, show as 'holographic' or base rarity to look nice, even if count 0
+        const rarityClass = isUnlocked ? sticker.rarity : 'empty';
+        slot.className = `sticker-slot ${rarityClass} ${sticker.rarity}`;
+        slot.dataset.number = sticker.number;
+
+        if (isUnlocked) {
+            // Render Sticker with lazy loading
+            slot.innerHTML = `
                     <img src="${sticker.image}" 
                          class="sticker-img" 
                          alt="${sticker.name}" 
@@ -4925,86 +4971,86 @@ document.addEventListener('DOMContentLoaded', async () => {
                     ${count > 1 ? `<div class="sticker-count">+${count - 1}</div>` : ''}
                 `;
 
-                // Add Click-to-Zoom
-                slot.style.cursor = 'pointer';
-                slot.onclick = () => window.openZoomModal(sticker);
+            // Add Click-to-Zoom
+            slot.style.cursor = 'pointer';
+            slot.onclick = () => window.openZoomModal(sticker);
 
-            } else {
-                // Render Silhouette (no image needed)
-                slot.innerHTML = `
+        } else {
+            // Render Silhouette (no image needed)
+            slot.innerHTML = `
                     <div style="font-size:3rem; opacity:0.1; font-weight:bold;">${sticker.number}</div>
                 `;
-            }
+        }
 
-            // Admin Edit Button
-            if (window.isAdminCheck()) {
-                const editBtn = document.createElement('button');
-                editBtn.className = 'action-btn secondary small';
-                editBtn.innerHTML = '<i class="ph-bold ph-pencil-simple"></i>';
-                editBtn.style.cssText = 'position:absolute; top:2px; right:2px; z-index:10; padding:2px; width:20px; height:20px; min-width:unset;';
-                editBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    window.editSticker(sticker.id);
-                };
-                slot.appendChild(editBtn);
+        // Admin Edit Button
+        if (window.isAdminCheck()) {
+            const editBtn = document.createElement('button');
+            editBtn.className = 'action-btn secondary small';
+            editBtn.innerHTML = '<i class="ph-bold ph-pencil-simple"></i>';
+            editBtn.style.cssText = 'position:absolute; top:2px; right:2px; z-index:10; padding:2px; width:20px; height:20px; min-width:unset;';
+            editBtn.onclick = (e) => {
+                e.stopPropagation();
+                window.editSticker(sticker.id);
+            };
+            slot.appendChild(editBtn);
 
-                // Admin DELETE Button
-                const deleteBtn = document.createElement('button');
-                deleteBtn.className = 'action-btn secondary small';
-                deleteBtn.innerHTML = '<i class="ph-bold ph-trash"></i>';
-                deleteBtn.style.cssText = 'position:absolute; top:2px; left:2px; z-index:10; padding:2px; width:20px; height:20px; min-width:unset; color:#ff4757;';
-                deleteBtn.title = "Eliminar cromo";
-                deleteBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    window.deleteSticker(sticker.id);
-                };
-                slot.appendChild(deleteBtn);
+            // Admin DELETE Button
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'action-btn secondary small';
+            deleteBtn.innerHTML = '<i class="ph-bold ph-trash"></i>';
+            deleteBtn.style.cssText = 'position:absolute; top:2px; left:2px; z-index:10; padding:2px; width:20px; height:20px; min-width:unset; color:#ff4757;';
+            deleteBtn.title = "Eliminar cromo";
+            deleteBtn.onclick = (e) => {
+                e.stopPropagation();
+                window.deleteSticker(sticker.id);
+            };
+            slot.appendChild(deleteBtn);
 
-                // Admin GIFT Button
-                const giftBtn = document.createElement('button');
-                giftBtn.className = 'action-btn primary small';
-                giftBtn.innerHTML = '<i class="ph-bold ph-gift"></i>';
-                giftBtn.style.cssText = 'position:absolute; bottom:2px; right:2px; z-index:10; padding:2px; width:20px; height:20px; min-width:unset; font-size:12px;';
-                giftBtn.title = "Regalar cromo a jugador";
-                giftBtn.onclick = (e) => {
-                    e.stopPropagation(); // prevent modal opening
-                    window.openGiftModal(sticker);
-                };
-                slot.appendChild(giftBtn);
-            }
+            // Admin GIFT Button
+            const giftBtn = document.createElement('button');
+            giftBtn.className = 'action-btn primary small';
+            giftBtn.innerHTML = '<i class="ph-bold ph-gift"></i>';
+            giftBtn.style.cssText = 'position:absolute; bottom:2px; right:2px; z-index:10; padding:2px; width:20px; height:20px; min-width:unset; font-size:12px;';
+            giftBtn.title = "Regalar cromo a jugador";
+            giftBtn.onclick = (e) => {
+                e.stopPropagation(); // prevent modal opening
+                window.openGiftModal(sticker);
+            };
+            slot.appendChild(giftBtn);
+        }
 
-            if (sticker.section === "Momentos") {
-                momentsGrid.appendChild(slot);
-            } else {
-                albumGrid.appendChild(slot);
-            }
-        });
+        if (sticker.section === "Momentos") {
+            momentsGrid.appendChild(slot);
+        } else {
+            albumGrid.appendChild(slot);
+        }
+    });
 
-        // Update Stats (If Admin, show "Visual Total"?)
-        // If Admin, they see 100% unlocked, so count should reflect that? Or show 0/0?
-        // Let's show real stats for Admin's personal collection, even if they see all unlocked.
+    // Update Stats (If Admin, show "Visual Total"?)
+    // If Admin, they see 100% unlocked, so count should reflect that? Or show 0/0?
+    // Let's show real stats for Admin's personal collection, even if they see all unlocked.
 
-        getEl('albumTotalCount').innerText = `${ownedCount}/${totalStickers}`;
-        getEl('albumProgress').innerText = Math.floor((ownedCount / totalStickers) * 100) + '%';
-        getEl('albumDuplicates').innerText = duplicatesCount;
+    getEl('albumTotalCount').innerText = `${ownedCount}/${totalStickers}`;
+    getEl('albumProgress').innerText = Math.floor((ownedCount / totalStickers) * 100) + '%';
+    getEl('albumDuplicates').innerText = duplicatesCount;
 
-        // Update Sport Coins Display
-        window.updateCoinDisplay();
+    // Update Sport Coins Display
+    window.updateCoinDisplay();
 
-        // Check Daily Pack Availability
-        checkDailyPack();
-        if (window.updateCoinDisplay) window.updateCoinDisplay();
-    };
+    // Check Daily Pack Availability
+    checkDailyPack();
+    if (window.updateCoinDisplay) window.updateCoinDisplay();
+};
 
-    // --- GIFTING LOGIC ---
-    window.openGiftModal = (sticker) => {
-        // Create dynamic modal for user selection if not exists
-        let modal = getEl('giftStickerModal');
-        if (!modal) {
-            modal = document.createElement('div');
-            modal.id = 'giftStickerModal';
-            modal.className = 'modal-overlay hidden';
-            modal.innerHTML = `
+// --- GIFTING LOGIC ---
+window.openGiftModal = (sticker) => {
+    // Create dynamic modal for user selection if not exists
+    let modal = getEl('giftStickerModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'giftStickerModal';
+        modal.className = 'modal-overlay hidden';
+        modal.innerHTML = `
                 <div class="modal-content glass-panel" style="max-width:400px;">
                     <div class="modal-header">
                         <h3><i class="ph-bold ph-gift"></i> Regalar Cromo</h3>
@@ -5021,616 +5067,616 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </div>
                 </div>
             `;
-            document.body.appendChild(modal);
+        document.body.appendChild(modal);
+    }
+
+    getEl('giftStickerImg').src = sticker.image;
+    getEl('giftStickerName').innerText = sticker.name;
+
+    const list = getEl('giftUserList');
+    list.innerHTML = '';
+
+    // Populate with Registered Users
+    // Use local scope 'registeredUsers' if available, or window.savedData.users
+    const users = (typeof registeredUsers !== 'undefined' && registeredUsers.length > 0) ? registeredUsers : (window.savedData && window.savedData.users ? window.savedData.users : []);
+
+    if (users.length === 0) {
+        // Fallback: Try to build from collections keys if users list missing
+        if (window.savedData && window.savedData.collections) {
+            const keys = Object.keys(window.savedData.collections);
+            keys.forEach(k => users.findIndex(u => u.username === k) === -1 && users.push({ username: k }));
         }
 
-        getEl('giftStickerImg').src = sticker.image;
-        getEl('giftStickerName').innerText = sticker.name;
-
-        const list = getEl('giftUserList');
-        list.innerHTML = '';
-
-        // Populate with Registered Users
-        // Use local scope 'registeredUsers' if available, or window.savedData.users
-        const users = (typeof registeredUsers !== 'undefined' && registeredUsers.length > 0) ? registeredUsers : (window.savedData && window.savedData.users ? window.savedData.users : []);
-
-        if (users.length === 0) {
-            // Fallback: Try to build from collections keys if users list missing
-            if (window.savedData && window.savedData.collections) {
-                const keys = Object.keys(window.savedData.collections);
-                keys.forEach(k => users.findIndex(u => u.username === k) === -1 && users.push({ username: k }));
-            }
-
-            // Populate from Squad Data (Main & Academy) as requested
-            if (savedSquadData) {
-                ['main', 'academy'].forEach(team => {
-                    if (savedSquadData[team]) {
-                        savedSquadData[team].forEach(p => {
-                            if (p.name && users.findIndex(u => u.username === p.name) === -1) {
-                                users.push({ username: p.name });
-                            }
-                        });
-                    }
-                });
-            }
+        // Populate from Squad Data (Main & Academy) as requested
+        if (savedSquadData) {
+            ['main', 'academy'].forEach(team => {
+                if (savedSquadData[team]) {
+                    savedSquadData[team].forEach(p => {
+                        if (p.name && users.findIndex(u => u.username === p.name) === -1) {
+                            users.push({ username: p.name });
+                        }
+                    });
+                }
+            });
         }
+    }
 
-        if (users.length === 0) {
-            list.innerHTML = '<p style="text-align:center; opacity:0.5;">No hay usuarios registrados</p>';
-        }
+    if (users.length === 0) {
+        list.innerHTML = '<p style="text-align:center; opacity:0.5;">No hay usuarios registrados</p>';
+    }
 
-        users.forEach(u => {
-            const row = document.createElement('button');
-            row.className = 'library-item'; // reuse style
-            row.style.justifyContent = 'space-between';
-            row.innerHTML = `
+    users.forEach(u => {
+        const row = document.createElement('button');
+        row.className = 'library-item'; // reuse style
+        row.style.justifyContent = 'space-between';
+        row.innerHTML = `
                 <span>${u.username}</span>
                 <i class="ph-bold ph-paper-plane-right"></i>
             `;
-            row.onclick = () => window.sendGift(sticker, u.username);
-            list.appendChild(row);
-        });
+        row.onclick = () => window.sendGift(sticker, u.username);
+        list.appendChild(row);
+    });
 
-        modal.classList.remove('hidden');
-    };
+    modal.classList.remove('hidden');
+};
 
-    window.sendGift = async (sticker, targetUsername) => {
-        if (!confirm(`¿Enviar "${sticker.name}" a ${targetUsername}?`)) return;
+window.sendGift = async (sticker, targetUsername) => {
+    if (!confirm(`¿Enviar "${sticker.name}" a ${targetUsername}?`)) return;
 
-        if (!window.savedData.collections[targetUsername]) {
-            window.savedData.collections[targetUsername] = {};
-        }
-
-        const userCol = window.savedData.collections[targetUsername];
-        userCol[sticker.id] = (userCol[sticker.id] || 0) + 1;
-
-        await saveData();
-        alert(`¡Cromo enviado exitosamente a ${targetUsername}!`);
-        getEl('giftStickerModal').classList.add('hidden');
-    };
-
-    // --- ZOOM LOGIC ---
-    window.openZoomModal = (sticker) => {
-        const modal = getEl('stickerZoomModal');
-        const img = getEl('zoomedStickerImg');
-        const name = getEl('zoomedStickerName');
-        const rarity = getEl('zoomedStickerRarity');
-
-        if (!modal || !img) return;
-
-        img.src = sticker.image;
-        name.innerText = sticker.name;
-        rarity.innerText = sticker.rarity.toUpperCase();
-
-        // Rarity Colors
-        let color = '#fff';
-        if (sticker.rarity === 'bronze') color = '#cd7f32';
-        if (sticker.rarity === 'silver') color = '#c0c0c0';
-        if (sticker.rarity === 'gold') color = '#ffd700';
-        if (sticker.rarity === 'holographic') color = '#00ffff';
-
-        name.style.color = color;
-        img.style.boxShadow = `0 0 50px ${color}80`; // 50% opacity hex
-
-        modal.classList.remove('hidden');
-        setTimeout(() => modal.firstElementChild.style.transform = 'scale(1)', 10);
-    };
-
-    // Close Zoom on background click
-    if (getEl('stickerZoomModal')) {
-        getEl('stickerZoomModal').onclick = (e) => {
-            if (e.target === getEl('stickerZoomModal')) {
-                getEl('stickerZoomModal').firstElementChild.style.transform = 'scale(0.8)';
-                setTimeout(() => getEl('stickerZoomModal').classList.add('hidden'), 200);
-            }
-        };
+    if (!window.savedData.collections[targetUsername]) {
+        window.savedData.collections[targetUsername] = {};
     }
 
+    const userCol = window.savedData.collections[targetUsername];
+    userCol[sticker.id] = (userCol[sticker.id] || 0) + 1;
 
-    // --- ADMIN STICKER LOGIC ---
-    if (getEl('addStickerBtn')) {
-        getEl('addStickerBtn').onclick = () => {
-            // Auto-increment number suggestion before opening
-            const maxNum = getStickersDB().reduce((max, s) => Math.max(max, s.number || 0), 0);
-            window.openNewSticker(); // Opens modal and hides album
-            getEl('stkNumber').value = maxNum + 1;
-        };
-    }
+    await saveData();
+    alert(`¡Cromo enviado exitosamente a ${targetUsername}!`);
+    getEl('giftStickerModal').classList.add('hidden');
+};
 
-    // Image Upload Handler -- NEW
-    if (getEl('stkImageUpload')) {
-        getEl('stkImageUpload').onchange = (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
+// --- ZOOM LOGIC ---
+window.openZoomModal = (sticker) => {
+    const modal = getEl('stickerZoomModal');
+    const img = getEl('zoomedStickerImg');
+    const name = getEl('zoomedStickerName');
+    const rarity = getEl('zoomedStickerRarity');
 
-            if (file.size > 2 * 1024 * 1024) {
-                alert("La imagen es demasiado grande. Máximo 2MB.");
-                return;
-            }
+    if (!modal || !img) return;
 
-            const reader = new FileReader();
-            reader.onload = (re) => {
-                getEl('stkImage').value = re.target.result; // Set Base64 to Input
-                window.previewStickerImg(); // Update Preview
-            };
-            reader.onerror = (err) => alert("Error al leer archivo.");
-            reader.readAsDataURL(file);
-        };
-    }
+    img.src = sticker.image;
+    name.innerText = sticker.name;
+    rarity.innerText = sticker.rarity.toUpperCase();
 
-    // --- STICKER EDITOR OPEN/CLOSE HELPERS (hide album while editing) ---
-    window.openStickerEditor = () => {
-        // Hide album content while editing using the hidden class for consistency
-        const albumContent = getEl('albumView');
-        if (albumContent) albumContent.classList.add('hidden');
-        // Show modal
-        getEl('stickerAdminModal').classList.remove('hidden');
-    };
+    // Rarity Colors
+    let color = '#fff';
+    if (sticker.rarity === 'bronze') color = '#cd7f32';
+    if (sticker.rarity === 'silver') color = '#c0c0c0';
+    if (sticker.rarity === 'gold') color = '#ffd700';
+    if (sticker.rarity === 'holographic') color = '#00ffff';
 
-    window.closeStickerEditor = () => {
-        // Hide modal
-        getEl('stickerAdminModal').classList.add('hidden');
-        // Re-show album view properly (using switchView instead of display manipulation)
-        if (window.switchView) {
-            window.switchView('album');
-        } else {
-            // Fallback: restore album content manually
-            const albumContent = getEl('albumView');
-            if (albumContent) albumContent.classList.remove('hidden');
-        }
-        // Re-render album to show changes
-        window.initAlbum();
-    };
+    name.style.color = color;
+    img.style.boxShadow = `0 0 50px ${color}80`; // 50% opacity hex
 
-    window.openNewSticker = () => {
-        // Reset form for new sticker
-        getEl('stkId').value = '';
-        getEl('stkName').value = '';
-        getEl('stkNumber').value = '';
-        getEl('stkType').value = 'player';
-        getEl('stkRarity').value = 'common';
-        getEl('stkSection').value = 'CD Real Sport';
-        getEl('stkImage').value = '';
-        getEl('deleteStickerBtn').classList.add('hidden');
-        getEl('stkPreview').innerHTML = '<span style="font-size:10px; opacity:0.5;">Preview</span>';
-        window.openStickerEditor(); // Opens modal and hides album
-    };
+    modal.classList.remove('hidden');
+    setTimeout(() => modal.firstElementChild.style.transform = 'scale(1)', 10);
+};
 
-    window.editSticker = (id) => {
-        const s = (window.stickersDB || []).find(st => st.id === id);
-        if (!s) return;
-        getEl('stkId').value = s.id;
-        getEl('stkName').value = s.name;
-        getEl('stkNumber').value = s.number;
-        getEl('stkType').value = s.type;
-        getEl('stkRarity').value = s.rarity;
-        getEl('stkSection').value = s.section || 'CD Real Sport';
-        getEl('stkImage').value = s.image;
-
-        getEl('deleteStickerBtn').classList.remove('hidden');
-        getEl('deleteStickerBtn').onclick = () => window.deleteSticker(s.id); // Bind delete action
-        window.openStickerEditor(); // Opens modal and hides album
-        window.previewStickerImg();
-    };
-
-    window.deleteSticker = async (id) => {
-        if (!confirm("¿Seguro que quieres eliminar este cromo? Esto lo borrará de TODOS los usuarios.")) return;
-
-        try {
-            const res = await fetch(`/api/club/${window.currentClubId}/sticker/${id}`, {
-                method: 'DELETE'
-            });
-
-            if (!res.ok) {
-                const data = await res.json();
-                throw new Error(data.error || 'Error al eliminar');
-            }
-
-            // Update local state to match server
-            if (!window.stickersDB) window.stickersDB = [];
-            window.stickersDB = window.stickersDB.filter(s => s.id !== id);
-
-            // Remove from ALL collections locally
-            if (window.savedData && window.savedData.collections) {
-                Object.keys(window.savedData.collections).forEach(uid => {
-                    if (window.savedData.collections[uid][id]) {
-                        delete window.savedData.collections[uid][id];
-                    }
-                });
-            }
-
-            window.closeStickerEditor();
-            window.initAlbum();
-            window.showToast('Cromo eliminado permanentemente', 'success');
-
-        } catch (err) {
-            console.error('Delete sticker error:', err.message);
-            window.showToast('Error al eliminar el cromo: ' + err.message, 'error');
+// Close Zoom on background click
+if (getEl('stickerZoomModal')) {
+    getEl('stickerZoomModal').onclick = (e) => {
+        if (e.target === getEl('stickerZoomModal')) {
+            getEl('stickerZoomModal').firstElementChild.style.transform = 'scale(0.8)';
+            setTimeout(() => getEl('stickerZoomModal').classList.add('hidden'), 200);
         }
     };
+}
 
-    window.previewStickerImg = () => {
-        const url = getEl('stkImage').value;
-        const div = getEl('stkPreview');
-        if (url) {
-            div.innerHTML = `<img src="${url}" style="height:100px; width:auto;">`;
-        } else {
-            div.innerHTML = '<span style="opacity:0.5; font-size:12px;">Vista Previa</span>';
-        }
+
+// --- ADMIN STICKER LOGIC ---
+if (getEl('addStickerBtn')) {
+    getEl('addStickerBtn').onclick = () => {
+        // Auto-increment number suggestion before opening
+        const maxNum = getStickersDB().reduce((max, s) => Math.max(max, s.number || 0), 0);
+        window.openNewSticker(); // Opens modal and hides album
+        getEl('stkNumber').value = maxNum + 1;
     };
+}
 
-    // Save sticker (create or update)
-    window.saveSticker = async () => {
-        const id = getEl('stkId').value;
-        const name = getEl('stkName').value.trim();
-        const number = parseInt(getEl('stkNumber').value) || 0;
-        const type = getEl('stkType').value;
-        const rarity = getEl('stkRarity').value;
-        const section = getEl('stkSection').value;
-        const image = getEl('stkImage').value;
+// Image Upload Handler -- NEW
+if (getEl('stkImageUpload')) {
+    getEl('stkImageUpload').onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
 
-        if (!name) {
-            window.showToast('Por favor, introduce un nombre para el cromo.', 'warning');
+        if (file.size > 2 * 1024 * 1024) {
+            alert("La imagen es demasiado grande. Máximo 2MB.");
             return;
         }
 
-        const stickerData = { name, number, type, rarity, section, image };
-        if (id) stickerData.id = id; // Include ID for updates
+        const reader = new FileReader();
+        reader.onload = (re) => {
+            getEl('stkImage').value = re.target.result; // Set Base64 to Input
+            window.previewStickerImg(); // Update Preview
+        };
+        reader.onerror = (err) => alert("Error al leer archivo.");
+        reader.readAsDataURL(file);
+    };
+}
 
-        try {
-            // Use dedicated POST endpoint for guaranteed persistence
-            const res = await fetch(`/api/club/${window.currentClubId}/sticker`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ sticker: stickerData })
-            });
+// --- STICKER EDITOR OPEN/CLOSE HELPERS (hide album while editing) ---
+window.openStickerEditor = () => {
+    // Hide album content while editing using the hidden class for consistency
+    const albumContent = getEl('albumView');
+    if (albumContent) albumContent.classList.add('hidden');
+    // Show modal
+    getEl('stickerAdminModal').classList.remove('hidden');
+};
 
-            if (!res.ok) {
-                const data = await res.json();
-                throw new Error(data.error || 'Error al guardar');
-            }
+window.closeStickerEditor = () => {
+    // Hide modal
+    getEl('stickerAdminModal').classList.add('hidden');
+    // Re-show album view properly (using switchView instead of display manipulation)
+    if (window.switchView) {
+        window.switchView('album');
+    } else {
+        // Fallback: restore album content manually
+        const albumContent = getEl('albumView');
+        if (albumContent) albumContent.classList.remove('hidden');
+    }
+    // Re-render album to show changes
+    window.initAlbum();
+};
 
-            const result = await res.json();
+window.openNewSticker = () => {
+    // Reset form for new sticker
+    getEl('stkId').value = '';
+    getEl('stkName').value = '';
+    getEl('stkNumber').value = '';
+    getEl('stkType').value = 'player';
+    getEl('stkRarity').value = 'common';
+    getEl('stkSection').value = 'CD Real Sport';
+    getEl('stkImage').value = '';
+    getEl('deleteStickerBtn').classList.add('hidden');
+    getEl('stkPreview').innerHTML = '<span style="font-size:10px; opacity:0.5;">Preview</span>';
+    window.openStickerEditor(); // Opens modal and hides album
+};
 
-            // Update local state
-            if (!window.stickersDB) window.stickersDB = [];
-            if (id) {
-                const idx = window.stickersDB.findIndex(s => s.id === id);
-                if (idx !== -1) {
-                    window.stickersDB[idx] = result.sticker;
+window.editSticker = (id) => {
+    const s = (window.stickersDB || []).find(st => st.id === id);
+    if (!s) return;
+    getEl('stkId').value = s.id;
+    getEl('stkName').value = s.name;
+    getEl('stkNumber').value = s.number;
+    getEl('stkType').value = s.type;
+    getEl('stkRarity').value = s.rarity;
+    getEl('stkSection').value = s.section || 'CD Real Sport';
+    getEl('stkImage').value = s.image;
+
+    getEl('deleteStickerBtn').classList.remove('hidden');
+    getEl('deleteStickerBtn').onclick = () => window.deleteSticker(s.id); // Bind delete action
+    window.openStickerEditor(); // Opens modal and hides album
+    window.previewStickerImg();
+};
+
+window.deleteSticker = async (id) => {
+    if (!confirm("¿Seguro que quieres eliminar este cromo? Esto lo borrará de TODOS los usuarios.")) return;
+
+    try {
+        const res = await fetch(`/api/club/${window.currentClubId}/sticker/${id}`, {
+            method: 'DELETE'
+        });
+
+        if (!res.ok) {
+            const data = await res.json();
+            throw new Error(data.error || 'Error al eliminar');
+        }
+
+        // Update local state to match server
+        if (!window.stickersDB) window.stickersDB = [];
+        window.stickersDB = window.stickersDB.filter(s => s.id !== id);
+
+        // Remove from ALL collections locally
+        if (window.savedData && window.savedData.collections) {
+            Object.keys(window.savedData.collections).forEach(uid => {
+                if (window.savedData.collections[uid][id]) {
+                    delete window.savedData.collections[uid][id];
                 }
-            } else {
-                window.stickersDB.push(result.sticker);
+            });
+        }
+
+        window.closeStickerEditor();
+        window.initAlbum();
+        window.showToast('Cromo eliminado permanentemente', 'success');
+
+    } catch (err) {
+        console.error('Delete sticker error:', err.message);
+        window.showToast('Error al eliminar el cromo: ' + err.message, 'error');
+    }
+};
+
+window.previewStickerImg = () => {
+    const url = getEl('stkImage').value;
+    const div = getEl('stkPreview');
+    if (url) {
+        div.innerHTML = `<img src="${url}" style="height:100px; width:auto;">`;
+    } else {
+        div.innerHTML = '<span style="opacity:0.5; font-size:12px;">Vista Previa</span>';
+    }
+};
+
+// Save sticker (create or update)
+window.saveSticker = async () => {
+    const id = getEl('stkId').value;
+    const name = getEl('stkName').value.trim();
+    const number = parseInt(getEl('stkNumber').value) || 0;
+    const type = getEl('stkType').value;
+    const rarity = getEl('stkRarity').value;
+    const section = getEl('stkSection').value;
+    const image = getEl('stkImage').value;
+
+    if (!name) {
+        window.showToast('Por favor, introduce un nombre para el cromo.', 'warning');
+        return;
+    }
+
+    const stickerData = { name, number, type, rarity, section, image };
+    if (id) stickerData.id = id; // Include ID for updates
+
+    try {
+        // Use dedicated POST endpoint for guaranteed persistence
+        const res = await fetch(`/api/club/${window.currentClubId}/sticker`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sticker: stickerData })
+        });
+
+        if (!res.ok) {
+            const data = await res.json();
+            throw new Error(data.error || 'Error al guardar');
+        }
+
+        const result = await res.json();
+
+        // Update local state
+        if (!window.stickersDB) window.stickersDB = [];
+        if (id) {
+            const idx = window.stickersDB.findIndex(s => s.id === id);
+            if (idx !== -1) {
+                window.stickersDB[idx] = result.sticker;
             }
-
-            window.closeStickerEditor();
-            window.initAlbum();
-            window.showToast(id ? 'Cromo actualizado correctamente' : 'Cromo creado correctamente', 'success');
-
-        } catch (e) {
-            console.error('Sticker save error:', e.message);
-            window.showToast('Error al guardar el cromo: ' + e.message, 'error');
-        }
-    };
-
-    // --- SPORT COINS HELPERS ---
-    window.getUserCoins = (username) => {
-        if (!username) return 0;
-        if (!window.savedData) window.savedData = {};
-        if (!window.savedData.coins) window.savedData.coins = {};
-        return window.savedData.coins[username] || 0;
-    };
-
-    window.setUserCoins = (username, amount) => {
-        if (!username) return;
-        if (!window.savedData) window.savedData = {};
-        if (!window.savedData.coins) window.savedData.coins = {};
-        window.savedData.coins[username] = Math.max(0, amount); // Never negative
-    };
-
-    window.updateCoinDisplay = () => {
-        const display = getEl('coinBalanceDisplay');
-        const container = getEl('coinDisplayContainer');
-
-        if (container) {
-            // Hide for admins OR if viewing someone else's album
-            const isVisitor = window.viewingAlbumUser && window.viewingAlbumUser !== currentUser;
-
-            if (window.isAdminCheck() || isVisitor) {
-                container.style.display = 'none';
-            } else {
-                container.style.display = ''; // Restore default (CSS handles it)
-            }
+        } else {
+            window.stickersDB.push(result.sticker);
         }
 
-        if (display) {
-            display.innerText = `${window.getUserCoins(currentUser)} SC`;
-        }
-    };
+        window.closeStickerEditor();
+        window.initAlbum();
+        window.showToast(id ? 'Cromo actualizado correctamente' : 'Cromo creado correctamente', 'success');
 
-    window.adminAddCoins = async (username, amount) => {
-        const current = window.getUserCoins(username);
-        window.setUserCoins(username, current + amount);
+    } catch (e) {
+        console.error('Sticker save error:', e.message);
+        window.showToast('Error al guardar el cromo: ' + e.message, 'error');
+    }
+};
+
+// --- SPORT COINS HELPERS ---
+window.getUserCoins = (username) => {
+    if (!username) return 0;
+    if (!window.savedData) window.savedData = {};
+    if (!window.savedData.coins) window.savedData.coins = {};
+    return window.savedData.coins[username] || 0;
+};
+
+window.setUserCoins = (username, amount) => {
+    if (!username) return;
+    if (!window.savedData) window.savedData = {};
+    if (!window.savedData.coins) window.savedData.coins = {};
+    window.savedData.coins[username] = Math.max(0, amount); // Never negative
+};
+
+window.updateCoinDisplay = () => {
+    const display = getEl('coinBalanceDisplay');
+    const container = getEl('coinDisplayContainer');
+
+    if (container) {
+        // Hide for admins OR if viewing someone else's album
+        const isVisitor = window.viewingAlbumUser && window.viewingAlbumUser !== currentUser;
+
+        if (window.isAdminCheck() || isVisitor) {
+            container.style.display = 'none';
+        } else {
+            container.style.display = ''; // Restore default (CSS handles it)
+        }
+    }
+
+    if (display) {
+        display.innerText = `${window.getUserCoins(currentUser)} SC`;
+    }
+};
+
+window.adminAddCoins = async (username, amount) => {
+    const current = window.getUserCoins(username);
+    window.setUserCoins(username, current + amount);
+    await saveData();
+    window.renderUsersAdmin();
+    alert(`Se han añadido ${amount} Sport Coins a ${username}. Total: ${current + amount} SC`);
+};
+
+
+window.saveUserChanges = async () => {
+    const newName = getEl('editUsername').value.trim();
+    const newPass = getEl('editPassword').value.trim();
+    const originalName = getEl('editOriginalUsername').value;
+
+    if (!newName) return alert("El nombre es obligatorio");
+
+    // Use the closure variable to ensure consistency
+    const idx = registeredUsers.findIndex(u => (u.user || u.username) === originalName);
+    if (idx === -1) return;
+
+    // Check duplication if name changed
+    if (newName !== originalName && registeredUsers.find(u => (u.user || u.username) === newName)) {
+        return alert("Este nombre de usuario ya existe.");
+    }
+
+    // Update User Object - Standardizing on .user
+    registeredUsers[idx].user = newName;
+    if (registeredUsers[idx].username) delete registeredUsers[idx].username;
+    if (newPass) registeredUsers[idx].pass = newPass;
+
+    // Sync globals
+    window.registeredUsers = registeredUsers;
+
+    // MIGRATE DATA IF NAME CHANGED
+    if (newName !== originalName) {
+        if (window.savedData && window.savedData.collections && window.savedData.collections[originalName]) {
+            window.savedData.collections[newName] = window.savedData.collections[originalName];
+            delete window.savedData.collections[originalName];
+        }
+        if (userProfiles[originalName]) {
+            userProfiles[newName] = userProfiles[originalName];
+            delete userProfiles[originalName];
+        }
+    }
+
+    await saveData();
+    getEl('userEditModal').classList.add('hidden');
+    window.renderUsersAdmin();
+    alert("Usuario actualizado correctamente.");
+};
+
+
+
+if (getEl('stickerForm')) {
+    getEl('stickerForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const id = getEl('stkId').value;
+        const stickerData = {
+            id: id || 's_' + Date.now(),
+            name: getEl('stkName').value,
+            number: parseInt(getEl('stkNumber').value),
+            type: getEl('stkType').value,
+            rarity: getEl('stkRarity').value,
+            section: getEl('stkSection').value,
+            image: getEl('stkImage').value || 'https://via.placeholder.com/150?text=NO+IMG'
+        };
+
+        if (id) {
+            // Edit
+            const idx = window.stickersDB.findIndex(s => s.id === id);
+            if (idx !== -1) window.stickersDB[idx] = stickerData;
+        } else {
+            // New
+            window.stickersDB.push(stickerData);
+        }
+
+        window.stickersDB.sort((a, b) => a.number - b.number);
         await saveData();
-        window.renderUsersAdmin();
-        alert(`Se han añadido ${amount} Sport Coins a ${username}. Total: ${current + amount} SC`);
+        window.closeStickerEditor(); // Closes modal and restores album
     };
+}
 
-
-    window.saveUserChanges = async () => {
-        const newName = getEl('editUsername').value.trim();
-        const newPass = getEl('editPassword').value.trim();
-        const originalName = getEl('editOriginalUsername').value;
-
-        if (!newName) return alert("El nombre es obligatorio");
-
-        // Use the closure variable to ensure consistency
-        const idx = registeredUsers.findIndex(u => (u.user || u.username) === originalName);
-        if (idx === -1) return;
-
-        // Check duplication if name changed
-        if (newName !== originalName && registeredUsers.find(u => (u.user || u.username) === newName)) {
-            return alert("Este nombre de usuario ya existe.");
-        }
-
-        // Update User Object - Standardizing on .user
-        registeredUsers[idx].user = newName;
-        if (registeredUsers[idx].username) delete registeredUsers[idx].username;
-        if (newPass) registeredUsers[idx].pass = newPass;
-
-        // Sync globals
-        window.registeredUsers = registeredUsers;
-
-        // MIGRATE DATA IF NAME CHANGED
-        if (newName !== originalName) {
-            if (window.savedData && window.savedData.collections && window.savedData.collections[originalName]) {
-                window.savedData.collections[newName] = window.savedData.collections[originalName];
-                delete window.savedData.collections[originalName];
-            }
-            if (userProfiles[originalName]) {
-                userProfiles[newName] = userProfiles[originalName];
-                delete userProfiles[originalName];
-            }
-        }
-
-        await saveData();
-        getEl('userEditModal').classList.add('hidden');
-        window.renderUsersAdmin();
-        alert("Usuario actualizado correctamente.");
-    };
-
-
-
-    if (getEl('stickerForm')) {
-        getEl('stickerForm').onsubmit = async (e) => {
-            e.preventDefault();
+if (getEl('deleteStickerBtn')) {
+    getEl('deleteStickerBtn').onclick = async () => {
+        if (confirm('¿Eliminar este cromo permanentemente?')) {
             const id = getEl('stkId').value;
-            const stickerData = {
-                id: id || 's_' + Date.now(),
-                name: getEl('stkName').value,
-                number: parseInt(getEl('stkNumber').value),
-                type: getEl('stkType').value,
-                rarity: getEl('stkRarity').value,
-                section: getEl('stkSection').value,
-                image: getEl('stkImage').value || 'https://via.placeholder.com/150?text=NO+IMG'
-            };
-
-            if (id) {
-                // Edit
-                const idx = window.stickersDB.findIndex(s => s.id === id);
-                if (idx !== -1) window.stickersDB[idx] = stickerData;
-            } else {
-                // New
-                window.stickersDB.push(stickerData);
-            }
-
-            window.stickersDB.sort((a, b) => a.number - b.number);
+            window.stickersDB = window.stickersDB.filter(s => s.id !== id);
             await saveData();
             window.closeStickerEditor(); // Closes modal and restores album
-        };
+        }
+    };
+}
+
+window.checkDailyPack = () => {
+    // Needs Attendance Check logic (mocked for now as 'Presente')
+    // In real impl, check if user is in 'attendanceList' today with status 'P'
+    const today = new Date().toLocaleDateString();
+    const packBadge = getEl('packBadge');
+    if (!packBadge) return; // Defensive
+
+    // Multi-tenant safe check
+    const userLastPack = (window.savedData && window.savedData.lastDailyPack && window.savedData.lastDailyPack[currentUser])
+        ? window.savedData.lastDailyPack[currentUser]
+        : '';
+
+    const hasClaimed = userLastPack === today;
+
+    // Mock Attendance Check (assume true for admin/demo)
+    const isPresent = true;
+
+    if (isPresent && !hasClaimed) {
+        // Don't show badge - user can still open packs for coins
+        // packBadge.classList.remove('hidden');
+        // packBadge.innerText = "1";
+        getEl('openPackBtn').disabled = false;
+    } else {
+        packBadge.classList.add('hidden');
+        // optional: disable button or show 0
+    }
+};
+
+window.openPack = () => {
+    const PACK_COST = 500; // Sport Coins
+    const isAdmin = window.isAdminCheck();
+
+    // Admins have INFINITE coins - skip check
+    if (!isAdmin) {
+        const userCoins = window.getUserCoins(currentUser);
+        if (userCoins < PACK_COST) {
+            return alert(`No tienes suficientes Sport Coins. Necesitas ${PACK_COST} SC (tienes ${userCoins} SC).`);
+        }
+        // Deduct coins (only for non-admins)
+        window.setUserCoins(currentUser, userCoins - PACK_COST);
+        window.updateCoinDisplay();
     }
 
-    if (getEl('deleteStickerBtn')) {
-        getEl('deleteStickerBtn').onclick = async () => {
-            if (confirm('¿Eliminar este cromo permanentemente?')) {
-                const id = getEl('stkId').value;
-                window.stickersDB = window.stickersDB.filter(s => s.id !== id);
-                await saveData();
-                window.closeStickerEditor(); // Closes modal and restores album
-            }
-        };
-    }
+    const modal = getEl('packOpeningModal');
+    const envelope = getEl('packEnvelope');
+    const packBg = envelope.querySelector('.pack-envelope');
+    const openBtn = getEl('openPackBtn');
+    const openedContainer = getEl('openedStickers');
+    const closeBtn = getEl('closePackBtn');
 
-    window.checkDailyPack = () => {
-        // Needs Attendance Check logic (mocked for now as 'Presente')
-        // In real impl, check if user is in 'attendanceList' today with status 'P'
+    modal.classList.remove('hidden');
+    openedContainer.innerHTML = '';
+    openedContainer.classList.remove('visible');
+    closeBtn.classList.add('hidden');
+    envelope.classList.remove('hidden');
+    packBg.classList.remove('opening'); // Reset anim
+
+    // Trigger Animation
+    setTimeout(() => {
+        packBg.classList.add('opening');
+
+        // Generate Drops
+        const drops = [];
+        for (let i = 0; i < 3; i++) {
+            drops.push(pickRandomSticker());
+        }
+
+        // Save Drops
+        drops.forEach(s => {
+            // Ensure collection exists
+            if (!window.savedData.collections[currentUser]) window.savedData.collections[currentUser] = {};
+            const userCol = window.savedData.collections[currentUser];
+            userCol[s.id] = (userCol[s.id] || 0) + 1;
+        });
+
+        // Persist (User Specific)
         const today = new Date().toLocaleDateString();
-        const packBadge = getEl('packBadge');
-        if (!packBadge) return; // Defensive
 
-        // Multi-tenant safe check
-        const userLastPack = (window.savedData && window.savedData.lastDailyPack && window.savedData.lastDailyPack[currentUser])
-            ? window.savedData.lastDailyPack[currentUser]
-            : '';
+        if (!window.savedData.lastDailyPack) window.savedData.lastDailyPack = {};
+        window.savedData.lastDailyPack[currentUser] = today;
 
-        const hasClaimed = userLastPack === today;
+        // localStorage backup (optional)
+        localStorage.setItem(`lastDailyPack_${currentUser}`, today);
+        saveData().then(() => window.initAlbum()); // Save to DB and refresh UI
 
-        // Mock Attendance Check (assume true for admin/demo)
-        const isPresent = true;
+        // Audio Effect (Optional)
+        // const audio = new Audio('open_pack.mp3'); audio.play();
 
-        if (isPresent && !hasClaimed) {
-            // Don't show badge - user can still open packs for coins
-            // packBadge.classList.remove('hidden');
-            // packBadge.innerText = "1";
-            getEl('openPackBtn').disabled = false;
-        } else {
-            packBadge.classList.add('hidden');
-            // optional: disable button or show 0
-        }
-    };
-
-    window.openPack = () => {
-        const PACK_COST = 500; // Sport Coins
-        const isAdmin = window.isAdminCheck();
-
-        // Admins have INFINITE coins - skip check
-        if (!isAdmin) {
-            const userCoins = window.getUserCoins(currentUser);
-            if (userCoins < PACK_COST) {
-                return alert(`No tienes suficientes Sport Coins. Necesitas ${PACK_COST} SC (tienes ${userCoins} SC).`);
-            }
-            // Deduct coins (only for non-admins)
-            window.setUserCoins(currentUser, userCoins - PACK_COST);
-            window.updateCoinDisplay();
-        }
-
-        const modal = getEl('packOpeningModal');
-        const envelope = getEl('packEnvelope');
-        const packBg = envelope.querySelector('.pack-envelope');
-        const openBtn = getEl('openPackBtn');
-        const openedContainer = getEl('openedStickers');
-        const closeBtn = getEl('closePackBtn');
-
-        modal.classList.remove('hidden');
-        openedContainer.innerHTML = '';
-        openedContainer.classList.remove('visible');
-        closeBtn.classList.add('hidden');
-        envelope.classList.remove('hidden');
-        packBg.classList.remove('opening'); // Reset anim
-
-        // Trigger Animation
+        // Reveal Stickers after burst
         setTimeout(() => {
-            packBg.classList.add('opening');
+            envelope.classList.add('hidden'); // Hide envelope
+            renderDrops(drops);
+        }, 1000);
 
-            // Generate Drops
-            const drops = [];
-            for (let i = 0; i < 3; i++) {
-                drops.push(pickRandomSticker());
-            }
+    }, 500);
+};
 
-            // Save Drops
-            drops.forEach(s => {
-                // Ensure collection exists
-                if (!window.savedData.collections[currentUser]) window.savedData.collections[currentUser] = {};
-                const userCol = window.savedData.collections[currentUser];
-                userCol[s.id] = (userCol[s.id] || 0) + 1;
-            });
+function pickRandomSticker() {
+    const rand = Math.random() * 100;
+    let rarity = 'bronze';
+    // LOWERED PROBABILITIES
+    if (rand > 99.5) rarity = 'holographic'; // 0.5%
+    else if (rand > 97) rarity = 'gold'; // 2.5%
+    else if (rand > 85) rarity = 'silver'; // 12%
+    // else bronze 85%
 
-            // Persist (User Specific)
-            const today = new Date().toLocaleDateString();
+    // Filter DB by rarity
+    const allStickers = getStickersDB();
+    const pool = allStickers.filter(s => s.rarity === rarity);
+    // Fallback if no pool
+    const finalPool = pool.length > 0 ? pool : allStickers;
+    return finalPool[Math.floor(Math.random() * finalPool.length)];
+}
+function renderDrops(drops) {
+    const container = getEl('openedStickers');
+    container.innerHTML = '';
 
-            if (!window.savedData.lastDailyPack) window.savedData.lastDailyPack = {};
-            window.savedData.lastDailyPack[currentUser] = today;
-
-            // localStorage backup (optional)
-            localStorage.setItem(`lastDailyPack_${currentUser}`, today);
-            saveData().then(() => window.initAlbum()); // Save to DB and refresh UI
-
-            // Audio Effect (Optional)
-            // const audio = new Audio('open_pack.mp3'); audio.play();
-
-            // Reveal Stickers after burst
-            setTimeout(() => {
-                envelope.classList.add('hidden'); // Hide envelope
-                renderDrops(drops);
-            }, 1000);
-
-        }, 500);
-    };
-
-    function pickRandomSticker() {
-        const rand = Math.random() * 100;
-        let rarity = 'bronze';
-        // LOWERED PROBABILITIES
-        if (rand > 99.5) rarity = 'holographic'; // 0.5%
-        else if (rand > 97) rarity = 'gold'; // 2.5%
-        else if (rand > 85) rarity = 'silver'; // 12%
-        // else bronze 85%
-
-        // Filter DB by rarity
-        const allStickers = getStickersDB();
-        const pool = allStickers.filter(s => s.rarity === rarity);
-        // Fallback if no pool
-        const finalPool = pool.length > 0 ? pool : allStickers;
-        return finalPool[Math.floor(Math.random() * finalPool.length)];
-    }
-    function renderDrops(drops) {
-        const container = getEl('openedStickers');
-        container.innerHTML = '';
-
-        drops.forEach((sticker, index) => {
-            const card = document.createElement('div');
-            card.className = `sticker-slot ${sticker.rarity} new-sticker-anim`;
-            card.style.animationDelay = `${index * 0.2}s`;
-            card.innerHTML = `
+    drops.forEach((sticker, index) => {
+        const card = document.createElement('div');
+        card.className = `sticker-slot ${sticker.rarity} new-sticker-anim`;
+        card.style.animationDelay = `${index * 0.2}s`;
+        card.innerHTML = `
                 <img src="${sticker.image}" class="sticker-img">
                 <div class="sticker-info"><span class="sticker-name">${sticker.name}</span></div>
                 <div style="position:absolute; top:-10px; left:50%; transform:translateX(-50%); background:#0f0; color:#000; font-size:10px; padding:2px 5px; border-radius:4px;">¡NUEVO!</div>
            `;
-            container.appendChild(card);
-        });
-
-        container.classList.add('visible');
-        getEl('closePackBtn').classList.remove('hidden');
-        initAlbum(); // Refresh background stats
-    }
-
-    // Listeners
-    if (getEl('openPackBtn')) {
-        getEl('openPackBtn').onclick = window.openPack;
-    }
-    if (getEl('closePackBtn')) {
-        getEl('closePackBtn').onclick = () => {
-            getEl('packOpeningModal').classList.add('hidden');
-        };
-    }
-    if (getEl('swapDuplicatesBtn')) {
-        getEl('swapDuplicatesBtn').onclick = () => {
-            alert("Funcionalidad de mercado en desarrollo by Viken.");
-        };
-    }
-
-    // Auto-init if viewing album
-    // Hook into switchView or just run initAlbum check periodically?
-    // Better: Add to click listener for navigation
-
-
-    // --- NAVIGATION HOOK ---
-    document.body.addEventListener('click', (e) => {
-        const btn = e.target.closest('.sub-nav-btn');
-        if (btn && btn.dataset.view === 'album') {
-            window.initAlbum();
-        }
+        container.appendChild(card);
     });
 
-    // Auto-load if refresh on album
-    const currentUrlParams = new URLSearchParams(window.location.search);
-    // OR just check hidden state potentially if reload keeps state
-    // For now simple check:
-    setTimeout(() => {
-        if (!getEl('albumView').classList.contains('hidden')) {
-            window.initAlbum();
-        }
-    }, 500);
+    container.classList.add('visible');
+    getEl('closePackBtn').classList.remove('hidden');
+    initAlbum(); // Refresh background stats
+}
 
-    // Init Logic
-    console.log("Attaching listeners...");
-    // await syncData(); REPLACE WITH SaaS Init
-    if (typeof window.initSaaS === 'function') {
-        await window.initSaaS();
-    } else {
-        console.error("Critical: initSaaS not defined");
+// Listeners
+if (getEl('openPackBtn')) {
+    getEl('openPackBtn').onclick = window.openPack;
+}
+if (getEl('closePackBtn')) {
+    getEl('closePackBtn').onclick = () => {
+        getEl('packOpeningModal').classList.add('hidden');
+    };
+}
+if (getEl('swapDuplicatesBtn')) {
+    getEl('swapDuplicatesBtn').onclick = () => {
+        alert("Funcionalidad de mercado en desarrollo by Viken.");
+    };
+}
+
+// Auto-init if viewing album
+// Hook into switchView or just run initAlbum check periodically?
+// Better: Add to click listener for navigation
+
+
+// --- NAVIGATION HOOK ---
+document.body.addEventListener('click', (e) => {
+    const btn = e.target.closest('.sub-nav-btn');
+    if (btn && btn.dataset.view === 'album') {
+        window.initAlbum();
     }
-    updateTeamBranding(); // Initialize header branding
-
-    // Sync Tabs with URL/currentTeam
-    document.querySelectorAll('.tab-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.team === currentTeam);
-    });
-    const last = localStorage.getItem('lastView');
-    if (last && getEl(last + 'View')) switchView(last);
-    else renderApp();
 });
+
+// Auto-load if refresh on album
+const currentUrlParams = new URLSearchParams(window.location.search);
+// OR just check hidden state potentially if reload keeps state
+// For now simple check:
+setTimeout(() => {
+    if (!getEl('albumView').classList.contains('hidden')) {
+        window.initAlbum();
+    }
+}, 500);
+
+// Init Logic
+console.log("Attaching listeners...");
+// await syncData(); REPLACE WITH SaaS Init
+if (typeof window.initSaaS === 'function') {
+    await window.initSaaS();
+} else {
+    console.error("Critical: initSaaS not defined");
+}
+updateTeamBranding(); // Initialize header branding
+
+// Sync Tabs with URL/currentTeam
+document.querySelectorAll('.tab-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.team === currentTeam);
+});
+const last = localStorage.getItem('lastView');
+if (last && getEl(last + 'View')) switchView(last);
+else renderApp();
+            });
 
 // --- Super Admin Logic (SaaS) ---
 document.addEventListener('DOMContentLoaded', () => {
