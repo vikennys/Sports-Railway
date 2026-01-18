@@ -33,16 +33,19 @@ window.fetch = async (...args) => {
     }
 
     // Team and Security Headers (only add if not already present)
-    const teamSlug = (typeof TEAM_SLUG !== 'undefined') ? TEAM_SLUG : (new URLSearchParams(window.location.search).get('equipo') || 'real-sport');
-    const adminPass = localStorage.getItem(`adminPass_${teamSlug}`);
+    // Use TEAM_SLUG if available, otherwise parse from URL, with final fallback
+    const teamSlug = TEAM_SLUG || new URLSearchParams(window.location.search).get('equipo');
+
+    // Skip team-related headers if on Welcome Hub (no team selected)
+    const adminPass = teamSlug ? localStorage.getItem(`adminPass_${teamSlug}`) : null;
     const saToken = localStorage.getItem('saToken') || sessionStorage.getItem('saToken');
 
     if (typeof Headers !== 'undefined' && config.headers instanceof Headers) {
-        if (!config.headers.has('X-Team-Slug')) config.headers.set('X-Team-Slug', teamSlug);
+        if (teamSlug && !config.headers.has('X-Team-Slug')) config.headers.set('X-Team-Slug', teamSlug);
         if (adminPass && !config.headers.has('X-Admin-Password')) config.headers.set('X-Admin-Password', adminPass);
         if (saToken && !config.headers.has('X-SA-Token')) config.headers.set('X-SA-Token', saToken);
     } else {
-        if (!config.headers['X-Team-Slug'] && !config.headers['x-team-slug']) {
+        if (teamSlug && !config.headers['X-Team-Slug'] && !config.headers['x-team-slug']) {
             config.headers['X-Team-Slug'] = teamSlug;
         }
         if (adminPass && !config.headers['X-Admin-Password'] && !config.headers['x-admin-password']) {
