@@ -22,7 +22,7 @@ const __dirname = path.dirname(__filename);
 const DIST_DIR = path.join(__dirname, 'dist');
 
 // Frontend JS files to obfuscate (these are publicly accessible)
-const JS_FILES = ['config.js', 'script.js', 'utils/ux.js', 'utils/sanitize.js', 'modules/StatsEngine.js', 'modules/MatchesEngine.js', 'modules/SquadEngine.js', 'modules/CalendarEngine.js'];
+const JS_FILES = ['config.js', 'script.js', 'utils/ux.js', 'utils/sanitize.js', 'modules/StatsEngine.js', 'modules/MatchesEngine.js', 'modules/SquadEngine.js', 'modules/CalendarEngine.js', 'modules/SyncEngine.js'];
 
 // CSS files to minify
 const CSS_FILES = ['style.css', 'views.css', 'album.css', 'tactics.css', 'match_detail.css', 'lineup_styles.css', 'share.css', 'tabs.css'];
@@ -114,8 +114,8 @@ async function processJS() {
             // Step 2: Heavy Obfuscation
             let finalCode;
 
-            if (file === 'config.js') {
-                // Skip obfuscation for config to avoid collisions and breakages
+            if (file === 'config.js' || file.startsWith('modules/')) {
+                // Skip obfuscation for config and modules to avoid breaking exports/imports
                 finalCode = minified.code;
             } else {
                 // Customize options per file
@@ -133,10 +133,7 @@ async function processJS() {
 
                 // Step 3: Scope Isolation (IIFE)
                 // Wrap non-modules in IIFE to prevent global identifier collisions 
-                // between different obfuscated files.
-                if (!file.startsWith('modules/')) {
-                    finalCode = `(function(){\n${finalCode}\n})();`;
-                }
+                finalCode = `(function(){\n${finalCode}\n})();`;
             }
 
             // Ensure output directory exists
