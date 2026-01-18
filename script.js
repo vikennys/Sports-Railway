@@ -400,14 +400,45 @@ document.addEventListener('DOMContentLoaded', async () => {
     let draggedToken = null;
     let dragOffset = { x: 0, y: 0 };
 
-    // --- Formations ---
+    // --- Formations (with proper spacing to prevent overlap) ---
     const formations = {
-        '4-3-3': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 50, l: 30, n: 'CM' }, { t: 55, l: 50, n: 'CDM' }, { t: 50, l: 70, n: 'CM' }, { t: 20, l: 20, n: 'LW' }, { t: 15, l: 50, n: 'ST' }, { t: 20, l: 80, n: 'RW' }],
-        '4-3-3-h': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 55, l: 50, n: 'CDM' }, { t: 45, l: 35, n: 'CM' }, { t: 45, l: 65, n: 'CM' }, { t: 20, l: 20, n: 'LW' }, { t: 15, l: 50, n: 'ST' }, { t: 20, l: 80, n: 'RW' }],
-        '4-4-2': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 45, l: 15, n: 'LM' }, { t: 50, l: 40, n: 'CM' }, { t: 50, l: 60, n: 'CM' }, { t: 45, l: 85, n: 'RM' }, { t: 15, l: 35, n: 'ST' }, { t: 15, l: 65, n: 'ST' }],
-        '4-2-3-1': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 15, n: 'LB' }, { t: 75, l: 38, n: 'CB' }, { t: 75, l: 62, n: 'CB' }, { t: 75, l: 85, n: 'RB' }, { t: 55, l: 35, n: 'CDM' }, { t: 55, l: 65, n: 'CDM' }, { t: 35, l: 20, n: 'LM' }, { t: 30, l: 50, n: 'CAM' }, { t: 35, l: 80, n: 'RM' }, { t: 15, l: 50, n: 'ST' }],
-        '3-5-2': [{ t: 90, l: 50, n: 'GK' }, { t: 75, l: 25, n: 'CB' }, { t: 80, l: 50, n: 'CB' }, { t: 75, l: 75, n: 'CB' }, { t: 55, l: 10, n: 'LWB' }, { t: 50, l: 35, n: 'CM' }, { t: 55, l: 50, n: 'CDM' }, { t: 50, l: 65, n: 'CM' }, { t: 55, l: 90, n: 'RWB' }, { t: 15, l: 35, n: 'ST' }, { t: 15, l: 65, n: 'ST' }],
-        '5-3-2': [{ t: 90, l: 50, n: 'GK' }, { t: 70, l: 15, n: 'LWB' }, { t: 75, l: 30, n: 'CB' }, { t: 80, l: 50, n: 'CB' }, { t: 75, l: 70, n: 'CB' }, { t: 70, l: 85, n: 'RWB' }, { t: 50, l: 35, n: 'CM' }, { t: 55, l: 50, n: 'CM' }, { t: 50, l: 65, n: 'CM' }, { t: 15, l: 35, n: 'ST' }, { t: 15, l: 65, n: 'ST' }]
+        '4-3-3': [
+            { t: 92, l: 50, n: 'GK' },
+            { t: 75, l: 12, n: 'LB' }, { t: 75, l: 37, n: 'CB' }, { t: 75, l: 63, n: 'CB' }, { t: 75, l: 88, n: 'RB' },
+            { t: 50, l: 25, n: 'CM' }, { t: 55, l: 50, n: 'CDM' }, { t: 50, l: 75, n: 'CM' },
+            { t: 22, l: 15, n: 'LW' }, { t: 15, l: 50, n: 'ST' }, { t: 22, l: 85, n: 'RW' }
+        ],
+        '4-3-3-h': [
+            { t: 92, l: 50, n: 'GK' },
+            { t: 75, l: 12, n: 'LB' }, { t: 75, l: 37, n: 'CB' }, { t: 75, l: 63, n: 'CB' }, { t: 75, l: 88, n: 'RB' },
+            { t: 58, l: 50, n: 'CDM' }, { t: 45, l: 30, n: 'CM' }, { t: 45, l: 70, n: 'CM' },
+            { t: 22, l: 15, n: 'LW' }, { t: 15, l: 50, n: 'ST' }, { t: 22, l: 85, n: 'RW' }
+        ],
+        '4-4-2': [
+            { t: 92, l: 50, n: 'GK' },
+            { t: 75, l: 12, n: 'LB' }, { t: 75, l: 37, n: 'CB' }, { t: 75, l: 63, n: 'CB' }, { t: 75, l: 88, n: 'RB' },
+            { t: 50, l: 12, n: 'LM' }, { t: 50, l: 38, n: 'CM' }, { t: 50, l: 62, n: 'CM' }, { t: 50, l: 88, n: 'RM' },
+            { t: 18, l: 35, n: 'ST' }, { t: 18, l: 65, n: 'ST' }
+        ],
+        '4-2-3-1': [
+            { t: 92, l: 50, n: 'GK' },
+            { t: 75, l: 12, n: 'LB' }, { t: 75, l: 37, n: 'CB' }, { t: 75, l: 63, n: 'CB' }, { t: 75, l: 88, n: 'RB' },
+            { t: 58, l: 35, n: 'CDM' }, { t: 58, l: 65, n: 'CDM' },
+            { t: 38, l: 15, n: 'LM' }, { t: 32, l: 50, n: 'CAM' }, { t: 38, l: 85, n: 'RM' },
+            { t: 15, l: 50, n: 'ST' }
+        ],
+        '3-5-2': [
+            { t: 92, l: 50, n: 'GK' },
+            { t: 75, l: 25, n: 'CB' }, { t: 80, l: 50, n: 'CB' }, { t: 75, l: 75, n: 'CB' },
+            { t: 55, l: 8, n: 'LWB' }, { t: 50, l: 30, n: 'CM' }, { t: 55, l: 50, n: 'CDM' }, { t: 50, l: 70, n: 'CM' }, { t: 55, l: 92, n: 'RWB' },
+            { t: 18, l: 35, n: 'ST' }, { t: 18, l: 65, n: 'ST' }
+        ],
+        '5-3-2': [
+            { t: 92, l: 50, n: 'GK' },
+            { t: 70, l: 8, n: 'LWB' }, { t: 78, l: 28, n: 'CB' }, { t: 82, l: 50, n: 'CB' }, { t: 78, l: 72, n: 'CB' }, { t: 70, l: 92, n: 'RWB' },
+            { t: 50, l: 30, n: 'CM' }, { t: 55, l: 50, n: 'CM' }, { t: 50, l: 70, n: 'CM' },
+            { t: 18, l: 35, n: 'ST' }, { t: 18, l: 65, n: 'ST' }
+        ]
     };
 
     // --- Sync ---
@@ -1565,9 +1596,32 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.deleteMatch = async function (id) {
-        if (confirm('¿Borrar partido?')) {
-            matches = matches.filter(x => x.id !== id);
-            await saveData(); renderApp();
+        if (!window.isAdminCheck()) {
+            alert('Solo admins pueden borrar partidos');
+            return;
+        }
+        if (confirm('¿Borrar este partido?')) {
+            try {
+                const res = await fetch(`/api/matches/${id}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'X-Team-Slug': TEAM_SLUG,
+                        'X-Admin-Password': localStorage.getItem('adminPass') || ''
+                    }
+                });
+                if (res.ok) {
+                    // Remove from local array and refresh
+                    matches = matches.filter(x => x.id !== id);
+                    renderApp();
+                    if (window.showToast) window.showToast('Partido eliminado', 'success');
+                } else {
+                    const data = await res.json();
+                    alert('Error: ' + (data.error || 'No se pudo borrar'));
+                }
+            } catch (e) {
+                console.error('Delete match error:', e);
+                alert('Error de conexión al borrar partido');
+            }
         }
     };
 
