@@ -2830,3 +2830,56 @@
         font-size: 3rem;
     }
 }
+
+/* ========================================
+   GLOBAL DATE/TIME INPUT STYLES
+   Ensures calendar and clock icons are visible
+   in dark theme across ALL inputs
+   ======================================== */
+
+/* Base styles for all date/time inputs */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+    color-scheme: dark;
+    background-color: rgba(0, 0, 0, 0.4) !important;
+    color: #fff !important;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-family: inherit;
+}
+
+/* Make calendar/clock picker icon visible (white on dark) */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    filter: invert(1) brightness(1.5);
+    opacity: 0.8;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:hover,
+input[type="time"]::-webkit-calendar-picker-indicator:hover,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Firefox support */
+input[type="date"],
+input[type="time"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+/* Focus state */
+input[type="date"]:focus,
+input[type="time"]:focus,
+input[type="datetime-local"]:focus {
+    border-color: var(--primary-accent);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(0, 255, 136, 0.15);
+}

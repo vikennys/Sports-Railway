@@ -388,6 +388,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     let matchLimit = 5;
     let currentLineup = [];
 
+    // --- Date Formatting Helper ---
+    function formatMatchDate(dateStr) {
+        if (!dateStr) return '';
+        try {
+            const d = new Date(dateStr);
+            if (isNaN(d.getTime())) return dateStr; // Return original if invalid
+            const day = d.getDate();
+            const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+            const month = months[d.getMonth()];
+            const year = d.getFullYear();
+            return `${day} ${month} ${year}`;
+        } catch (e) {
+            return dateStr;
+        }
+    }
+
     // --- Team-Specific Auth ---
     window.currentUser = JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`)) || null;
     let currentUser = window.currentUser; // Keep local ref for compatibility
@@ -1351,7 +1367,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const badge = getEl('detailResultBadge');
         badge.textContent = m.status.toUpperCase();
         badge.className = `match-result-badge ${m.status}`;
-        getEl('detailDate').textContent = m.date || '-';
+        getEl('detailDate').textContent = formatMatchDate(m.date) || '-';
         getEl('detailFormation').textContent = m.formation || '4-3-3';
 
         // Render Lineup
@@ -1814,7 +1830,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="match-main" onclick="window.viewMatch('${m.id}')" style="cursor:pointer;">
                     <div class="match-info">
                         <span class="match-opponent">vs ${m.opponent}</span>
-                        <span class="match-date">${m.date || ''}</span>
+                        <span class="match-date">${formatMatchDate(m.date)}</span>
                     </div>
                     <strong>${m.myScore}-${m.opponentScore}</strong>
                 </div>
