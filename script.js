@@ -1539,19 +1539,55 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    // Helper to calculate total stats (Matches + Manual)
+    window.calculatePlayerTotalStats = function (playerName) {
+        let totals = { g: 0, a: 0, cs: 0, pj: 0 };
+
+        // 1. Sum from individual matches
+        if (matches && matches.length) {
+            matches.forEach(m => {
+                // Support both legacy and new field names
+                const pStats = m.playerStats || m.stats_log || {};
+                const stats = pStats[playerName];
+
+                // Determine if played: Was in lineup OR has logged stats
+                const inLineup = m.lineup && m.lineup.some(lp => lp.name === playerName);
+
+                if (inLineup || stats) {
+                    totals.pj++;
+                }
+
+                if (stats) {
+                    totals.g += (parseInt(stats.g) || 0);
+                    totals.a += (parseInt(stats.a) || 0);
+                    totals.cs += (parseInt(stats.cs) || 0);
+                }
+            });
+        }
+
+        // 2. Add manual stats (legacy/adjustments)
+        const manual = playerStatsManual[playerName] || {};
+        totals.g += (parseInt(manual.g) || 0);
+        totals.a += (parseInt(manual.a) || 0);
+        totals.cs += (parseInt(manual.cs) || 0);
+
+        return totals;
+    };
+
     function renderStats() {
         if (!playerStatsList) return;
         playerStatsList.innerHTML = '';
+
+        // Combine squads if needed or just use current team
         const squad = savedSquadData[currentTeam] || [];
-        const stats = playerStatsManual;
         const isAdmin = window.isAdminCheck();
 
         squad.forEach(p => {
             const pid = p.id || p.name;
-            const s = stats[pid] || { goals: 0, assists: 0, cs: 0 };
+            // Use calculated TOTALS instead of just manual stats
+            const s = window.calculatePlayerTotalStats(p.name);
 
             // Generate content based on Role
-            // Admins get Steppers, Users get Value Only
             const getMetric = (type, val, label, iconClass) => {
                 if (isAdmin) {
                     return `
@@ -1589,9 +1625,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
                 
                 <div class="stats-metrics-grid">
-                    ${getMetric('goals', s.goals, 'Goles', 'ph-fill ph-soccer-ball')}
-                    ${getMetric('assists', s.assists, 'Asist.', 'ph-fill ph-sneaker-move')}
-                    ${getMetric('cs', s.cs || 0, 'Imbatido', 'ph-fill ph-shield-check')}
+                    ${getMetric('goals', s.g, 'Goles', 'ph-fill ph-soccer-ball')}
+                    ${getMetric('assists', s.a, 'Asist.', 'ph-fill ph-sneaker-move')}
+                    ${getMetric('cs', s.cs, 'Imbatido', 'ph-fill ph-shield-check')}
+                </div>
+                <!-- PJ Tag -->
+                <div style="font-size:0.7rem; color:rgba(255,255,255,0.4); text-align:center; margin-top:5px;">
+                    ${s.pj} Partidos Jugados
                 </div>
             `;
             playerStatsList.appendChild(card);
@@ -2518,29 +2558,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         // Stats: Combine match-level stats + manual adjustments from Stats tab
-        let totals = { g: 0, a: 0, cs: 0, pj: 0 };
-
-        // 1. Sum from individual match playerStats (if any)
-        matches.forEach(m => {
-            const inLineup = m.lineup && m.lineup.some(lp => lp.name === targetUser);
-            const inLog = m.playerStats && m.playerStats[targetUser];
-
-            if (inLineup || inLog) {
-                totals.pj++;
-            }
-
-            if (inLog) {
-                totals.g += m.playerStats[targetUser].g || 0;
-                totals.a += m.playerStats[targetUser].a || 0;
-                totals.cs += m.playerStats[targetUser].cs || 0;
-            }
-        });
-
-        // 2. Add manual stats from Stats tab (playerStatsManual)
-        const manualStats = playerStatsManual[targetUser] || {};
-        totals.g += manualStats.g || 0;
-        totals.a += manualStats.a || 0;
-        totals.cs += manualStats.cs || 0;
+        const totals = window.calculatePlayerTotalStats(targetUser);
 
         getEl('profGoles').textContent = totals.g;
         getEl('profAsists').textContent = totals.a;
