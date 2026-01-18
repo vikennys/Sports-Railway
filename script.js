@@ -1317,11 +1317,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (logoutBtn) logoutBtn.onclick = () => {
+        if (!confirm('¿Cerrar sesión?')) return;
         window.currentUser = null;
         currentUser = null;
         localStorage.removeItem(`proClubsUser_${TEAM_SLUG}`);
         localStorage.removeItem(`adminPass_${TEAM_SLUG}`);
-        renderApp();
+        localStorage.removeItem(`authToken_${TEAM_SLUG}`); // Also clear token if exists
+        console.log("Session cleared. Reloading...");
+        window.location.reload(); // Force reload to clear all state
     };
 
     const authTabs = document.querySelectorAll('.auth-tab');
