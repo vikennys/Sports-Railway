@@ -1240,6 +1240,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
+    // Forgot Password Link Handler
+    const forgotPasswordLink = getEl('forgotPasswordLink');
+    const forgotPasswordModal = getEl('forgotPasswordModal');
+    const closeForgotPasswordBtn = getEl('closeForgotPasswordBtn');
+
+    if (forgotPasswordLink) {
+        forgotPasswordLink.onclick = (e) => {
+            e.preventDefault();
+            if (loginModal) loginModal.classList.add('hidden');
+            if (forgotPasswordModal) forgotPasswordModal.classList.remove('hidden');
+        };
+    }
+
+    if (closeForgotPasswordBtn) {
+        closeForgotPasswordBtn.onclick = () => {
+            if (forgotPasswordModal) forgotPasswordModal.classList.add('hidden');
+        };
+    }
+
     // --- Auth Handlers --- NEON DATABASE VERSION
     if (loginForm) {
         loginForm.onsubmit = async (e) => {
