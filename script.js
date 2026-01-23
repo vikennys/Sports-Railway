@@ -6380,10 +6380,313 @@ document.addEventListener('keydown', (e) => {
 // Run visibility check on load/update
 window.checkAdminVisibility();
 
+// --- SUPER ADMIN PANEL FUNCTIONS ---
+window.openSuperAdmin = function () {
+    const panel = document.getElementById('superAdminPanel');
+    if (panel) {
+        panel.classList.remove('hidden');
+        // Reset to login screen
+        document.getElementById('saLoginScreen')?.classList.remove('hidden');
+        document.getElementById('saMainContent')?.classList.add('hidden');
+        document.getElementById('saPasswordInput').value = '';
+        document.getElementById('saLoginError')?.classList.add('hidden');
+    }
+};
+
+window.closeSuperAdmin = function () {
+    const panel = document.getElementById('superAdminPanel');
+    if (panel) panel.classList.add('hidden');
+};
+
+window.switchSATab = function (tab) {
+    // Update tabs visual
+    document.querySelectorAll('.sa-tab').forEach(t => {
+        t.style.color = 'rgba(255,255,255,0.5)';
+        t.style.borderBottom = '2px solid transparent';
+    });
+    const activeTab = document.querySelector(`.sa-tab[data-tab="${tab}"]`);
+    if (activeTab) {
+        activeTab.style.color = 'white';
+        activeTab.style.borderBottom = '2px solid var(--primary-accent)';
+    }
+
+    // Hide all tabs content
+    document.getElementById('saTeamsTab')?.classList.add('hidden');
+    document.getElementById('saUsersTab')?.classList.add('hidden');
+    document.getElementById('saCreateTab')?.classList.add('hidden');
+
+    // Show selected
+    const tabEl = document.getElementById(`sa${tab.charAt(0).toUpperCase() + tab.slice(1)}Tab`);
+    if (tabEl) tabEl.classList.remove('hidden');
+
+    // Load data based on tab
+    if (tab === 'teams') {
+        window.loadSATeams();
+    } else if (tab === 'users') {
+        window.loadSAUsers();
+    }
+};
+
+window.loadSATeams = async function () {
+    const container = document.getElementById('saTeamsList');
+    const noTeams = document.getElementById('saNoTeams');
+    if (!container) return;
+
+    container.innerHTML = '<div style="text-align:center; padding:20px; color:#888;"><i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i> Cargando equipos...</div>';
+
+    try {
+        const token = sessionStorage.getItem('saToken');
+        const res = await fetch('/api/admin/teams', {
+            headers: { 'X-SA-Token': token }
+        });
+
+        if (!res.ok) throw new Error('Error loading teams');
+
+        const teams = await res.json();
+
+        if (teams.length === 0) {
+            container.innerHTML = '';
+            noTeams?.classList.remove('hidden');
+            return;
+        }
+
+        noTeams?.classList.add('hidden');
+        const defaultLogo = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        container.innerHTML = teams.map(team => `
+            <div class="sa-team-card" style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; display: flex; align-items: center; gap: 15px; border: 1px solid rgba(255,255,255,0.1);">
+                <div style="width: 50px; height: 50px; border-radius: 10px; background: ${team.logo_url ? 'url(' + team.logo_url + ') center/cover' : '#333'}; display:flex; align-items:center; justify-content:center;">
+                    ${!team.logo_url ? '<i class="ph-bold ph-shield" style="color:#666;"></i>' : ''}
+                </div>
+                <div style="flex: 1;">
+                    <div style="font-weight: 600; color: #fff;">${team.name}</div>
+                    <div style="font-size: 12px; color: #888;">/?equipo=${team.slug}</div>
+                </div>
+                <button onclick="window.location.href='/?equipo=${team.slug}'" class="action-btn secondary small" title="Ir al equipo">
+                    <i class="ph-bold ph-arrow-right"></i>
+                </button>
+            </div>
+        `).join('');
+    } catch (e) {
+        console.error('Load teams error:', e);
+        container.innerHTML = '<div style="text-align:center; padding:20px; color:#ff4757;"><i class="ph-bold ph-warning"></i> Error cargando equipos</div>';
+    }
+};
+
+window.loadSAUsers = async function () {
+    const container = document.getElementById('saUsersList');
+    if (!container) return;
+
+    container.innerHTML = '<div style="text-align:center; padding:20px; color:#888;"><i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i> Cargando usuarios...</div>';
+
+    try {
+        const token = sessionStorage.getItem('saToken');
+        const res = await fetch('/api/admin/users', {
+            headers: { 'X-SA-Token': token }
+        });
+
+        if (!res.ok) throw new Error('Error loading users');
+
+        const users = await res.json();
+
+        if (users.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding:30px; color:#888;"><i class="ph-duotone ph-users" style="font-size:2rem; opacity:0.3;"></i><p>No hay usuarios registrados</p></div>';
+            return;
+        }
+
+        container.innerHTML = users.map(user => `
+            <div class="sa-user-card" data-username="${user.username}" style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);">
+                <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px;">
+                    <div style="width: 40px; height: 40px; background: linear-gradient(135deg, var(--primary-accent), #00b8ff); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; color: #000;">
+                        ${user.username.charAt(0).toUpperCase()}
+                    </div>
+                    <div style="flex: 1;">
+                        <div style="font-weight: 600; color: #fff;">${user.username}</div>
+                        <div style="font-size: 11px; color: #888;">${user.club_name || 'Sin club'}</div>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                    <input type="password" id="newPass_${user.username}" placeholder="Nueva contraseña..." 
+                           style="flex: 1; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #fff; font-size: 13px;">
+                    <button onclick="window.resetUserPassword('${user.username}', '${user.club_id}')" 
+                            class="action-btn primary small" title="Cambiar contraseña">
+                        <i class="ph-bold ph-key"></i>
+                    </button>
+                    <button onclick="window.deleteUser('${user.id}', '${user.username}')" 
+                            class="action-btn secondary small" style="border-color: #ff4757; color: #ff4757;" title="Eliminar usuario">
+                        <i class="ph-bold ph-trash"></i>
+                    </button>
+                </div>
+            </div>
+        `).join('');
+
+        // Setup search filter
+        const searchInput = document.getElementById('saUserSearch');
+        if (searchInput) {
+            searchInput.oninput = () => {
+                const query = searchInput.value.toLowerCase();
+                document.querySelectorAll('.sa-user-card').forEach(card => {
+                    const username = card.dataset.username.toLowerCase();
+                    card.style.display = username.includes(query) ? 'block' : 'none';
+                });
+            };
+        }
+    } catch (e) {
+        console.error('Load users error:', e);
+        container.innerHTML = '<div style="text-align:center; padding:20px; color:#ff4757;"><i class="ph-bold ph-warning"></i> Error cargando usuarios</div>';
+    }
+};
+
+window.resetUserPassword = async function (username, clubId) {
+    const passInput = document.getElementById(`newPass_${username}`);
+    const newPassword = passInput?.value?.trim();
+
+    if (!newPassword || newPassword.length < 6) {
+        window.showToast('La contraseña debe tener al menos 6 caracteres', 'error');
+        return;
+    }
+
+    try {
+        const token = sessionStorage.getItem('saToken');
+        const res = await fetch(`/ api / admin / users / ${encodeURIComponent(username)} / reset - password`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-SA-Token': token
+            },
+            body: JSON.stringify({ newPassword, clubId })
+        });
+
+        const data = await res.json();
+
+        if (res.ok && data.success) {
+            window.showToast(`Contraseña de ${username} actualizada`, 'success');
+            passInput.value = '';
+        } else {
+            window.showToast(data.error || 'Error al cambiar contraseña', 'error');
+        }
+    } catch (e) {
+        console.error('Reset password error:', e);
+        window.showToast('Error de conexión', 'error');
+    }
+};
+
+window.deleteUser = async function (userId, username) {
+    if (!confirm(`¿Eliminar al usuario "${username}" ? Esta acción no se puede deshacer.`)) return;
+
+    try {
+        const token = sessionStorage.getItem('saToken');
+        const res = await fetch(`/ api / admin / users / ${userId}`, {
+            method: 'DELETE',
+            headers: { 'X-SA-Token': token }
+        });
+
+        if (res.ok) {
+            window.showToast(`Usuario ${username} eliminado`, 'success');
+            window.loadSAUsers(); // Refresh list
+        } else {
+            const data = await res.json();
+            window.showToast(data.error || 'Error al eliminar usuario', 'error');
+        }
+    } catch (e) {
+        console.error('Delete user error:', e);
+        window.showToast('Error de conexión', 'error');
+    }
+};
+
+window.changeMainAdminPassword = async function () {
+    const passInput = document.getElementById('saNewAdminPass');
+    const newPassword = passInput?.value?.trim();
+
+    if (!newPassword || newPassword.length < 6) {
+        window.showToast('La contraseña debe tener al menos 6 caracteres', 'error');
+        return;
+    }
+
+    try {
+        const token = sessionStorage.getItem('saToken');
+        const res = await fetch(`/ api / admin / teams / main`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-SA-Token': token
+            },
+            body: JSON.stringify({ password: newPassword, name: undefined })
+        });
+
+        if (res.ok) {
+            window.showToast('Contraseña de admin actualizada', 'success');
+            passInput.value = '';
+        } else {
+            window.showToast('Error al cambiar contraseña', 'error');
+        }
+    } catch (e) {
+        console.error('Change admin password error:', e);
+        window.showToast('Error de conexión', 'error');
+    }
+};
+
 // Init Super Admin Panel logic if not already bound
 if (!window.superAdminBound) {
     window.superAdminBound = true;
+
+    // Create team form handler
     const saForm = document.getElementById('createTeamForm');
-    // ... Any other init if needed, usually mostly handled by onclicks
+    if (saForm) {
+        saForm.onsubmit = async (e) => {
+            e.preventDefault();
+
+            const name = document.getElementById('sa_teamName')?.value?.trim();
+            const slug = document.getElementById('sa_teamSlug')?.value?.trim();
+            const password = document.getElementById('sa_adminPass')?.value;
+            const superSecret = document.getElementById('sa_superSecret')?.value;
+            const msgEl = document.getElementById('sa_message');
+
+            if (!name || !slug || !password || !superSecret) {
+                if (msgEl) {
+                    msgEl.innerHTML = '<span style="color:#ff4757;">Completa todos los campos</span>';
+                    msgEl.classList.remove('hidden');
+                }
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/admin/create-team', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, slug, password, superSecret })
+                });
+
+                const data = await res.json();
+
+                if (res.ok && data.success) {
+                    if (msgEl) {
+                        msgEl.innerHTML = `< span style = "color:#00ff88;" >¡Equipo creado! < a href = "/?equipo=${slug}" style = "color:#00b8ff;" > Ir al equipo</a ></span > `;
+                        msgEl.classList.remove('hidden');
+                    }
+                    saForm.reset();
+                } else {
+                    if (msgEl) {
+                        msgEl.innerHTML = `< span style = "color:#ff4757;" > ${data.error || 'Error creando equipo'}</span > `;
+                        msgEl.classList.remove('hidden');
+                    }
+                }
+            } catch (e) {
+                console.error('Create team error:', e);
+                if (msgEl) {
+                    msgEl.innerHTML = '<span style="color:#ff4757;">Error de conexión</span>';
+                    msgEl.classList.remove('hidden');
+                }
+            }
+        };
+    }
+
+    // Slug preview
+    const slugInput = document.getElementById('sa_teamSlug');
+    const slugPreview = document.getElementById('slugPreview');
+    if (slugInput && slugPreview) {
+        slugInput.oninput = () => {
+            slugPreview.textContent = slugInput.value || 'tu-slug';
+        };
+    }
 }
 

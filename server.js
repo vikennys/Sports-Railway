@@ -416,13 +416,65 @@ app.delete('/api/admin/teams/:slug', requireSuperAdmin, async (req, res) => {
 app.get('/api/admin/users', requireSuperAdmin, async (req, res) => {
     try {
         const result = await pool.query(`
-            SELECT u.username, u.club_id, c.slug, c.name as club_name 
+            SELECT u.id, u.username, u.club_id, c.slug, c.name as club_name 
             FROM users u 
             LEFT JOIN clubs c ON u.club_id = c.id 
             ORDER BY c.name, u.username
         `);
         res.json(result.rows);
     } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Reset User Password (Super Admin)
+app.post('/api/admin/users/:username/reset-password', requireSuperAdmin, async (req, res) => {
+    const { username } = req.params;
+    const { newPassword, clubId } = req.body;
+
+    if (!newPassword || newPassword.length < 6) {
+        return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres' });
+    }
+
+    try {
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+
+        let query = 'UPDATE users SET password = $1 WHERE username = $2';
+        let params = [hashedPassword, username];
+
+        // If club_id is provided, make sure we only update for that specific club
+        if (clubId) {
+            query += ' AND club_id = $3';
+            params.push(clubId);
+        }
+
+        const result = await pool.query(query, params);
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({ error: 'Usuario no encontrado' });
+        }
+
+        res.json({ success: true, message: 'Contraseña actualizada correctamente' });
+    } catch (e) {
+        console.error('Password reset error:', e.message);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Delete User (Super Admin)
+app.delete('/api/admin/users/:userId', requireSuperAdmin, async (req, res) => {
+    const { userId } = req.params;
+
+    try {
+        const result = await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({ error: 'Usuario no encontrado' });
+        }
+
+        res.json({ success: true });
+    } catch (e) {
+        console.error('Delete user error:', e.message);
         res.status(500).json({ error: e.message });
     }
 });
