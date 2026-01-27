@@ -575,6 +575,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // 1. Matches
         matches = loadedMatches.map(m => ({
             ...m,
+            teamId: currentTeam, // Force association for filter visibility
             // Asegurar tipos correctos
             myScore: parseInt(m.my_score),
             opponentScore: parseInt(m.opponent_score),
@@ -1799,6 +1800,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const optimisticMatch = {
                 ...m,
                 id: tempId,
+                teamId: currentTeam, // Ensure visibility in renderApp
                 myScore: m.my_score,
                 opponentScore: m.opponent_score,
                 playerStats: matchPlayerStats,
@@ -1954,12 +1956,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     function renderMatches(tm) {
         if (!matchesList) return;
         matchesList.innerHTML = '';
-        const visible = tm.slice(0, matchLimit);
-        if (visible.length === 0) { matchesList.innerHTML = '<div class="empty-state">Sin historial.</div>'; return; }
 
-        visible.forEach(m => {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const upcoming = [];
+        const history = [];
+
+        tm.forEach(m => {
+            // Parse date ensuring local time comparison
+            const d = new Date(m.date);
+            const mDate = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+            if (mDate < today) {
+                history.push(m);
+            } else {
+                upcoming.push(m);
+            }
+        });
+
+        // Sort: Upcoming (Ascending), History (Descending)
+        upcoming.sort((a, b) => new Date(a.date) - new Date(b.date));
+        history.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        const renderCard = (m) => {
             const div = document.createElement('div');
-            div.className = `match-card ${m.status}`;
+            // Ensure status class is applied (win/loss/draw/pending)
+            div.className = `match-card ${m.status || ''}`;
             const isAdmin = window.isAdminCheck();
             div.innerHTML = `
                 <div class="match-main" onclick="window.viewMatch('${m.id}')" style="cursor:pointer;">
@@ -1975,12 +1998,40 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <button onclick='window.shareMatch(${JSON.stringify(m)})' class="action-btn secondary small circle"><i class="ph ph-share-network"></i></button>
                 </div>
             `;
-            matchesList.appendChild(div);
-        });
+            return div;
+        };
 
-        if (showMoreMatchesBtn) {
-            showMoreMatchesBtn.classList.toggle('hidden', tm.length <= matchLimit);
-            showMoreMatchesBtn.onclick = () => { matchLimit += 5; renderApp(); };
+        // Render Upcoming
+        if (upcoming.length > 0) {
+            const h = document.createElement('h3');
+            h.innerHTML = '<i class="ph-bold ph-calendar-check"></i> Próximos Partidos';
+            h.style.cssText = 'margin: 10px 0 15px; font-size: 1.1rem; color: var(--primary-accent); display: flex; align-items: center; gap: 8px;';
+            matchesList.appendChild(h);
+            upcoming.forEach(m => matchesList.appendChild(renderCard(m)));
+        }
+
+        // Render History
+        if (history.length > 0) {
+            const h = document.createElement('h3');
+            h.innerHTML = '<i class="ph-bold ph-clock-counter-clockwise"></i> Resultados Anteriores';
+            h.style.cssText = 'margin: 30px 0 15px; font-size: 1.1rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px;';
+            matchesList.appendChild(h);
+
+            // Apply Limit to History ONLY
+            const visible = history.slice(0, matchLimit);
+            visible.forEach(m => matchesList.appendChild(renderCard(m)));
+
+            if (showMoreMatchesBtn) {
+                showMoreMatchesBtn.classList.toggle('hidden', history.length <= matchLimit);
+                showMoreMatchesBtn.textContent = 'Ver más resultados...';
+                showMoreMatchesBtn.onclick = () => { matchLimit += 5; renderApp(); };
+            }
+        } else {
+            if (showMoreMatchesBtn) showMoreMatchesBtn.classList.add('hidden');
+        }
+
+        if (upcoming.length === 0 && history.length === 0) {
+            matchesList.innerHTML = '<div class="empty-state">Sin partidos registrados.</div>';
         }
     }
 
