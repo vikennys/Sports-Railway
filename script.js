@@ -1439,84 +1439,100 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <p>Cargando datos de Pro Clubs...</p>
             </div>`;
 
+        let data;
         try {
-            // Using proxy to avoid CORS
-            // URL Base: /api/proxy/proclubs/matches
-            // Club ID: 893, Platform: common-gen5 (PS5)
+            // 1. Try via Proxy first
+            console.log('📡 Fetching via Proxy...');
             const response = await fetch('/api/proxy/proclubs/matches?clubId=893&platform=common-gen5&matchType=gameType9');
 
-            if (!response.ok) throw new Error('Error en la API externa (Proxy)');
+            if (!response.ok) throw new Error('Proxy failed');
+            data = await response.json();
 
-            const data = await response.json();
-            // Data structure logic: usually matches are in the root array or 'matches' prop
-            // The prompt says "Procesa el JSON para extraer: nombre del rival, resultado..."
-            const matchesArr = Array.isArray(data) ? data : (data.matches || []);
+        } catch (proxyError) {
+            console.warn('⚠️ Proxy fetch failed, trying direct fetch fallback...', proxyError);
 
-            // Get last 5
-            const last5 = matchesArr.slice(0, 5);
+            try {
+                // 2. Fallback: Direct Fetch (Official API)
+                // Note: This may fail due to CORS unless user has an extension or browser allows it.
+                const directUrl = 'https://proclubs.ea.com/api/fc/clubs/matches?matchType=gameType9&platform=common-gen5&clubIds=893';
+                const directRes = await fetch(directUrl, {
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
 
-            if (last5.length === 0) {
-                list.innerHTML = `<div class="empty-state"><p>No se encontraron partidos recientes.</p></div>`;
-                return;
-            }
+                if (!directRes.ok) throw new Error('Direct fetch failed');
+                data = await directRes.json();
 
-            list.innerHTML = '';
-
-            last5.forEach(m => {
-                // Determine result (assuming standard EA API structure)
-                // Often: clubs.myClubId.score vs clubs.opponentId.score
-                // API keys might vary. prompt instruction implies we just "Procesa el JSON".
-                // We'll try to adapt to standard fields or debug. 
-                // Common structure:
-                // { clubs: { "893": { ... score: "3" }, "opponentId": { ... score: "1", name: "Rival" } } }
-                // OR flattened: localTeam, visitorTeam.
-
-                // Let's assume a simplified structure for the prompt's sake or check properties safely.
-                // Since I can't debug the API response in real-time easily without trying, 
-                // I will safeguard the access.
-
-                // Hypothetical Adapter based on common FC APIs:
-                // m.clubs is an object with keys as clubIds.
-                const myClubId = "893";
-                const clubKeys = Object.keys(m.clubs || {});
-                const myClubData = m.clubs[myClubId];
-                const opponentKey = clubKeys.find(k => k !== myClubId);
-                const opponentData = m.clubs[opponentKey];
-
-                if (!myClubData || !opponentData) return;
-
-                const myScore = parseInt(myClubData.score);
-                const opScore = parseInt(opponentData.score);
-                const opponentName = opponentData.name;
-
-                let resultClass = 'draw';
-                if (myScore > opScore) resultClass = 'win';
-                if (myScore < opScore) resultClass = 'loss';
-
-                const div = document.createElement('div');
-                div.className = `match-card ${resultClass}`;
-                div.innerHTML = `
-                    <div class="match-main">
-                        <div class="match-info">
-                            <span class="match-opponent">vs ${opponentName}</span>
-                            <span class="match-date" style="font-size:0.8rem; opacity:0.7;">Pro Clubs (PS5)</span>
-                        </div>
-                        <strong>${myScore}-${opScore}</strong>
+            } catch (directError) {
+                console.error('❌ All fetch attempts failed:', directError);
+                list.innerHTML = `
+                    <div class="empty-state" style="color: #ff4d4d; padding: 20px;">
+                        <i class="ph-bold ph-warning" style="font-size: 2rem; margin-bottom: 10px;"></i>
+                        <p>No se pudo conectar con EA Sports.</p>
+                        <p style="font-size:0.8rem; opacity:0.8;">El servidor de Pro Clubs no responde o está bloqueando la conexión.</p>
+                        <button onclick="window.fetchProClubsMatches()" class="action-btn secondary small" style="margin-top:10px;">Reintentar</button>
                     </div>
                 `;
-                list.appendChild(div);
-            });
+                return;
+            }
+        }
 
-        } catch (error) {
-            console.error('Pro Clubs API Error:', error);
-            list.innerHTML = `
-                <div class="empty-state" style="color: #ff4d4d;">
-                    <i class="ph-bold ph-warning"></i>
-                    <p>Error cargando historial.</p>
-                    <p style="font-size:0.8rem;">${error.message}</p>
+        // Process Data (Standard EA Structure)
+        // EA API returns [ { matchId: '...', clubs: { 'clubId': { details... } } } ]
+        const matchesArr = Array.isArray(data) ? data : (data.matches || []);
+
+        // Get last 5
+        const last5 = matchesArr.slice(0, 5);
+
+        if (last5.length === 0) {
+            list.innerHTML = `<div class="empty-state"><p>No se encontraron partidos recientes.</p></div>`;
+            return;
+        }
+
+        list.innerHTML = '';
+
+        last5.forEach(m => {
+            // EA Data Extraction
+            const myClubId = "893";
+            const clubKeys = Object.keys(m.clubs || {});
+
+            // Identify My Club vs Opponent
+            // clubKeys are strings in EA API
+            const myClubKey = clubKeys.find(k => k === myClubId) || clubKeys[0];
+            const opponentKey = clubKeys.find(k => k !== myClubId) || clubKeys[1];
+
+            const myClubData = m.clubs[myClubKey];
+            const opponentData = m.clubs[opponentKey];
+
+            if (!myClubData || !opponentData) return;
+
+            const myScore = parseInt(myClubData.score);
+            const opScore = parseInt(opponentData.score);
+            const opponentName = opponentData.details?.name || opponentData.name || 'Rival Desconocido';
+
+            let resultClass = 'draw';
+            if (myScore > opScore) resultClass = 'win';
+            if (myScore < opScore) resultClass = 'loss';
+
+            // Check if we won specifically (green)
+            // Fix Color logic: myScore > opScore = win
+
+            const div = document.createElement('div');
+            div.className = `match-card ${resultClass}`;
+            div.innerHTML = `
+                <div class="match-main">
+                    <div class="match-info">
+                        <span class="match-opponent">vs ${opponentName}</span>
+                        <div style="font-size:0.75rem; display:flex; gap:5px; opacity:0.8;">
+                             <span>${new Date(m.timestamp * 1000).toLocaleDateString()}</span>
+                        </div>
+                    </div>
+                    <strong>${myScore}-${opScore}</strong>
                 </div>
             `;
-        }
+            list.appendChild(div);
+        });
     };
 
     window.publishMatchToNews = async function () {

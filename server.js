@@ -1154,7 +1154,8 @@ app.get('/api/proxy/proclubs/matches', async (req, res) => {
         console.log(`🔄 Proxying request to: ${externalUrl}`);
         const apiRes = await fetch(externalUrl, {
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                // User-Agent genérico para evitar bloqueos (Requested by User)
+                'User-Agent': 'Mozilla/5.0',
                 'Referer': 'https://www.ea.com/',
                 'Origin': 'https://www.ea.com',
                 'Accept': 'application/json'
