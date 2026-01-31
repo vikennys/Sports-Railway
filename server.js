@@ -1146,17 +1146,24 @@ app.get('/api/proxy/proclubs/matches', async (req, res) => {
         return res.status(400).json({ error: 'Missing clubId or platform' });
     }
 
-    const externalUrl = `https://proclubs-api.com.br/api/clubs/matches?clubId=${clubId}&platform=${platform}&matchType=${matchType || 'gameType9'}`;
+    // Official EA API Endpoint
+    // Note: Param is 'clubIds' (plural) for official API
+    const externalUrl = `https://proclubs.ea.com/api/fc/clubs/matches?matchType=${matchType || 'gameType9'}&platform=${platform}&clubIds=${clubId}`;
 
     try {
         console.log(`🔄 Proxying request to: ${externalUrl}`);
         const apiRes = await fetch(externalUrl, {
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Referer': 'https://www.ea.com/',
+                'Origin': 'https://www.ea.com',
+                'Accept': 'application/json'
             }
         });
 
         if (!apiRes.ok) {
+            const errorText = await apiRes.text();
+            console.error(`❌ External API Error (${apiRes.status}):`, errorText);
             throw new Error(`External API responded with ${apiRes.status}`);
         }
 
