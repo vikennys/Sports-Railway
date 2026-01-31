@@ -1138,6 +1138,36 @@ app.post('/api/admin/migrate-admin-passwords', requireSuperAdmin, async (req, re
     }
 });
 
+// --- PROXY ENDPOINT FOR PRO CLUBS API (Fix CORS) ---
+app.get('/api/proxy/proclubs/matches', async (req, res) => {
+    const { clubId, platform, matchType } = req.query;
+
+    if (!clubId || !platform) {
+        return res.status(400).json({ error: 'Missing clubId or platform' });
+    }
+
+    const externalUrl = `https://proclubs-api.com.br/api/clubs/matches?clubId=${clubId}&platform=${platform}&matchType=${matchType || 'gameType9'}`;
+
+    try {
+        console.log(`🔄 Proxying request to: ${externalUrl}`);
+        const apiRes = await fetch(externalUrl, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+            }
+        });
+
+        if (!apiRes.ok) {
+            throw new Error(`External API responded with ${apiRes.status}`);
+        }
+
+        const data = await apiRes.json();
+        res.json(data);
+    } catch (e) {
+        console.error('❌ Proxy Error:', e.message);
+        res.status(502).json({ error: 'Failed to fetch from external API', details: e.message });
+    }
+});
+
 // POST /api/notify - Endpoint dummy para evitar errores
 app.post('/api/notify', (req, res) => {
     res.json({ success: true, message: 'Notifications disabled but call accepted' });

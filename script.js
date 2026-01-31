@@ -1440,14 +1440,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>`;
 
         try {
-            // Using proxy to avoid CORS if direct fails, but trying direct first as per instruction implication
-            // Actually, browsers block cross-origin JSON updates without CORS headers on the source.
-            // proclubs-api.com.br usually has CORS enabled for public use? Let's try.
-            // Prompt info: URL Base: https://proclubs-api.com.br/api/clubs/matches, Club ID: 893, Platform: common-gen5
-            // Note: The correct public API often needs precise params.
-            const response = await fetch('https://proclubs-api.com.br/api/clubs/matches?clubId=893&platform=common-gen5&matchType=gameType9');
+            // Using proxy to avoid CORS
+            // URL Base: /api/proxy/proclubs/matches
+            // Club ID: 893, Platform: common-gen5 (PS5)
+            const response = await fetch('/api/proxy/proclubs/matches?clubId=893&platform=common-gen5&matchType=gameType9');
 
-            if (!response.ok) throw new Error('Error en la API externa');
+            if (!response.ok) throw new Error('Error en la API externa (Proxy)');
 
             const data = await response.json();
             // Data structure logic: usually matches are in the root array or 'matches' prop
