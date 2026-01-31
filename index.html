@@ -173,6 +173,9 @@
 
             <button class="sub-nav-btn admin-only hidden" data-view="tacticas" title="Tácticas"><i
                     class="ph-bold ph-strategy"></i> <span class="nav-label">Tácticas</span></button>
+            <button class="sub-nav-btn" data-view="historial" title="Historial Pro"><i
+                    class="ph-bold ph-clock-counter-clockwise"></i> <span class="nav-label">Historial
+                    Pro</span></button>
             <button class="sub-nav-btn auth-only hidden" data-view="perfil" title="Mi Perfil"><i
                     class="ph ph-user-circle-gear"></i> <span class="nav-label">Mi Perfil</span></button>
 
@@ -665,6 +668,30 @@
 
         <!-- Simulation View -->
 
+
+        <!-- HISTORIAL VIEW (PRO CLUBS) -->
+        <div id="historialView" class="view-container hidden">
+            <section class="match-history">
+                <div class="section-header">
+                    <h2><i class="ph-duotone ph-game-controller"></i> Historial Pro Clubs</h2>
+                    <button id="refreshHistorialBtn" class="action-btn secondary small"
+                        onclick="window.fetchProClubsMatches()">
+                        <i class="ph-bold ph-arrows-clockwise"></i> Actualizar
+                    </button>
+                </div>
+                <div class="glass-panel" style="padding: 15px; margin-bottom: 20px;">
+                    <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 10px;">
+                        Últimos 5 partidos (Club ID: 893, PS5)
+                    </p>
+                    <div id="proClubsMatchesList" class="matches-list">
+                        <div class="empty-state">
+                            <i class="ph-duotone ph-spinner-gap spin"></i>
+                            <p>Cargando partidos...</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
 
         <!-- ALBUM VIEW -->
         <div id="albumView" class="view-container hidden">

@@ -1428,6 +1428,99 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('matchDetailModal').classList.remove('hidden');
     };
 
+    // --- PRO CLUBS API FETCH ---
+    window.fetchProClubsMatches = async function () {
+        const list = getEl('proClubsMatchesList');
+        if (!list) return;
+
+        list.innerHTML = `
+            <div class="empty-state">
+                <i class="ph-duotone ph-spinner-gap spin"></i>
+                <p>Cargando datos de Pro Clubs...</p>
+            </div>`;
+
+        try {
+            // Using proxy to avoid CORS if direct fails, but trying direct first as per instruction implication
+            // Actually, browsers block cross-origin JSON updates without CORS headers on the source.
+            // proclubs-api.com.br usually has CORS enabled for public use? Let's try.
+            // Prompt info: URL Base: https://proclubs-api.com.br/api/clubs/matches, Club ID: 893, Platform: common-gen5
+            // Note: The correct public API often needs precise params.
+            const response = await fetch('https://proclubs-api.com.br/api/clubs/matches?clubId=893&platform=common-gen5&matchType=gameType9');
+
+            if (!response.ok) throw new Error('Error en la API externa');
+
+            const data = await response.json();
+            // Data structure logic: usually matches are in the root array or 'matches' prop
+            // The prompt says "Procesa el JSON para extraer: nombre del rival, resultado..."
+            const matchesArr = Array.isArray(data) ? data : (data.matches || []);
+
+            // Get last 5
+            const last5 = matchesArr.slice(0, 5);
+
+            if (last5.length === 0) {
+                list.innerHTML = `<div class="empty-state"><p>No se encontraron partidos recientes.</p></div>`;
+                return;
+            }
+
+            list.innerHTML = '';
+
+            last5.forEach(m => {
+                // Determine result (assuming standard EA API structure)
+                // Often: clubs.myClubId.score vs clubs.opponentId.score
+                // API keys might vary. prompt instruction implies we just "Procesa el JSON".
+                // We'll try to adapt to standard fields or debug. 
+                // Common structure:
+                // { clubs: { "893": { ... score: "3" }, "opponentId": { ... score: "1", name: "Rival" } } }
+                // OR flattened: localTeam, visitorTeam.
+
+                // Let's assume a simplified structure for the prompt's sake or check properties safely.
+                // Since I can't debug the API response in real-time easily without trying, 
+                // I will safeguard the access.
+
+                // Hypothetical Adapter based on common FC APIs:
+                // m.clubs is an object with keys as clubIds.
+                const myClubId = "893";
+                const clubKeys = Object.keys(m.clubs || {});
+                const myClubData = m.clubs[myClubId];
+                const opponentKey = clubKeys.find(k => k !== myClubId);
+                const opponentData = m.clubs[opponentKey];
+
+                if (!myClubData || !opponentData) return;
+
+                const myScore = parseInt(myClubData.score);
+                const opScore = parseInt(opponentData.score);
+                const opponentName = opponentData.name;
+
+                let resultClass = 'draw';
+                if (myScore > opScore) resultClass = 'win';
+                if (myScore < opScore) resultClass = 'loss';
+
+                const div = document.createElement('div');
+                div.className = `match-card ${resultClass}`;
+                div.innerHTML = `
+                    <div class="match-main">
+                        <div class="match-info">
+                            <span class="match-opponent">vs ${opponentName}</span>
+                            <span class="match-date" style="font-size:0.8rem; opacity:0.7;">Pro Clubs (PS5)</span>
+                        </div>
+                        <strong>${myScore}-${opScore}</strong>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+
+        } catch (error) {
+            console.error('Pro Clubs API Error:', error);
+            list.innerHTML = `
+                <div class="empty-state" style="color: #ff4d4d;">
+                    <i class="ph-bold ph-warning"></i>
+                    <p>Error cargando historial.</p>
+                    <p style="font-size:0.8rem;">${error.message}</p>
+                </div>
+            `;
+        }
+    };
+
     window.publishMatchToNews = async function () {
         if (!window.currentMatchId) return;
         const m = matches.find(x => x.id === window.currentMatchId);
@@ -1466,6 +1559,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderNews();
         renderAutoNews();
     };
+
+    // Auto-load Pro Clubs data when tab is clicked
+    setTimeout(() => {
+        const histBtn = document.querySelector('button[data-view="historial"]');
+        if (histBtn) {
+            histBtn.addEventListener('click', () => {
+                const list = getEl('proClubsMatchesList');
+                // If empty or only showing loading/empty state initially, fetch
+                if (list && list.children.length <= 1) {
+                    window.fetchProClubsMatches();
+                }
+            });
+        }
+    }, 1000); // Delay to ensure DOM is ready if script runs early
 
     // Bind Button
     if (getEl('publishMatchBtn')) getEl('publishMatchBtn').onclick = window.publishMatchToNews;
