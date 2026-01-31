@@ -1396,6 +1396,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         badge.textContent = m.status.toUpperCase();
         badge.className = `match-result-badge ${m.status}`;
         getEl('detailDate').textContent = formatMatchDate(m.date) || '-';
+        getEl('detailLeague').textContent = m.league || '-';
         getEl('detailFormation').textContent = m.formation || '4-3-3';
 
         // Render Lineup
@@ -1716,6 +1717,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         opponentScoreInput.value = m.opponentScore;
         dateInput.value = m.date ? m.date.split('T')[0] : ''; // Handle ISO date format
         formationSelect.value = m.formation || '4-3-3';
+        // Set League
+        const leagueEl = getEl('leagueSelect');
+        if (leagueEl) leagueEl.value = m.league || 'VPG';
+
         // Pass the saved lineup directly to initializeLineup
         window.initializeLineup(formationSelect.value, m.lineup);
         populateMatchPlayerStats(m.playerStats || m.stats_log || {});
@@ -1758,6 +1763,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         currentLineup = [];
         window.initializeLineup(formationSelect.value);
         populateMatchPlayerStats();
+        // Reset league to VPG explicitly if needed, but form reset handles it
+        const leagueEl = getEl('leagueSelect');
+        if (leagueEl) leagueEl.value = 'VPG';
+
         matchModal.classList.remove('hidden');
     };
 
@@ -1787,6 +1796,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 my_score: parseInt(myScoreInput.value) || 0,
                 opponent_score: parseInt(opponentScoreInput.value) || 0,
                 date: dateInput.value,
+                formation: formationSelect.value,
+                league: getEl('leagueSelect') ? getEl('leagueSelect').value : 'VPG', // Capture League
                 status: parseInt(myScoreInput.value) > parseInt(opponentScoreInput.value) ? 'win' : (parseInt(myScoreInput.value) < parseInt(opponentScoreInput.value) ? 'loss' : 'draw'),
                 lineup: mLineup,
                 stats_log: matchPlayerStats

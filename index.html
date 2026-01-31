@@ -1116,9 +1116,19 @@
             <form id="matchForm">
                 <div class="modal-body-scrollable">
                     <div class="form-grid-stable">
-                        <div class="form-group full">
-                            <label>Nombre del Rival</label>
-                            <input type="text" id="opponentInput" required placeholder="Ej: CF Madrid">
+                        <div class="form-row-split">
+                            <div class="form-group" style="flex: 2;">
+                                <label>Nombre del Rival</label>
+                                <input type="text" id="opponentInput" required placeholder="Ej: CF Madrid">
+                            </div>
+                            <div class="form-group" style="flex: 1;">
+                                <label>Competición</label>
+                                <select id="leagueSelect" required>
+                                    <option value="VPG">VPG</option>
+                                    <option value="PLG">PLG</option>
+                                    <option value="TGM">TGM</option>
+                                </select>
+                            </div>
                         </div>
                         <div class="form-row-split">
                             <div class="form-group">
@@ -1202,6 +1212,13 @@
                         <div class="info-content">
                             <small>Fecha</small>
                             <strong id="detailDate">-</strong>
+                        </div>
+                    </div>
+                    <div class="info-card glass-panel">
+                        <i class="ph ph-trophy"></i>
+                        <div class="info-content">
+                            <small>Competición</small>
+                            <strong id="detailLeague">-</strong>
                         </div>
                     </div>
                     <div class="info-card glass-panel">

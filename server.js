@@ -171,6 +171,26 @@ async function initDB() {
         await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS sport_coins INTEGER DEFAULT 0`);
         console.log('✅ Tabla users verificada');
 
+        // --- MATCHES TABLE HANDLER ---
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS matches (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                club_id UUID REFERENCES clubs(id) ON DELETE CASCADE,
+                opponent TEXT NOT NULL,
+                my_score INTEGER DEFAULT 0,
+                opponent_score INTEGER DEFAULT 0,
+                date TIMESTAMP,
+                status TEXT,
+                lineup JSONB,
+                stats_log JSONB,
+                league TEXT DEFAULT 'VPG',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+        // Ensure league column exists (Migration)
+        await pool.query(`ALTER TABLE matches ADD COLUMN IF NOT EXISTS league TEXT DEFAULT 'VPG'`);
+        console.log('✅ Tabla matches verificada');
+
     } catch (error) {
         console.error('❌ Error inicializando DB:', error.message);
     }
@@ -800,14 +820,14 @@ app.post('/api/matches', requireAdmin, async (req, res) => {
     try {
         if (match.id && typeof match.id === 'string' && match.id.length > 20) { // UUID check lazy
             await pool.query(`
-                UPDATE matches SET opponent = $1, my_score = $2, opponent_score = $3, date = $4, status = $5, lineup = $6, stats_log = $7
-                WHERE id = $8
-            `, [match.opponent, match.my_score, match.opponent_score, match.date, match.status, JSON.stringify(match.lineup), JSON.stringify(match.stats_log), match.id]);
+                UPDATE matches SET opponent = $1, my_score = $2, opponent_score = $3, date = $4, status = $5, lineup = $6, stats_log = $7, league = $8
+                WHERE id = $9
+            `, [match.opponent, match.my_score, match.opponent_score, match.date, match.status, JSON.stringify(match.lineup), JSON.stringify(match.stats_log), match.league || 'VPG', match.id]);
         } else {
             await pool.query(`
-                INSERT INTO matches(club_id, opponent, my_score, opponent_score, date, status, lineup, stats_log)
-        VALUES($1, $2, $3, $4, $5, $6, $7, $8)
-            `, [club_id, match.opponent, match.my_score, match.opponent_score, match.date, match.status, JSON.stringify(match.lineup), JSON.stringify(match.stats_log)]);
+                INSERT INTO matches(club_id, opponent, my_score, opponent_score, date, status, lineup, stats_log, league)
+        VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            `, [club_id, match.opponent, match.my_score, match.opponent_score, match.date, match.status, JSON.stringify(match.lineup), JSON.stringify(match.stats_log), match.league || 'VPG']);
         }
 
         await updateSyncTimestamp(club_id, 'matches');
