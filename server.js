@@ -1161,7 +1161,8 @@ app.get('/api/proxy/proclubs/matches', async (req, res) => {
     };
 
     // 1. Try Matches Endpoint
-    const matchesUrl = `https://proclubs.ea.com/api/fc/clubs/matches?matchType=${matchType || 'gameType9'}&platform=${platform}&clubIds=${clubId}`;
+    // FC 25 uses 'leagueMatch' instead of 'gameType9'
+    const matchesUrl = `https://proclubs.ea.com/api/fc/clubs/matches?matchType=${matchType || 'leagueMatch'}&platform=${platform}&clubIds=${clubId}`;
 
     try {
         console.log(`🔄 Proxying Matches: ${matchesUrl}`);
