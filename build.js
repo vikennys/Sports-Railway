@@ -31,7 +31,7 @@ const CSS_FILES = ['style.css', 'views.css', 'album.css', 'tactics.css', 'match_
 const HTML_FILES = ['index.html'];
 
 // Server files to copy (NOT obfuscated - they run on server, not browser)
-const SERVER_FILES = ['server.js', 'package.json', 'vercel.json'];
+const SERVER_FILES = ['server.js', 'package.json', 'vercel.json', 'matches.db.json'];
 
 // Directories to copy to dist
 const COPY_DIRS = ['middleware'];

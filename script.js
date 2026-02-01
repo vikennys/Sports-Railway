@@ -6920,123 +6920,125 @@ if (!window.superAdminBound) {
     }
 }
 
-/ /   - - -   P E R S I S T E N T   H I S T O R Y   L O G I C   - - -  
-  
- a s y n c   f u n c t i o n   l o a d S a v e d H i s t o r y ( )   {  
-         c o n s t   c o n t a i n e r   =   d o c u m e n t . g e t E l e m e n t B y I d ( ' s a v e d - c o n t a i n e r ' )   | |   c r e a t e S a v e d C o n t a i n e r ( ) ;  
-  
-         t r y   {  
-                 c o n s t   r e s   =   a w a i t   f e t c h ( ' / a p i / h i s t o r y ' ) ;  
-                 c o n s t   h i s t o r y   =   a w a i t   r e s . j s o n ( ) ;  
-  
-                 c o n s t   l i s t   =   c o n t a i n e r . q u e r y S e l e c t o r ( ' . s a v e d - l i s t ' ) ;  
-                 l i s t . i n n e r H T M L   =   ' ' ;  
-  
-                 i f   ( h i s t o r y . l e n g t h   = = =   0 )   {  
-                         l i s t . i n n e r H T M L   =   ' < p   s t y l e = " o p a c i t y : 0 . 5 ;   f o n t - s i z e : 0 . 9 r e m ;   t e x t - a l i g n : c e n t e r ;   p a d d i n g : 1 0 p x ; " > N o   h a y   p a r t i d o s   g u a r d a d o s . < / p > ' ;  
-                         r e t u r n ;  
-                 }  
-  
-                 h i s t o r y . f o r E a c h ( m   = >   {  
-                         / /   E A   D a t a   E x t r a c t i o n   ( S a m e   l o g i c )  
-                         c o n s t   m y C l u b I d   =   " 8 9 3 " ;  
-                         c o n s t   c l u b K e y s   =   O b j e c t . k e y s ( m . c l u b s   | |   { } ) ;  
-                         c o n s t   m y C l u b K e y   =   c l u b K e y s . f i n d ( k   = >   k   = = =   m y C l u b I d )   | |   c l u b K e y s [ 0 ] ;  
-                         c o n s t   o p p o n e n t K e y   =   c l u b K e y s . f i n d ( k   = >   k   ! = =   m y C l u b I d )   | |   c l u b K e y s [ 1 ] ;  
-                         c o n s t   m y C l u b D a t a   =   m . c l u b s [ m y C l u b K e y ] ;  
-                         c o n s t   o p p o n e n t D a t a   =   m . c l u b s [ o p p o n e n t K e y ] ;  
-  
-                         i f   ( ! m y C l u b D a t a   | |   ! o p p o n e n t D a t a )   r e t u r n ;  
-  
-                         c o n s t   m y S c o r e   =   p a r s e I n t ( m y C l u b D a t a . s c o r e ) ;  
-                         c o n s t   o p S c o r e   =   p a r s e I n t ( o p p o n e n t D a t a . s c o r e ) ;  
-                         c o n s t   o p p o n e n t N a m e   =   o p p o n e n t D a t a . d e t a i l s ? . n a m e   | |   o p p o n e n t D a t a . n a m e   | |   ' R i v a l ' ;  
-  
-                         l e t   r e s u l t C l a s s   =   ' d r a w ' ;  
-                         i f   ( m y S c o r e   >   o p S c o r e )   r e s u l t C l a s s   =   ' w i n ' ;  
-                         i f   ( m y S c o r e   <   o p S c o r e )   r e s u l t C l a s s   =   ' l o s s ' ;  
-  
-                         c o n s t   i t e m   =   d o c u m e n t . c r e a t e E l e m e n t ( ' d i v ' ) ;  
-                         i t e m . c l a s s N a m e   =   ` m a t c h - h i s t o r y - i t e m   $ { r e s u l t C l a s s } ` ;  
-                         i t e m . s t y l e . b o r d e r L e f t   =   " 4 p x   s o l i d   # g o l d " ;   / /   D i s t i n g u i s h   s a v e d  
-  
-                         i t e m . i n n e r H T M L   =   `  
-                                 < d i v   c l a s s = " m a t c h - i n f o " >  
-                                         < d i v   c l a s s = " o p p o n e n t - n a m e " > $ { o p p o n e n t N a m e }   < i   c l a s s = " p h - f i l l   p h - s t a r "   s t y l e = " c o l o r : g o l d ;   f o n t - s i z e : 0 . 8 e m ; "   t i t l e = " G u a r d a d o " > < / i > < / d i v >  
-                                         < d i v   c l a s s = " m a t c h - d a t e " > $ { n e w   D a t e ( m . t i m e s t a m p   *   1 0 0 0 ) . t o L o c a l e D a t e S t r i n g ( ) } < / d i v >  
-                                 < / d i v >  
-                                   < d i v   c l a s s = " m a t c h - a c t i o n s "   s t y l e = " m a r g i n - r i g h t :   1 5 p x ; " >  
-                                         < b u t t o n   o n c l i c k = " d e l e t e M a t c h ( ' $ { m . m a t c h I d } ' ) "   c l a s s = " b t n - i c o n "   t i t l e = " E l i m i n a r "   s t y l e = " b a c k g r o u n d :   r g b a ( 2 5 5 , 5 0 , 5 0 , 0 . 2 ) ;   b o r d e r : n o n e ;   c o l o r : # f f a a a a ;   p a d d i n g : 5 p x   1 0 p x ;   b o r d e r - r a d i u s : 5 p x ;   c u r s o r : p o i n t e r ; " >  
-                                                 < i   c l a s s = " p h - d u o t o n e   p h - t r a s h " > < / i >  
-                                         < / b u t t o n >  
-                                 < / d i v >  
-                                 < d i v   c l a s s = " m a t c h - s c o r e " >  
-                                         < s p a n   c l a s s = " s c o r e - o w n " > $ { m y S c o r e } < / s p a n >  
-                                         < s p a n   c l a s s = " s c o r e - d i v i d e r " > - < / s p a n >  
-                                         < s p a n   c l a s s = " s c o r e - o p p " > $ { o p S c o r e } < / s p a n >  
-                                 < / d i v >  
-                         ` ;  
-                         l i s t . a p p e n d C h i l d ( i t e m ) ;  
-                 } ) ;  
-  
-         }   c a t c h   ( e )   {  
-                 c o n s o l e . e r r o r ( ' E r r o r   l o a d i n g   h i s t o r y : ' ,   e ) ;  
-         }  
- }  
-  
- f u n c t i o n   c r e a t e S a v e d C o n t a i n e r ( )   {  
-         c o n s t   p a r e n t   =   d o c u m e n t . g e t E l e m e n t B y I d ( ' h i s t o r i a l - l i s t ' ) . p a r e n t N o d e ;  
-         c o n s t   d i v   =   d o c u m e n t . c r e a t e E l e m e n t ( ' d i v ' ) ;  
-         d i v . i d   =   ' s a v e d - c o n t a i n e r ' ;  
-         d i v . s t y l e . m a r g i n T o p   =   ' 3 0 p x ' ;  
-         d i v . s t y l e . b o r d e r T o p   =   ' 1 p x   s o l i d   r g b a ( 2 5 5 , 2 5 5 , 2 5 5 , 0 . 1 ) ' ;  
-         d i v . s t y l e . p a d d i n g T o p   =   ' 2 0 p x ' ;  
-  
-         d i v . i n n e r H T M L   =   `  
-                 < h 4   s t y l e = " m a r g i n - b o t t o m :   1 5 p x ;   c o l o r :   # b f f f 0 0 ;   d i s p l a y : f l e x ;   a l i g n - i t e m s : c e n t e r ;   g a p : 8 p x ; " >  
-                         < i   c l a s s = " p h - d u o t o n e   p h - a r c h i v e " > < / i >   H i s t o r i a l   d e   C o m p e t i c i Ã ³ n   ( G u a r d a d o )  
-                 < / h 4 >  
-                 < d i v   c l a s s = " s a v e d - l i s t " > < / d i v >  
-         ` ;  
-  
-         p a r e n t . a p p e n d C h i l d ( d i v ) ;  
-         r e t u r n   d i v ;  
- }  
-  
- w i n d o w . s a v e M a t c h   =   a s y n c   f u n c t i o n   ( b t n ,   m a t c h J s o n S t r )   {  
-         / /   D e c o d e   i f   n e e d e d   ( t h o u g h   p a s s e d   r a w   s t r i n g   u s u a l l y   f i n e ,   b u t   q u o t e   r e p l a c e m e n t   h a p p e n e d )  
-         / /   A c t u a l l y   t h e   s t r i n g   p a s s e d   i n   H T M L   a t t r   n e e d s   t o   b e   p a r s e d  
-         t r y   {  
-                 / /   W e   r e p l a c e d   "   w i t h   & q u o t ;   i n   H T M L ,   b r o w s e r   d e c o d e s   i t   b a c k   w h e n   p a s s i n g   t o   f u n c t i o n ?  
-                 / /   L e t ' s   r e l y   o n   s t a n d a r d   J S O N . p a r s e .   I f   ' m a t c h J s o n S t r '   c o m e s   f r o m   s t r i n g   i n t e r r u p t ,   i t   m i g h t   b e   t r i c k y .  
-                 / /   B e t t e r   a p p r o a c h :   A s s i g n   d a t a   t o   e l e m e n t  
-         }   c a t c h   ( e )   {   }  
-  
-         / /   C l e a n e r   a p p r o a c h :   p a r s e   t h e   s t r i n g  
-         c o n s t   m a t c h   =   J S O N . p a r s e ( m a t c h J s o n S t r ) ;   / /   L o g i c   h a n d l e d   i n   a p p e n d  
-  
-         b t n . i n n e r H T M L   =   ' < i   c l a s s = " p h - d u o t o n e   p h - s p i n n e r   p h - s p i n " > < / i > ' ;  
-  
-         c o n s t   r e s   =   a w a i t   f e t c h ( ' / a p i / h i s t o r y ' ,   {  
-                 m e t h o d :   ' P O S T ' ,  
-                 h e a d e r s :   {   ' C o n t e n t - T y p e ' :   ' a p p l i c a t i o n / j s o n '   } ,  
-                 b o d y :   J S O N . s t r i n g i f y ( m a t c h )  
-         } ) ;  
-  
-         i f   ( r e s . o k )   {  
-                 b t n . i n n e r H T M L   =   ' < i   c l a s s = " p h - f i l l   p h - c h e c k " > < / i > ' ;  
-                 b t n . s t y l e . c o l o r   =   ' # 4 e f f b f ' ;  
-                 l o a d S a v e d H i s t o r y ( ) ;  
-         }   e l s e   {  
-                 a l e r t ( ' E r r o r   a l   g u a r d a r ' ) ;  
-                 b t n . i n n e r H T M L   =   ' < i   c l a s s = " p h - d u o t o n e   p h - f l o p p y - d i s k " > < / i > ' ;  
-         }  
- }  
-  
- w i n d o w . d e l e t e M a t c h   =   a s y n c   f u n c t i o n   ( i d )   {  
-         i f   ( ! c o n f i r m ( ' Â ¿ B o r r a r   e s t e   p a r t i d o   d e l   h i s t o r i a l   g u a r d a d o ? ' ) )   r e t u r n ;  
-  
-         a w a i t   f e t c h ( ' / a p i / h i s t o r y / '   +   i d ,   {   m e t h o d :   ' D E L E T E '   } ) ;  
-         l o a d S a v e d H i s t o r y ( ) ;  
- }  
- 
+
+
+// --- APPENDED FIX ---
+// --- PERSISTENT HISTORY LOGIC ---
+
+async function loadSavedHistory() {
+    const container = document.getElementById('saved-container') || createSavedContainer();
+
+    try {
+        const res = await fetch('/api/history');
+        const history = await res.json();
+
+        const list = container.querySelector('.saved-list');
+        list.innerHTML = '';
+
+        if (history.length === 0) {
+            list.innerHTML = '<p style="opacity:0.5; font-size:0.9rem; text-align:center; padding:10px;">No hay partidos guardados.</p>';
+            return;
+        }
+
+        history.forEach(m => {
+            // EA Data Extraction (Same logic)
+            const myClubId = "893";
+            const clubKeys = Object.keys(m.clubs || {});
+            const myClubKey = clubKeys.find(k => k === myClubId) || clubKeys[0];
+            const opponentKey = clubKeys.find(k => k !== myClubId) || clubKeys[1];
+            const myClubData = m.clubs[myClubKey];
+            const opponentData = m.clubs[opponentKey];
+
+            if (!myClubData || !opponentData) return;
+
+            const myScore = parseInt(myClubData.score);
+            const opScore = parseInt(opponentData.score);
+            const opponentName = opponentData.details?.name || opponentData.name || 'Rival';
+
+            let resultClass = 'draw';
+            if (myScore > opScore) resultClass = 'win';
+            if (myScore < opScore) resultClass = 'loss';
+
+            const item = document.createElement('div');
+            item.className = `match-history-item ${resultClass}`;
+            item.style.borderLeft = "4px solid #gold"; // Distinguish saved
+
+            item.innerHTML = `
+                <div class="match-info">
+                    <div class="opponent-name">${opponentName} <i class="ph-fill ph-star" style="color:gold; font-size:0.8em;" title="Guardado"></i></div>
+                    <div class="match-date">${new Date(m.timestamp * 1000).toLocaleDateString()}</div>
+                </div>
+                 <div class="match-actions" style="margin-right: 15px;">
+                    <button onclick="deleteMatch('${m.matchId}')" class="btn-icon" title="Eliminar" style="background: rgba(255,50,50,0.2); border:none; color:#ffaaaa; padding:5px 10px; border-radius:5px; cursor:pointer;">
+                        <i class="ph-duotone ph-trash"></i>
+                    </button>
+                </div>
+                <div class="match-score">
+                    <span class="score-own">${myScore}</span>
+                    <span class="score-divider">-</span>
+                    <span class="score-opp">${opScore}</span>
+                </div>
+            `;
+            list.appendChild(item);
+        });
+
+    } catch (e) {
+        console.error('Error loading history:', e);
+    }
+}
+
+function createSavedContainer() {
+    const parent = document.getElementById('historial-list').parentNode;
+    const div = document.createElement('div');
+    div.id = 'saved-container';
+    div.style.marginTop = '30px';
+    div.style.borderTop = '1px solid rgba(255,255,255,0.1)';
+    div.style.paddingTop = '20px';
+
+    div.innerHTML = `
+        <h4 style="margin-bottom: 15px; color: #bfff00; display:flex; align-items:center; gap:8px;">
+            <i class="ph-duotone ph-archive"></i> Historial de CompeticiÃ³n (Guardado)
+        </h4>
+        <div class="saved-list"></div>
+    `;
+
+    parent.appendChild(div);
+    return div;
+}
+
+window.saveMatch = async function (btn, matchJsonStr) {
+    // Decode if needed (though passed raw string usually fine, but quote replacement happened)
+    // Actually the string passed in HTML attr needs to be parsed
+    try {
+        // We replaced " with &quot; in HTML, browser decodes it back when passing to function?
+        // Let's rely on standard JSON.parse. If 'matchJsonStr' comes from string interrupt, it might be tricky.
+        // Better approach: Assign data to element
+    } catch (e) { }
+
+    // Cleaner approach: parse the string
+    const match = JSON.parse(matchJsonStr); // Logic handled in append
+
+    btn.innerHTML = '<i class="ph-duotone ph-spinner ph-spin"></i>';
+
+    const res = await fetch('/api/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(match)
+    });
+
+    if (res.ok) {
+        btn.innerHTML = '<i class="ph-fill ph-check"></i>';
+        btn.style.color = '#4effbf';
+        loadSavedHistory();
+    } else {
+        alert('Error al guardar');
+        btn.innerHTML = '<i class="ph-duotone ph-floppy-disk"></i>';
+    }
+}
+
+window.deleteMatch = async function (id) {
+    if (!confirm('Â¿Borrar este partido del historial guardado?')) return;
+
+    await fetch('/api/history/' + id, { method: 'DELETE' });
+    loadSavedHistory();
+}
