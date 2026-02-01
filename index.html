@@ -173,9 +173,7 @@
 
             <button class="sub-nav-btn admin-only hidden" data-view="tacticas" title="Tácticas"><i
                     class="ph-bold ph-strategy"></i> <span class="nav-label">Tácticas</span></button>
-            <button class="sub-nav-btn" data-view="historial" title="Historial Pro"><i
-                    class="ph-bold ph-clock-counter-clockwise"></i> <span class="nav-label">Historial
-                    Pro</span></button>
+
             <button class="sub-nav-btn auth-only hidden" data-view="perfil" title="Mi Perfil"><i
                     class="ph ph-user-circle-gear"></i> <span class="nav-label">Mi Perfil</span></button>
 
@@ -326,18 +324,49 @@
                 </div>
             </section>
 
-            <!-- Match History -->
+            <!-- API Match History (Merged from Historial Pro) -->
+            <section class="match-history" style="margin-bottom: 30px;">
+                <div class="section-header">
+                    <h2 style="color: #bfff00; display:flex; align-items:center; gap:8px;"><i
+                            class="ph-duotone ph-lightning"></i> En Vivo (Pro Clubs API)</h2>
+                    <button id="refreshHistorialBtn" class="action-btn secondary small"
+                        onclick="window.fetchProClubsMatches()">
+                        <i class="ph-bold ph-arrows-clockwise"></i> Actualizar
+                    </button>
+                </div>
+                <div class="glass-panel"
+                    style="padding: 15px; margin-bottom: 20px; border: 1px solid rgba(191, 255, 0, 0.2);">
+                    <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 10px;">
+                        Últimos 20 partidos (Amistosos) - <span style="color:#bfff00">Haz click en 💾 para
+                            guardar</span>
+                    </p>
+                    <div id="proClubsMatchesList" class="matches-list">
+                        <div class="empty-state">
+                            <i class="ph-duotone ph-spinner-gap spin"></i>
+                            <p>Esperando actualización...</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Saved Match History -->
             <section class="match-history">
-                <h2>Historial de Partidos</h2>
+                <h2><i class="ph-duotone ph-archive"></i> Historial Guardado (Base de Datos)</h2>
                 <div id="matchesList" class="matches-list">
+                    <!-- This div is natively populated by manual logic now? Or by "Saved Matches" from history logic? -->
+                    <!-- In history_logic.js, we create a div #saved-container APPPENDED to parentNode of #historial-list?? -->
+                    <!-- Wait, history_logic.js referenced 'historial-list'. matchesView has 'matchesList'. -->
+                    <!-- I need to align these IDs. -->
                     <div class="empty-state">
                         <i class="ph-duotone ph-soccer-ball"></i>
-                        <p>Aún no hay partidos registrados.</p>
+                        <p>Aún no hay partidos guardados.</p>
                     </div>
-
                 </div>
-                <button id="showMoreMatchesBtn" class="action-btn secondary small hidden"
-                    style="width:100%; margin-top:15px; justify-content:center;">Mostrar más...</button>
+                <!-- This container is where history_logic.js will append 'saved-container' if I used the right ID. -->
+                <!-- Let's just create the container explicitly here to avoid JS confusion -->
+                <div id="saved-container" style="margin-top: 20px;">
+                    <div class="saved-list"></div>
+                </div>
             </section>
         </div>
 
@@ -669,29 +698,7 @@
         <!-- Simulation View -->
 
 
-        <!-- HISTORIAL VIEW (PRO CLUBS) -->
-        <div id="historialView" class="view-container hidden">
-            <section class="match-history">
-                <div class="section-header">
-                    <h2><i class="ph-duotone ph-game-controller"></i> Historial Pro Clubs</h2>
-                    <button id="refreshHistorialBtn" class="action-btn secondary small"
-                        onclick="window.fetchProClubsMatches()">
-                        <i class="ph-bold ph-arrows-clockwise"></i> Actualizar
-                    </button>
-                </div>
-                <div class="glass-panel" style="padding: 15px; margin-bottom: 20px;">
-                    <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 10px;">
-                        Últimos 5 partidos (Club ID: 893, PS5)
-                    </p>
-                    <div id="proClubsMatchesList" class="matches-list">
-                        <div class="empty-state">
-                            <i class="ph-duotone ph-spinner-gap spin"></i>
-                            <p>Cargando partidos...</p>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        </div>
+
 
         <!-- ALBUM VIEW -->
         <div id="albumView" class="view-container hidden">

@@ -4149,6 +4149,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else {
             window.stopLiveTacticsPolling(); // Stop polling when leaving tactics
         }
+
+        // NEW: Auto-load History and API Matches when entering 'matches' view
+        if (realId === 'matches') {
+            if (typeof window.loadSavedHistory === 'function') window.loadSavedHistory();
+            if (typeof window.fetchProClubsMatches === 'function') {
+                const list = document.getElementById('proClubsMatchesList');
+                if (list && (list.innerHTML.includes('Cargando') || list.innerHTML.includes('Esperando') || list.innerHTML.trim() === '')) {
+                    window.fetchProClubsMatches();
+                }
+            }
+        }
+
         window.renderApp();
     }
     subNavBtns.forEach(b => b.onclick = () => {
