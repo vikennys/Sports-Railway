@@ -1442,8 +1442,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         let data;
         try {
             // 1. Try via Proxy first (Server fixes CORS + Headers + Correct Params)
+            // User requested ONLY Friendlies
             console.log('📡 Fetching via Proxy...');
-            const response = await fetch('/api/proxy/proclubs/matches?clubId=893&platform=common-gen5&matchType=leagueMatch');
+            const response = await fetch('/api/proxy/proclubs/matches?clubId=893&platform=common-gen5&matchType=friendlyMatch');
 
             if (!response.ok) throw new Error(`Proxy failed ${response.status}`);
 
