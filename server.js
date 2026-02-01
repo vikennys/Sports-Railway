@@ -51,6 +51,75 @@ const authLimiter = rateLimit({
     legacyHeaders: false
 });
 
+// --- PERSISTENCE (JSON DB) ---
+const DB_FILE = join(__dirname, 'matches.db.json');
+
+// Helper: Read DB
+function readDb() {
+    try {
+        if (!fs.existsSync(DB_FILE)) return [];
+        const data = fs.readFileSync(DB_FILE, 'utf-8');
+        return JSON.parse(data);
+    } catch (e) {
+        console.error('Error reading DB:', e);
+        return [];
+    }
+}
+
+// Helper: Write DB
+function writeDb(data) {
+    try {
+        fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
+        return true;
+    } catch (e) {
+        console.error('Error writing DB:', e);
+        return false;
+    }
+}
+
+// API: Get Saved History
+app.get('/api/history', (req, res) => {
+    const history = readDb();
+    res.json(history);
+});
+
+// API: Save Match
+app.post('/api/history', (req, res) => {
+    const match = req.body;
+    if (!match || !match.matchId) {
+        return res.status(400).json({ error: 'Invalid match data' });
+    }
+
+    const history = readDb();
+
+    // Deduplicate
+    if (history.find(m => m.matchId === match.matchId)) {
+        return res.status(409).json({ error: 'Match already saved' });
+    }
+
+    history.push(match);
+    writeDb(history);
+    console.log(`💾 Saved match ${match.matchId} to history`);
+    res.json({ success: true, count: history.length });
+});
+
+// API: Delete Match
+app.delete('/api/history/:id', (req, res) => {
+    const { id } = req.params;
+    let history = readDb();
+    const initialLength = history.length;
+
+    history = history.filter(m => m.matchId !== id);
+
+    if (history.length === initialLength) {
+        return res.status(404).json({ error: 'Match not found' });
+    }
+
+    writeDb(history);
+    console.log(`🗑️ Deleted match ${id}`);
+    res.json({ success: true });
+});
+
 // Stricter rate limit for password reset
 const passwordResetLimiter = rateLimit({
     windowMs: 60 * 60 * 1000, // 1 hour
