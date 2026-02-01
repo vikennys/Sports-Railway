@@ -1138,7 +1138,7 @@ app.post('/api/admin/migrate-admin-passwords', requireSuperAdmin, async (req, re
     }
 });
 
-// --- PROXY ENDPOINT FOR PRO CLUBS API (Fix CORS) ---
+// --- PROXY ENDPOINT FOR PRO CLUBS API (Fix CORS & fallback) ---
 app.get('/api/proxy/proclubs/matches', async (req, res) => {
     const { clubId, platform, matchType } = req.query;
 
@@ -1146,39 +1146,58 @@ app.get('/api/proxy/proclubs/matches', async (req, res) => {
         return res.status(400).json({ error: 'Missing clubId or platform' });
     }
 
-    // Official EA API Endpoint
-    // Note: Param is 'clubIds' (plural) for official API
-    const externalUrl = `https://proclubs.ea.com/api/fc/clubs/matches?matchType=${matchType || 'gameType9'}&platform=${platform}&clubIds=${clubId}`;
+    const headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Referer': 'https://www.ea.com/',
+        'Origin': 'https://www.ea.com',
+        'Accept': 'application/json',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Connection': 'keep-alive',
+        'Sec-Fetch-Dest': 'empty',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Site': 'same-site',
+        'Pragma': 'no-cache',
+        'Cache-Control': 'no-cache'
+    };
+
+    // 1. Try Matches Endpoint
+    const matchesUrl = `https://proclubs.ea.com/api/fc/clubs/matches?matchType=${matchType || 'gameType9'}&platform=${platform}&clubIds=${clubId}`;
 
     try {
-        console.log(`🔄 Proxying request to: ${externalUrl}`);
-        const apiRes = await fetch(externalUrl, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Referer': 'https://www.ea.com/',
-                'Origin': 'https://www.ea.com',
-                'Accept': 'application/json',
-                'Accept-Language': 'en-US,en;q=0.9',
-                'Connection': 'keep-alive',
-                'Sec-Fetch-Dest': 'empty',
-                'Sec-Fetch-Mode': 'cors',
-                'Sec-Fetch-Site': 'same-site',
-                'Pragma': 'no-cache',
-                'Cache-Control': 'no-cache'
-            }
-        });
+        console.log(`🔄 Proxying Matches: ${matchesUrl}`);
+        const apiRes = await fetch(matchesUrl, { headers });
 
-        if (!apiRes.ok) {
-            const errorText = await apiRes.text();
-            console.error(`❌ External API Error (${apiRes.status}):`, errorText);
-            throw new Error(`External API responded with ${apiRes.status}`);
+        if (apiRes.ok) {
+            const data = await apiRes.json();
+            return res.json(data); // Success!
         }
 
-        const data = await apiRes.json();
-        res.json(data);
+        // 2. If FAILS (e.g. 400 Invalid Query), Try Stats Endpoint as Backup
+        console.warn(`⚠️ Matches API failed (${apiRes.status}). Failing over to Stats...`);
+
+        const statsUrl = `https://proclubs.ea.com/api/fc/clubs/overallStats?clubIds=${clubId}&platform=${platform}`;
+        console.log(`🔄 Proxying Stats: ${statsUrl}`);
+
+        const statsRes = await fetch(statsUrl, { headers });
+
+        if (!statsRes.ok) {
+            const errorText = await statsRes.text();
+            throw new Error(`Stats/Matches APIs failed. matches=${apiRes.status}, stats=${statsRes.status}`);
+        }
+
+        const statsData = await statsRes.json();
+
+        // Return structured response with empty matches list but included stats
+        // Note: EA returns stats as an array usually
+        return res.json({
+            matches: [],
+            stats: Array.isArray(statsData) ? statsData[0] : statsData,
+            fallbackMessage: 'No se pudieron cargar partidos recientes (API error), mostrando estadísticas del club.'
+        });
+
     } catch (e) {
-        console.error('❌ Proxy Error:', e.message);
-        res.status(502).json({ error: 'Failed to fetch from external API', details: e.message });
+        console.error('❌ Proxy Fatal Error:', e.message);
+        res.status(502).json({ error: 'Failed to fetch external API', details: e.message });
     }
 });
 

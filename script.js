@@ -1480,6 +1480,39 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // Process Data (Standard EA Structure)
         // EA API returns [ { matchId: '...', clubs: { 'clubId': { details... } } } ]
+
+        // CHECK FOR FALLBACK STATS (from server.js proxy)
+        if (data.stats && (!data.matches || data.matches.length === 0)) {
+            const s = data.stats;
+            list.innerHTML = `
+                <div class="empty-state" style="padding: 20px;">
+                    <i class="ph-duotone ph-chart-bar" style="font-size: 2.5rem; color: #bfff00; margin-bottom: 15px;"></i>
+                    <p style="margin-bottom: 5px; font-weight: 500;">Historial detallado no disponible</p>
+                    <p style="font-size: 0.8rem; opacity: 0.6; margin-bottom: 15px;">Mostrando estadísticas generales del club (API Oficial)</p>
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 320px; margin: 0 auto; text-align: left;">
+                        <div class="stat-box" style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);">
+                            <span style="font-size: 0.75rem; opacity: 0.7;">Partidos</span>
+                            <strong style="display: block; font-size: 1.4rem;">${s.gamesPlayed}</strong>
+                        </div>
+                        <div class="stat-box" style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);">
+                            <span style="font-size: 0.75rem; opacity: 0.7;">Mejor Div.</span>
+                            <strong style="display: block; font-size: 1.4rem; color: #fff;">${s.bestDivision || '-'}</strong>
+                        </div>
+                         <div class="stat-box" style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);">
+                            <span style="font-size: 0.75rem; opacity: 0.7;">Goles Favor</span>
+                            <strong style="display: block; font-size: 1.4rem; color: #4effbf;">${s.goals}</strong>
+                        </div>
+                         <div class="stat-box" style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);">
+                            <span style="font-size: 0.75rem; opacity: 0.7;">Récord (V-E-D)</span>
+                            <strong style="display: block; font-size: 1.1rem; margin-top: 3px;">${s.wins}-${s.ties}-${s.losses}</strong>
+                        </div>
+                    </div>
+                </div>
+             `;
+            return;
+        }
+
         const matchesArr = Array.isArray(data) ? data : (data.matches || []);
 
         // Get last 5
