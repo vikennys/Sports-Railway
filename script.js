@@ -3395,37 +3395,37 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (name) {
                 // Shadow
                 ctx.shadowColor = 'rgba(0,0,0,0.5)';
-                ctx.shadowBlur = 12;
-                ctx.shadowOffsetY = 4;
-                drawJersey(ctx, px, py - 4, 50, accent, '#000', 2.5);
+                ctx.shadowBlur = 15;
+                ctx.shadowOffsetY = 6;
+                drawJersey(ctx, px, py - 6, 85, accent, '#000', 3.5);
                 ctx.shadowColor = 'transparent';
                 ctx.shadowBlur = 0;
                 ctx.shadowOffsetY = 0;
             } else {
-                drawJersey(ctx, px, py - 4, 50, 'rgba(255,255,255,0.1)', 'rgba(255,255,255,0.25)', 1.5);
+                drawJersey(ctx, px, py - 6, 85, 'rgba(255,255,255,0.1)', 'rgba(255,255,255,0.25)', 2.5);
             }
 
             // Position label inside jersey
-            ctx.font = 'bold 12px Outfit, Arial, sans-serif';
-            ctx.fillStyle = name ? '#000' : 'rgba(255,255,255,0.5)';
+            ctx.font = 'bold 22px Outfit, Arial, sans-serif';
+            ctx.fillStyle = name ? '#000' : 'rgba(255,255,255,0.6)';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(slot.pos, px, py);
+            ctx.fillText(slot.pos, px, py - 2);
 
             // Player name below jersey
             if (name) {
                 const displayName = name.length > 14 ? name.substring(0, 13) + '…' : name;
-                const textW = ctx.measureText(displayName).width + 12;
-                ctx.font = 'bold 13px Outfit, Arial, sans-serif';
+                const textW = ctx.measureText(displayName).width + 24;
+                ctx.font = 'bold 22px Outfit, Arial, sans-serif';
                 // Background pill
                 ctx.fillStyle = 'rgba(0,0,0,0.85)';
-                const rx = px - textW / 2, ry = py + 20;
+                const rx = px - textW / 2, ry = py + 35;
                 ctx.beginPath();
-                ctx.roundRect(rx, ry, textW, 18, 4);
+                ctx.roundRect(rx, ry, textW, 30, 8);
                 ctx.fill();
                 ctx.fillStyle = '#fff';
                 ctx.textBaseline = 'top';
-                ctx.fillText(displayName, px, ry + 2);
+                ctx.fillText(displayName, px, ry + 4);
             }
         });
 
