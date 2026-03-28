@@ -2170,29 +2170,44 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const renderCard = (m, isPast) => {
             const div = document.createElement('div');
-            div.className = `match-card ${m.status || ''}`;
+            div.style.marginBottom = '20px';
             const isAdmin = window.isAdminCheck();
-            const statusIcon = m.status === 'win' ? '🟢' : m.status === 'loss' ? '🔴' : m.status === 'draw' ? '🟡' : '⚪';
             const statusLabel = m.status === 'win' ? 'Victoria' : m.status === 'loss' ? 'Derrota' : m.status === 'draw' ? 'Empate' : 'Pendiente';
-            const statusColor = m.status === 'win' ? '#00ff88' : m.status === 'loss' ? '#ff4444' : m.status === 'draw' ? '#ffaa00' : 'rgba(255,255,255,0.4)';
+            const statusColor = m.status === 'win' ? '#00ff88' : m.status === 'loss' ? '#ff3c3c' : m.status === 'draw' ? '#ffae00' : 'rgba(255,255,255,0.3)';
+            
+            const teamLocal = getEl('teamNameDisplay')?.textContent || 'Nosotros';
+            const bgGrad = isPast 
+                ? `linear-gradient(135deg, rgba(0,0,0,0.4) 0%, ${statusColor}11 100%)` 
+                : `linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(0,0,0,0.5) 100%)`;
+
             div.innerHTML = `
-                <div class="match-main" onclick="window.viewMatch('${m.id}')" style="cursor:pointer; display:flex; align-items:center; gap:15px; padding:15px 0;">
-                    <div style="min-width:50px; text-align:center;">
-                        <div style="font-size:1.8rem; font-weight:900; color:${statusColor}; line-height:1;">${m.myScore ?? '?'}-${m.opponentScore ?? '?'}</div>
-                        ${isPast ? `<span style="font-size:0.65rem; color:${statusColor}; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">${statusLabel}</span>` : ''}
+                <div onclick="window.viewMatch('${m.id}')" style="cursor:pointer; background: ${bgGrad}; border: 1px solid ${isPast ? statusColor+'44' : 'rgba(255,255,255,0.1)'}; background-color: rgba(15,15,20,0.8); backdrop-filter: blur(10px); border-radius: 16px; padding: 20px; position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.4); transition: transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 15px 40px ${isPast ? statusColor+'33' : 'rgba(255,255,255,0.05)'}'" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 10px 30px rgba(0,0,0,0.4)'">
+                    
+                    <!-- Glow effect -->
+                    <div style="position:absolute; top:-50px; right:-50px; width:120px; height:120px; background:${statusColor}; filter:blur(60px); opacity:0.15; border-radius:50%; pointer-events:none;"></div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:12px; margin-bottom:20px;">
+                        <span style="font-size:0.75rem; color:rgba(255,255,255,0.5); text-transform:uppercase; letter-spacing:1px; font-weight:800;">
+                            <i class="ph-bold ph-calendar-blank" style="color:var(--primary-accent)"></i> ${formatMatchDate(m.date)}
+                        </span>
+                        ${isPast ? `<span style="font-size:0.65rem; padding:4px 12px; border-radius:20px; font-weight:900; background:${statusColor}15; color:${statusColor}; border:1px solid ${statusColor}44; text-transform:uppercase; letter-spacing:1px; box-shadow: 0 0 10px ${statusColor}22;">${statusLabel}</span>` : `<span style="font-size:0.65rem; padding:4px 12px; border-radius:20px; font-weight:900; background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.7); border:1px solid rgba(255,255,255,0.1); text-transform:uppercase; letter-spacing:1px;">Próximo</span>`}
                     </div>
-                    <div style="flex:1; min-width:0;">
-                        <div style="font-weight:700; font-size:1rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">vs ${m.opponent}</div>
-                        <div style="font-size:0.8rem; color:var(--text-muted); margin-top:3px; display:flex; align-items:center; gap:6px;">
-                            <i class="ph ph-calendar-blank" style="font-size:0.9rem;"></i> ${formatMatchDate(m.date)}
+
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div style="flex:1; text-align:right; font-weight:900; font-size:clamp(1.1rem, 4vw, 1.4rem); color:#fff; text-shadow: 0 4px 15px rgba(0,0,0,0.8); line-height:1.2;">${teamLocal}</div>
+                        
+                        <div style="padding:10px 18px; margin:0 15px; background:rgba(0,0,0,0.6); border-radius:12px; font-size:1.8rem; font-weight:900; letter-spacing:1px; font-family:Outfit, monospace; color:${statusColor}; box-shadow: inset 0 2px 20px rgba(0,0,0,0.8), 0 0 10px ${statusColor}11; border: 1px solid ${statusColor}33; display:flex; gap:10px; align-items:center; justify-content:center;">
+                            <span>${m.myScore ?? '-'}</span><span style="color:rgba(255,255,255,0.2); font-size:1.4rem; padding-bottom:3px;">:</span><span>${m.opponentScore ?? '-'}</span>
                         </div>
+                        
+                        <div style="flex:1; text-align:left; font-weight:900; font-size:clamp(1.1rem, 4vw, 1.4rem); color:rgba(255,255,255,0.8); text-shadow: 0 4px 15px rgba(0,0,0,0.8); line-height:1.2;">${m.opponent}</div>
                     </div>
-                    <i class="ph ph-caret-right" style="color:rgba(255,255,255,0.2); font-size:1.2rem;"></i>
                 </div>
-                <div class="match-actions ${isAdmin ? '' : 'hidden'}" style="display:${isAdmin ? 'flex' : 'none'}; gap:6px; padding:0 0 10px 0; border-top:1px solid rgba(255,255,255,0.05); margin-top:0; padding-top:8px;">
-                    <button onclick="window.editMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-pencil"></i></button>
-                    <button onclick="window.deleteMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-trash"></i></button>
-                    <button onclick='window.shareMatch(${JSON.stringify(m)})' class="action-btn secondary small circle"><i class="ph ph-share-network"></i></button>
+
+                <div class="match-actions" style="display:${isAdmin ? 'flex' : 'none'}; justify-content:center; gap:15px; margin-top:10px;">
+                    <button onclick="window.editMatch('${m.id}')" class="action-btn secondary small circle" style="background:rgba(255,255,255,0.03); border-color:rgba(255,255,255,0.1); color:rgba(255,255,255,0.7); width:36px; height:36px;"><i class="ph-bold ph-pencil"></i></button>
+                    <button onclick="window.deleteMatch('${m.id}')" class="action-btn secondary small circle" style="background:rgba(255,60,60,0.1); border-color:rgba(255,60,60,0.3); color:#ff3c3c; width:36px; height:36px;"><i class="ph-bold ph-trash"></i></button>
+                    <button onclick='window.shareMatch(${JSON.stringify(m).replace(/'/g,"&apos;")})' class="action-btn secondary small circle" style="background:rgba(0,255,136,0.1); border-color:rgba(0,255,136,0.3); color:#00ff88; width:36px; height:36px;"><i class="ph-bold ph-share-network"></i></button>
                 </div>
             `;
             return div;
@@ -4758,8 +4773,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnEl) {
             const row = btnEl.closest('div[style*="background"]');
             if (row) {
-                row.style.opacity = '0.5';
-                row.style.pointerEvents = 'none';
+                row.remove();
             }
         }
 
