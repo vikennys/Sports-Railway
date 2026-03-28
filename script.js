@@ -4727,10 +4727,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 </div>
                             </div>
                             <div style="display: flex; gap: 8px;">
-                                <button onclick="window.resolveNumberRequest('${r.player}', ${r.number}, true)" class="action-btn success small circle" style="background: rgba(0,255,136,0.2); border-color: #00ff88; color: #00ff88;">
+                                <button onclick="window.resolveNumberRequest('${r.player}', ${r.number}, true, this)" class="action-btn success small circle" style="background: rgba(0,255,136,0.2); border-color: #00ff88; color: #00ff88;">
                                     <i class="ph-bold ph-check"></i>
                                 </button>
-                                <button onclick="window.resolveNumberRequest('${r.player}', ${r.number}, false)" class="action-btn secondary small circle" style="background: rgba(255,60,60,0.2); border-color: #ff3c3c; color: #ff3c3c;">
+                                <button onclick="window.resolveNumberRequest('${r.player}', ${r.number}, false, this)" class="action-btn secondary small circle" style="background: rgba(255,60,60,0.2); border-color: #ff3c3c; color: #ff3c3c;">
                                     <i class="ph-bold ph-x"></i>
                                 </button>
                             </div>
@@ -4751,9 +4751,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    window.resolveNumberRequest = async function(player, number, accept) {
+    window.resolveNumberRequest = async function(player, number, accept, btnEl) {
         if (!confirm(`¿${accept ? 'Aprobar' : 'Rechazar'} el dorsal #${number} para ${player}?`)) return;
         
+        // Optmistic UI hide
+        if (btnEl) {
+            const row = btnEl.closest('div[style*="background"]');
+            if (row) {
+                row.style.opacity = '0.5';
+                row.style.pointerEvents = 'none';
+            }
+        }
+
         try {
             // Re-post to backend to update notification status
             const resolveRes = await fetch(`/api/club/${window.currentClubId}/number-request/resolve`, {
@@ -4765,13 +4774,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (accept) {
                 // Update Squad
-                let updated = false;
+                let playerObjToSave = null;
                 for (let tm in savedSquadData) {
                     const p = savedSquadData[tm].find(x => x.name === player);
                     if (p) {
                         p.number = number;
                         p.dorsal = number.toString();
-                        updated = true;
+                        playerObjToSave = p;
+                        break;
                     }
                 }
                 
@@ -4779,13 +4789,24 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!userProfiles[player]) userProfiles[player] = {};
                 userProfiles[player].seasonNumber = number;
                 
+                // Save specific player to DB
+                if (playerObjToSave && window.savePlayerToDB) {
+                    await window.savePlayerToDB(playerObjToSave);
+                } else {
+                    // Fallback to full post
+                    await fetch('/api/players', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ club_id: window.currentClubId, player: playerObjToSave })
+                    });
+                }
+                
                 window.showToast('Dorsal aprobado y plantilla actualizada', 'success');
             } else {
                 window.showToast('Solicitud rechazada', 'success');
             }
             
-            await saveData();
-            
+            // Background refresh to true state without blocking the user
             if (window.loadNumberRequests) window.loadNumberRequests();
             if (currentView === 'plantilla' && window.renderSquad) window.renderSquad();
             
