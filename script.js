@@ -1564,25 +1564,47 @@ document.addEventListener('DOMContentLoaded', async () => {
             const dateStr = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
             const item = document.createElement('div');
-            item.className = `match-history-item ${resultClass}`;
+            // Build Premium Card Layout
+            const statusLabel = resultClass === 'win' ? 'Victoria' : resultClass === 'loss' ? 'Derrota' : 'Empate';
+            const statusColor = resultClass === 'win' ? '#00ff88' : resultClass === 'loss' ? '#ff3c3c' : '#ffae00';
+            const teamLocal = getEl('teamNameDisplay')?.textContent || 'Nosotros';
+            
+            const bgGrad = `linear-gradient(135deg, rgba(0,0,0,0.4) 0%, ${statusColor}11 100%)`;
 
-            // Serialize match data safely for onclick
-            const matchJsonSafe = JSON.stringify(m).replace(/"/g, '&quot;');
-
+            item.className = ''; // Remove old class since we style inline
+            item.style.marginBottom = '20px';
             item.innerHTML = `
-                <div class="match-info">
-                    <div class="opponent-name">${opponentName}</div>
-                    <div class="match-date">${dateStr}</div>
-                </div>
-                 <div class="match-actions" style="margin-right: 15px;">
-                    <button onclick="saveMatch(this, '${matchJsonSafe}')" class="btn-icon" title="Guardar en Historial" style="background: rgba(255,255,255,0.1); border:none; color:white; padding:5px 10px; border-radius:5px; cursor:pointer; transition:all 0.2s;">
-                        <i class="ph-duotone ph-floppy-disk"></i>
-                    </button>
-                </div>
-                <div class="match-score">
-                    <span class="score-own">${myScore}</span>
-                    <span class="score-divider">-</span>
-                    <span class="score-opp">${opScore}</span>
+                <div style="background: ${bgGrad}; border: 1px solid ${statusColor}44; background-color: rgba(15,15,20,0.8); backdrop-filter: blur(10px); border-radius: 16px; padding: 20px; position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.4); transition: transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 15px 40px ${statusColor}33'" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 10px 30px rgba(0,0,0,0.4)'">
+                    
+                    <!-- Glow effect -->
+                    <div style="position:absolute; top:-50px; right:-50px; width:120px; height:120px; background:${statusColor}; filter:blur(60px); opacity:0.15; border-radius:50%; pointer-events:none;"></div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:12px; margin-bottom:20px;">
+                        <span style="font-size:0.75rem; color:rgba(255,255,255,0.5); text-transform:uppercase; letter-spacing:1px; font-weight:800;">
+                            <i class="ph-bold ph-lightning" style="color:var(--primary-accent)"></i> EA SPORTS LIVE API - ${dateStr}
+                        </span>
+                        <span style="font-size:0.65rem; padding:4px 12px; border-radius:20px; font-weight:900; background:${statusColor}15; color:${statusColor}; border:1px solid ${statusColor}44; text-transform:uppercase; letter-spacing:1px; box-shadow: 0 0 10px ${statusColor}22;">${statusLabel}</span>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div style="flex:1; text-align:right; font-weight:900; font-size:clamp(1.1rem, 4vw, 1.4rem); color:#fff; text-shadow: 0 4px 15px rgba(0,0,0,0.8); line-height:1.2;">
+                            ${teamLocal}
+                        </div>
+                        
+                        <div style="padding:10px 18px; margin:0 15px; background:rgba(0,0,0,0.6); border-radius:12px; font-size:1.8rem; font-weight:900; letter-spacing:1px; font-family:Outfit, monospace; color:${statusColor}; box-shadow: inset 0 2px 20px rgba(0,0,0,0.8), 0 0 10px ${statusColor}11; border: 1px solid ${statusColor}33; display:flex; gap:10px; align-items:center; justify-content:center;">
+                            <span>${myScore}</span><span style="color:rgba(255,255,255,0.2); font-size:1.4rem; padding-bottom:3px;">:</span><span>${opScore}</span>
+                        </div>
+                        
+                        <div style="flex:1; text-align:left; font-weight:900; font-size:clamp(1.1rem, 4vw, 1.4rem); color:rgba(255,255,255,0.8); text-shadow: 0 4px 15px rgba(0,0,0,0.8); line-height:1.2;">
+                            ${opponentName}
+                        </div>
+                    </div>
+                    
+                    <div style="display:flex; justify-content:center; margin-top:20px; border-top:1px solid rgba(255,255,255,0.05); padding-top:15px;">
+                        <button onclick="saveMatch(this, '${matchJsonSafe}')" class="btn-icon" title="Guardar en Historial Local" style="background: rgba(0,255,136,0.1); border:1px solid rgba(0,255,136,0.3); color:#00ff88; padding:8px 20px; border-radius:8px; cursor:pointer; transition:all 0.2s; font-family:Inter; font-weight:800; font-size:0.8rem; text-transform:uppercase; letter-spacing:1px; display:flex; align-items:center; gap:8px;">
+                            <i class="ph-bold ph-floppy-disk"></i> Guardar en Base de Datos
+                        </button>
+                    </div>
                 </div>
             `;
             list.appendChild(item);
