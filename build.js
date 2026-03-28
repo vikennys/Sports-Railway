@@ -28,7 +28,7 @@ const JS_FILES = ['config.js', 'script.js', 'utils/ux.js', 'utils/sanitize.js', 
 const CSS_FILES = ['style.css', 'views.css', 'album.css', 'tactics.css', 'match_detail.css', 'lineup_styles.css', 'share.css', 'tabs.css'];
 
 // HTML files to minify
-const HTML_FILES = ['index.html'];
+const HTML_FILES = ['index.html', 'war-room.html'];
 
 // Server files to copy (NOT obfuscated - they run on server, not browser)
 const SERVER_FILES = ['server.js', 'package.json', 'vercel.json', 'matches.db.json'];
