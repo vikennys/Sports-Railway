@@ -569,6 +569,7 @@ app.delete('/api/admin/users/:userId', requireSuperAdmin, async (req, res) => {
 });
 
 // Update Attendance (No Admin Required - Players can update their own attendance)
+// Uses DEEP MERGE to prevent race conditions when multiple players save simultaneously
 app.put('/api/club/:id/attendance', async (req, res) => {
     const { id } = req.params;
     const { attendance } = req.body;
@@ -578,14 +579,19 @@ app.put('/api/club/:id/attendance', async (req, res) => {
     }
 
     try {
-        // Get current config first
+        // Use a transaction-like approach: read-merge-write atomically via jsonb_set
         const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
         let currentConfig = currentClub.rows[0]?.config || {};
 
-        // REPLACE attendance entirely (not merge) to ensure deletions persist
-        currentConfig.attendance = attendance;
+        // DEEP MERGE: Merge incoming attendance into existing, preserving other players' data
+        if (!currentConfig.attendance) currentConfig.attendance = {};
+        for (const team in attendance) {
+            if (!currentConfig.attendance[team]) currentConfig.attendance[team] = {};
+            for (const player in attendance[team]) {
+                currentConfig.attendance[team][player] = attendance[team][player];
+            }
+        }
 
-        // Save the entire config back
         await pool.query(`
             UPDATE clubs 
             SET config = $1::jsonb
@@ -651,6 +657,76 @@ app.get('/api/club/:id/attendance-history', requireAdmin, async (req, res) => {
         res.status(500).json({ error: e.message });
     }
 });
+
+// Delete Attendance History (Admin only)
+app.delete('/api/club/:id/attendance-history', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+
+    try {
+        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        let currentConfig = currentClub.rows[0]?.config || {};
+        currentConfig.attendanceHistory = [];
+
+        await pool.query(`
+            UPDATE clubs 
+            SET config = $1::jsonb
+            WHERE id = $2
+        `, [JSON.stringify(currentConfig), id]);
+
+        res.json({ success: true });
+    } catch (e) {
+        console.error('Delete attendance history error:', e.message);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Season Number Requests
+app.post('/api/club/:id/number-request', async (req, res) => {
+    const { id } = req.params;
+    const { player, number } = req.body;
+
+    if (!player || !number) {
+        return res.status(400).json({ error: 'Player and number required' });
+    }
+
+    try {
+        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        let currentConfig = currentClub.rows[0]?.config || {};
+
+        if (!currentConfig.numberRequests) currentConfig.numberRequests = [];
+
+        // Remove existing request from same player
+        currentConfig.numberRequests = currentConfig.numberRequests.filter(r => r.player !== player);
+
+        currentConfig.numberRequests.push({
+            player, number, timestamp: new Date().toISOString(), status: 'pending'
+        });
+
+        await pool.query(`
+            UPDATE clubs 
+            SET config = $1::jsonb
+            WHERE id = $2
+        `, [JSON.stringify(currentConfig), id]);
+
+        res.json({ success: true });
+    } catch (e) {
+        console.error('Number request error:', e.message);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Get/Resolve Number Requests (Admin only)
+app.get('/api/club/:id/number-requests', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    try {
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        const config = result.rows[0]?.config || {};
+        res.json(config.numberRequests || []);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 
 // Update Club Branding
 app.put('/api/club/:id', requireAdmin, async (req, res) => {

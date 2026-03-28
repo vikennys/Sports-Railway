@@ -554,6 +554,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (nameEl) nameEl.textContent = club.name;
         if (sloganEl) sloganEl.textContent = club.slogan;
+        // Update page title to team name
+        document.title = club.name ? `${club.name} | Pro Club Manager` : 'Pro Club Manager';
 
         // También actualizar el logo de la galería (si existe el contenedor EA FC)
         const shieldLogo = getEl('heroShieldLogo');
@@ -1181,6 +1183,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (userProfile) userProfile.classList.remove('hidden');
             if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.remove('hidden');
             if (userNameDisplay) userNameDisplay.textContent = currentUser;
+            
+            // Notifications Admin
+            if (isAdmin && getEl('adminNotifBtn')) {
+                getEl('adminNotifBtn').classList.remove('hidden');
+                if (window.loadNumberRequests) window.loadNumberRequests();
+            } else if (getEl('adminNotifBtn')) {
+                getEl('adminNotifBtn').classList.add('hidden');
+            }
         } else {
             if (loginBtn) loginBtn.classList.remove('hidden');
             if (signupBtn) signupBtn.classList.add('hidden');
@@ -2158,20 +2168,28 @@ document.addEventListener('DOMContentLoaded', async () => {
         upcoming.sort((a, b) => new Date(a.date) - new Date(b.date));
         history.sort((a, b) => new Date(b.date) - new Date(a.date));
 
-        const renderCard = (m) => {
+        const renderCard = (m, isPast) => {
             const div = document.createElement('div');
-            // Ensure status class is applied (win/loss/draw/pending)
             div.className = `match-card ${m.status || ''}`;
             const isAdmin = window.isAdminCheck();
+            const statusIcon = m.status === 'win' ? '🟢' : m.status === 'loss' ? '🔴' : m.status === 'draw' ? '🟡' : '⚪';
+            const statusLabel = m.status === 'win' ? 'Victoria' : m.status === 'loss' ? 'Derrota' : m.status === 'draw' ? 'Empate' : 'Pendiente';
+            const statusColor = m.status === 'win' ? '#00ff88' : m.status === 'loss' ? '#ff4444' : m.status === 'draw' ? '#ffaa00' : 'rgba(255,255,255,0.4)';
             div.innerHTML = `
-                <div class="match-main" onclick="window.viewMatch('${m.id}')" style="cursor:pointer;">
-                    <div class="match-info">
-                        <span class="match-opponent">vs ${m.opponent}</span>
-                        <span class="match-date">${formatMatchDate(m.date)}</span>
+                <div class="match-main" onclick="window.viewMatch('${m.id}')" style="cursor:pointer; display:flex; align-items:center; gap:15px; padding:15px 0;">
+                    <div style="min-width:50px; text-align:center;">
+                        <div style="font-size:1.8rem; font-weight:900; color:${statusColor}; line-height:1;">${m.myScore ?? '?'}-${m.opponentScore ?? '?'}</div>
+                        ${isPast ? `<span style="font-size:0.65rem; color:${statusColor}; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">${statusLabel}</span>` : ''}
                     </div>
-                    <strong>${m.myScore}-${m.opponentScore}</strong>
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:700; font-size:1rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">vs ${m.opponent}</div>
+                        <div style="font-size:0.8rem; color:var(--text-muted); margin-top:3px; display:flex; align-items:center; gap:6px;">
+                            <i class="ph ph-calendar-blank" style="font-size:0.9rem;"></i> ${formatMatchDate(m.date)}
+                        </div>
+                    </div>
+                    <i class="ph ph-caret-right" style="color:rgba(255,255,255,0.2); font-size:1.2rem;"></i>
                 </div>
-                <div class="match-actions ${isAdmin ? '' : 'hidden'}">
+                <div class="match-actions ${isAdmin ? '' : 'hidden'}" style="display:${isAdmin ? 'flex' : 'none'}; gap:6px; padding:0 0 10px 0; border-top:1px solid rgba(255,255,255,0.05); margin-top:0; padding-top:8px;">
                     <button onclick="window.editMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-pencil"></i></button>
                     <button onclick="window.deleteMatch('${m.id}')" class="action-btn secondary small circle"><i class="ph ph-trash"></i></button>
                     <button onclick='window.shareMatch(${JSON.stringify(m)})' class="action-btn secondary small circle"><i class="ph ph-share-network"></i></button>
@@ -2186,7 +2204,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             h.innerHTML = '<i class="ph-bold ph-calendar-check"></i> Próximos Partidos';
             h.style.cssText = 'margin: 10px 0 15px; font-size: 1.1rem; color: var(--primary-accent); display: flex; align-items: center; gap: 8px;';
             matchesList.appendChild(h);
-            upcoming.forEach(m => matchesList.appendChild(renderCard(m)));
+            upcoming.forEach(m => matchesList.appendChild(renderCard(m, false)));
         }
 
         // Render History
@@ -2198,7 +2216,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Apply Limit to History ONLY
             const visible = history.slice(0, matchLimit);
-            visible.forEach(m => matchesList.appendChild(renderCard(m)));
+            visible.forEach(m => matchesList.appendChild(renderCard(m, true)));
 
             if (showMoreMatchesBtn) {
                 showMoreMatchesBtn.classList.toggle('hidden', history.length <= matchLimit);
@@ -2395,19 +2413,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         list.innerHTML = '';
         const isAdmin = window.isAdminCheck();
 
-        // Get and sort squad
+        // Get and sort squad ALWAYS by position (GK → DEF → MID → ATK)
         let squad = [...(savedSquadData[currentTeam] || [])];
-        let displaySquad;
-
-        if (SquadEngine) {
-            squad = SquadEngine.sortSquad(squad);
-            displaySquad = SquadEngine.getVisibleSquad(squad, 5, squadShowAll);
-        } else {
-            // Fallback - sort by position
-            const posOrder = { 'GK':1,'POR':1,'CB':2,'DFC':2,'LB':3,'LI':3,'RB':3,'LD':3,'CDM':4,'MCD':4,'CM':5,'MC':5,'CAM':6,'MCO':6,'LM':5,'MI':5,'RM':5,'MD':5,'LW':7,'EI':7,'RW':7,'ED':7,'ST':8,'DC':8,'CF':8 };
-            squad.sort((a, b) => (posOrder[(a.pos||'').toUpperCase()] || 99) - (posOrder[(b.pos||'').toUpperCase()] || 99));
-            displaySquad = squadShowAll ? squad : squad.slice(0, 5);
-        }
+        const posOrder = { 'GK':1,'POR':1,'CB':2,'DFC':2,'LB':3,'LI':3,'RB':3,'LD':3,'DEF':2,'CDM':4,'MCD':4,'CM':5,'MC':5,'CAM':6,'MCO':6,'LM':5,'MI':5,'RM':5,'MD':5,'MED':5,'LW':7,'EI':7,'RW':7,'ED':7,'ST':8,'DC':8,'CF':8,'MP':8,'DEL':8 };
+        squad.sort((a, b) => {
+            const oA = posOrder[(a.pos || a.position || '').toUpperCase()] || 99;
+            const oB = posOrder[(b.pos || b.position || '').toUpperCase()] || 99;
+            if (oA !== oB) return oA - oB;
+            return (parseInt(a.number) || 99) - (parseInt(b.number) || 99);
+        });
+        let displaySquad = squadShowAll ? squad : squad.slice(0, 5);
 
         displaySquad.forEach(p => {
             const tr = document.createElement('tr');
@@ -3030,11 +3045,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                     window.showToast('Introduce un número entre 1 y 99', 'error');
                     return;
                 }
-                if (!userProfiles[currentUser]) userProfiles[currentUser] = {};
-                userProfiles[currentUser].seasonNumber = num;
-                await saveData();
-                if (seasonStatus) seasonStatus.textContent = `✅ Número #${num} guardado para la próxima temporada`;
-                window.showToast(`Número #${num} guardado`, 'success');
+                
+                try {
+                    const res = await fetch(`/api/club/${window.currentClubId}/number-request`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ player: targetUser, number: num })
+                    });
+                    
+                    if (res.ok) {
+                        if (seasonStatus) seasonStatus.textContent = `⏳ Solicitud enviada: #${num}. Pendiente de aprobación.`;
+                        window.showToast(`Solicitud de número #${num} enviada a los administradores`, 'success');
+                    } else {
+                        window.showToast('Error al enviar la solicitud', 'error');
+                    }
+                } catch (e) {
+                    window.showToast('Error de conexión', 'error');
+                }
             };
         }
     };
@@ -3081,6 +3108,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
+
+    const clrtAttendanceHistoryBtn = getEl('clrtAttendanceHistoryBtn');
+    if (clrtAttendanceHistoryBtn) {
+        clrtAttendanceHistoryBtn.onclick = async () => {
+            if (!confirm('⚠️ ¿Seguro que quieres borrar todo el historial de cambios de asistencia? Esta acción no se puede deshacer.')) return;
+            
+            try {
+                const res = await fetch(`/api/club/${window.currentClubId}/attendance-history`, {
+                    method: 'DELETE',
+                    headers: window.getAuthHeaders()
+                });
+                if (!res.ok) throw new Error('Error al borrar');
+                window.showToast('Historial borrado', 'success');
+                if (window.renderAttendanceHistory) window.renderAttendanceHistory();
+            } catch (e) {
+                window.showToast('Error al borrar historial', 'error');
+                console.error(e);
+            }
+        };
+    }
 
     // --- Lineup Builder (Alineación + WhatsApp) ---
     const lineupFormations = {
@@ -3350,12 +3397,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ctx.shadowColor = 'rgba(0,0,0,0.5)';
                 ctx.shadowBlur = 12;
                 ctx.shadowOffsetY = 4;
-                drawJersey(ctx, px, py - 4, 36, accent, '#000', 2.5);
+                drawJersey(ctx, px, py - 4, 50, accent, '#000', 2.5);
                 ctx.shadowColor = 'transparent';
                 ctx.shadowBlur = 0;
                 ctx.shadowOffsetY = 0;
             } else {
-                drawJersey(ctx, px, py - 4, 36, 'rgba(255,255,255,0.1)', 'rgba(255,255,255,0.25)', 1.5);
+                drawJersey(ctx, px, py - 4, 50, 'rgba(255,255,255,0.1)', 'rgba(255,255,255,0.25)', 1.5);
             }
 
             // Position label inside jersey
@@ -4641,6 +4688,118 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         window.switchView(target);
     });
+
+    // --- Admin Notifications (Number requests) ---
+    window.loadNumberRequests = async function() {
+        if (!window.currentClubId || !window.isAdminCheck()) return;
+        
+        try {
+            const res = await fetch(`/api/club/${window.currentClubId}/number-requests`, {
+                headers: window.getAuthHeaders()
+            });
+            if (!res.ok) return;
+            
+            const reqs = await res.json();
+            const pendingReqs = reqs.filter(r => r.status === 'pending');
+            
+            const badge = getEl('adminNotifBadge');
+            if (badge) {
+                if (pendingReqs.length > 0) {
+                    badge.classList.remove('hidden');
+                    badge.textContent = pendingReqs.length;
+                } else {
+                    badge.classList.add('hidden');
+                }
+            }
+            
+            // Render modal content
+            const container = getEl('numberRequestsListContainer');
+            if (container) {
+                if (pendingReqs.length === 0) {
+                    container.innerHTML = '<div class="empty-state">No hay solicitudes pendientes.</div>';
+                } else {
+                    container.innerHTML = pendingReqs.map(r => `
+                        <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 10px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;">
+                            <div>
+                                <strong style="font-size: 1.1rem; color: #fff;">${r.player}</strong>
+                                <div style="color: var(--primary-accent); font-weight: bold; font-size: 0.9rem; margin-top: 4px;">
+                                    Desea el dorsal: <span style="font-size: 1.2rem;">#${r.number}</span>
+                                </div>
+                                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
+                                    Fecha: ${new Date(r.timestamp).toLocaleString()}
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <button onclick="window.resolveNumberRequest('${r.player}', ${r.number}, true)" class="action-btn success small circle" style="background: rgba(0,255,136,0.2); border-color: #00ff88; color: #00ff88;">
+                                    <i class="ph-bold ph-check"></i>
+                                </button>
+                                <button onclick="window.resolveNumberRequest('${r.player}', ${r.number}, false)" class="action-btn secondary small circle" style="background: rgba(255,60,60,0.2); border-color: #ff3c3c; color: #ff3c3c;">
+                                    <i class="ph-bold ph-x"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            }
+        } catch (e) {
+            console.error('Error loading number requests', e);
+        }
+    };
+
+    const adminNotifBtn = getEl('adminNotifBtn');
+    if (adminNotifBtn) {
+        adminNotifBtn.onclick = () => {
+            getEl('numberRequestsModal').classList.remove('hidden');
+            if (window.loadNumberRequests) window.loadNumberRequests();
+        };
+    }
+
+    window.resolveNumberRequest = async function(player, number, accept) {
+        if (!confirm(`¿${accept ? 'Aprobar' : 'Rechazar'} el dorsal #${number} para ${player}?`)) return;
+        
+        try {
+            // Very basic resolution: Just re-post to number-requests and then save locally if accepted
+            const res = await fetch(`/api/club/${window.currentClubId}/number-requests`, { headers: window.getAuthHeaders() });
+            let reqs = res.ok ? await res.json() : [];
+            const idx = reqs.findIndex(r => r.player === player && r.status === 'pending');
+            if (idx !== -1) {
+                reqs[idx].status = accept ? 'approved' : 'rejected';
+                
+                if (!window.clubConfigData) window.clubConfigData = {};
+                window.clubConfigData.numberRequests = reqs;
+            }
+
+            if (accept) {
+                // Update Squad
+                let updated = false;
+                for (let tm in savedSquadData) {
+                    const p = savedSquadData[tm].find(x => x.name === player);
+                    if (p) {
+                        p.number = number;
+                        p.dorsal = number.toString();
+                        updated = true;
+                    }
+                }
+                
+                // Update Profile
+                if (!userProfiles[player]) userProfiles[player] = {};
+                userProfiles[player].seasonNumber = number;
+                
+                window.showToast('Dorsal aprobado y plantilla actualizada', 'success');
+            } else {
+                window.showToast('Solicitud rechazada', 'success');
+            }
+            
+            await saveData();
+            
+            if (window.loadNumberRequests) window.loadNumberRequests();
+            if (currentView === 'plantilla' && window.renderSquad) window.renderSquad();
+            
+        } catch (e) {
+            window.showToast('Error resolviendo solicitud', 'error');
+            console.error(e);
+        }
+    };
     tabBtns.forEach(b => b.onclick = () => {
         tabBtns.forEach(x => x.classList.remove('active')); b.classList.add('active');
         currentTeam = b.dataset.team; renderApp();
