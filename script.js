@@ -2792,8 +2792,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const res = await fetch(`/api/club/${window.currentClubId}/attendance-history`, {
                 headers: {
-                    'x-team-slug': window.currentSlug || '',
-                    'x-admin-password': window.adminPassword || ''
+                    'x-team-slug': TEAM_SLUG || '',
+                    'x-admin-password': localStorage.getItem(`adminPass_${TEAM_SLUG}`) || ''
                 }
             });
             if (!res.ok) throw new Error('No autorizado');
@@ -3097,6 +3097,33 @@ document.addEventListener('DOMContentLoaded', async () => {
         ]
     };
 
+    // Position compatibility mapping: which squad positions can play each formation slot
+    const positionGroups = {
+        'POR': ['GK', 'POR'],
+        'DFC': ['CB', 'DFC', 'DEF', 'LB', 'LI', 'RB', 'LD'],
+        'LI': ['LB', 'LI', 'LWB', 'CAI', 'DEF', 'DFC', 'CB'],
+        'LD': ['RB', 'LD', 'RWB', 'CAD', 'DEF', 'DFC', 'CB'],
+        'CAI': ['LB', 'LI', 'LWB', 'CAI', 'MI', 'LM', 'DEF'],
+        'CAD': ['RB', 'LD', 'RWB', 'CAD', 'MD', 'RM', 'DEF'],
+        'MCD': ['CDM', 'MCD', 'MC', 'CM', 'MED'],
+        'MC': ['CM', 'MC', 'CDM', 'MCD', 'CAM', 'MCO', 'MED'],
+        'MCO': ['CAM', 'MCO', 'CM', 'MC', 'MED'],
+        'MI': ['LM', 'MI', 'LW', 'EI', 'MED', 'MC', 'CM'],
+        'MD': ['RM', 'MD', 'RW', 'ED', 'MED', 'MC', 'CM'],
+        'EI': ['LW', 'EI', 'LM', 'MI', 'CF', 'MP', 'DEL', 'ST', 'DC'],
+        'ED': ['RW', 'ED', 'RM', 'MD', 'CF', 'MP', 'DEL', 'ST', 'DC'],
+        'DC': ['ST', 'DC', 'CF', 'MP', 'DEL', 'LW', 'EI', 'RW', 'ED']
+    };
+
+    function getPlayersForSlot(slotPos, squad) {
+        const allowed = positionGroups[slotPos] || [];
+        if (allowed.length === 0) return squad; // Fallback: show all
+        return squad.filter(p => {
+            const pPos = (p.pos || p.position || '').toUpperCase();
+            return allowed.includes(pPos);
+        });
+    }
+
     let lineupSelections = {}; // { 0: 'PlayerName', 1: 'PlayerName', ... }
 
     window.renderAlineacion = function () {
@@ -3122,14 +3149,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <span class="lineup-dot-name ${playerName ? '' : 'empty'}">${playerName || 'Vacío'}</span>
             `;
             div.onclick = () => {
-                // Focus on the corresponding select
                 const sel = getEl('lineupSelect_' + idx);
                 if (sel) sel.focus();
             };
             pitch.appendChild(div);
         });
 
-        // Render selectors grid
+        // Render selectors grid (filtered by position)
         grid.innerHTML = `<h4 style="margin-bottom: 15px; color: var(--primary-accent);"><i class="ph ph-list-plus"></i> Seleccionar Jugadores</h4>`;
         const selectGrid = document.createElement('div');
         selectGrid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px;';
@@ -3137,7 +3163,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         positions.forEach((slot, idx) => {
             const wrapper = document.createElement('div');
             wrapper.style.cssText = 'display: flex; flex-direction: column; gap: 4px;';
-            
+
             const label = document.createElement('label');
             label.textContent = slot.pos;
             label.style.cssText = 'font-size: 0.75rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;';
@@ -3146,13 +3172,33 @@ document.addEventListener('DOMContentLoaded', async () => {
             select.id = 'lineupSelect_' + idx;
             select.style.cssText = 'background: rgba(0,0,0,0.4); color: #fff; border: 1px solid rgba(255,255,255,0.1); padding: 8px 10px; border-radius: 8px; font-family: inherit; font-size: 0.85rem;';
             select.innerHTML = '<option value="">— Vacío —</option>';
-            squad.forEach(p => {
+
+            // Filter players by position compatibility
+            const filteredSquad = getPlayersForSlot(slot.pos, squad);
+            // Also add "Todos" group if filtering left nothing
+            const playersToShow = filteredSquad.length > 0 ? filteredSquad : squad;
+
+            playersToShow.forEach(p => {
                 const opt = document.createElement('option');
                 opt.value = p.name;
                 opt.textContent = p.name + (p.pos ? ` (${p.pos})` : '');
                 if (lineupSelections[idx] === p.name) opt.selected = true;
                 select.appendChild(opt);
             });
+
+            // If there are more players not in the filtered list, add a separator
+            if (filteredSquad.length > 0 && filteredSquad.length < squad.length) {
+                const optGroup = document.createElement('optgroup');
+                optGroup.label = '── Otros jugadores ──';
+                squad.filter(p => !filteredSquad.includes(p)).forEach(p => {
+                    const opt = document.createElement('option');
+                    opt.value = p.name;
+                    opt.textContent = p.name + (p.pos ? ` (${p.pos})` : '');
+                    if (lineupSelections[idx] === p.name) opt.selected = true;
+                    optGroup.appendChild(opt);
+                });
+                select.appendChild(optGroup);
+            }
 
             select.onchange = () => {
                 lineupSelections[idx] = select.value;
@@ -3165,85 +3211,177 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         grid.appendChild(selectGrid);
-
-        // Update preview
         window.updateLineupPreview();
     };
 
-    window.generateLineupText = function () {
+    // --- Canvas Image Generation ---
+    window.generateLineupImage = function () {
         const formationSelect = getEl('lineupFormationSelect');
         const formation = formationSelect ? formationSelect.value : '4-3-3';
         const positions = lineupFormations[formation] || lineupFormations['4-3-3'];
         const teamName = getEl('teamNameDisplay')?.textContent || 'Mi Equipo';
 
-        let text = `⚽ *ALINEACIÓN - ${teamName}*\n`;
-        text += `📋 Formación: *${formation}*\n`;
-        text += `━━━━━━━━━━━━━━━━━━\n\n`;
+        const W = 800, H = 1100;
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
 
-        // Group by lines (sorted by Y position)
-        const sorted = positions.map((p, i) => ({ ...p, idx: i, name: lineupSelections[i] || '—' }));
-        sorted.sort((a, b) => a.y - b.y);
+        // Background: dark green pitch
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, '#1a4a25');
+        grad.addColorStop(0.5, '#0d2e14');
+        grad.addColorStop(1, '#1a4a25');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
 
-        // Group into lines (GK, DEF, MID, ATK)
-        const lines = [];
-        let currentLine = [];
-        let lastY = -1;
-        sorted.forEach(p => {
-            if (lastY !== -1 && Math.abs(p.y - lastY) > 8) {
-                lines.push(currentLine);
-                currentLine = [];
+        // Pitch lines
+        ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+        ctx.lineWidth = 2;
+        // Border
+        ctx.strokeRect(40, 40, W - 80, H - 80);
+        // Center line
+        ctx.beginPath();
+        ctx.moveTo(40, H / 2);
+        ctx.lineTo(W - 40, H / 2);
+        ctx.stroke();
+        // Center circle
+        ctx.beginPath();
+        ctx.arc(W / 2, H / 2, 60, 0, Math.PI * 2);
+        ctx.stroke();
+        // Center dot
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.beginPath();
+        ctx.arc(W / 2, H / 2, 4, 0, Math.PI * 2);
+        ctx.fill();
+        // Penalty areas
+        ctx.strokeRect(W / 2 - 120, 40, 240, 100);
+        ctx.strokeRect(W / 2 - 120, H - 140, 240, 100);
+        // Goal areas
+        ctx.strokeRect(W / 2 - 60, 40, 120, 40);
+        ctx.strokeRect(W / 2 - 60, H - 80, 120, 40);
+
+        // Header: team name + formation
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(0, 0, W, 70);
+        ctx.font = 'bold 28px Outfit, Arial, sans-serif';
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.fillText(`⚽ ${teamName}`, W / 2, 38);
+        ctx.font = '18px Outfit, Arial, sans-serif';
+        ctx.fillStyle = '#00ff88';
+        ctx.fillText(`Formación: ${formation}`, W / 2, 60);
+
+        // Compute accent color
+        const accent = getComputedStyle(document.documentElement).getPropertyValue('--primary-accent').trim() || '#00ff88';
+
+        // Draw players
+        positions.forEach((slot, idx) => {
+            const px = (slot.x / 100) * (W - 80) + 40;
+            const py = (slot.y / 100) * (H - 160) + 80;
+            const name = lineupSelections[idx] || '';
+
+            // Circle
+            ctx.beginPath();
+            ctx.arc(px, py, 24, 0, Math.PI * 2);
+            if (name) {
+                ctx.fillStyle = accent;
+                ctx.fill();
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            } else {
+                ctx.fillStyle = 'rgba(255,255,255,0.15)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
             }
-            currentLine.push(p);
-            lastY = p.y;
+
+            // Position label inside circle
+            ctx.font = 'bold 11px Outfit, Arial, sans-serif';
+            ctx.fillStyle = name ? '#000' : 'rgba(255,255,255,0.6)';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(slot.pos, px, py);
+
+            // Player name below circle
+            if (name) {
+                ctx.font = 'bold 13px Outfit, Arial, sans-serif';
+                // Text shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.8)';
+                ctx.fillRect(px - 50, py + 28, 100, 18);
+                ctx.fillStyle = '#fff';
+                ctx.textBaseline = 'top';
+                ctx.fillText(name.length > 14 ? name.substring(0, 13) + '…' : name, px, py + 30);
+            }
         });
-        if (currentLine.length > 0) lines.push(currentLine);
 
-        const lineLabels = ['🔴 ATK', '🟡 MED', '🟢 DEF', '🧤 POR'];
-        
-        lines.forEach((line, i) => {
-            const label = lineLabels[i] || '';
-            const names = line.sort((a, b) => a.x - b.x).map(p => `${p.pos}: ${p.name}`).join(' | ');
-            text += `${label}\n${names}\n\n`;
-        });
+        // Footer
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(0, H - 40, W, 40);
+        ctx.font = '14px Outfit, Arial, sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        ctx.fillText(`📅 ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`, W / 2, H - 20);
 
-        text += `━━━━━━━━━━━━━━━━━━\n`;
-        text += `📅 ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+        return canvas;
+    };
 
-        return text;
+    window.downloadLineupImage = function () {
+        const canvas = window.generateLineupImage();
+        canvas.toBlob(blob => {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `alineacion_${new Date().toISOString().slice(0, 10)}.png`;
+            a.click();
+            URL.revokeObjectURL(url);
+            window.showToast('Imagen descargada', 'success');
+        }, 'image/png');
+    };
+
+    window.shareLineupImageWhatsApp = function () {
+        const canvas = window.generateLineupImage();
+        canvas.toBlob(async blob => {
+            // Try native share API (mobile)
+            if (navigator.share && navigator.canShare) {
+                const file = new File([blob], 'alineacion.png', { type: 'image/png' });
+                const shareData = { files: [file], title: 'Alineación', text: '⚽ Alineación del equipo' };
+                if (navigator.canShare(shareData)) {
+                    try {
+                        await navigator.share(shareData);
+                        return;
+                    } catch (e) {
+                        if (e.name === 'AbortError') return; // User cancelled
+                    }
+                }
+            }
+            // Fallback: download image + show instructions
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `alineacion_${new Date().toISOString().slice(0, 10)}.png`;
+            a.click();
+            URL.revokeObjectURL(url);
+            window.showToast('Imagen descargada — compártela en WhatsApp', 'info');
+        }, 'image/png');
     };
 
     window.updateLineupPreview = function () {
         const preview = getEl('lineupPreview');
-        if (preview) {
-            const hasPlayers = Object.values(lineupSelections).some(v => v);
-            if (hasPlayers) {
-                preview.textContent = window.generateLineupText();
-            } else {
-                preview.textContent = 'Selecciona jugadores para ver la vista previa...';
-            }
+        if (!preview) return;
+        const hasPlayers = Object.values(lineupSelections).some(v => v);
+        if (!hasPlayers) {
+            preview.textContent = 'Selecciona jugadores para ver la vista previa...';
+            return;
         }
-    };
-
-    window.shareLineupWhatsApp = function () {
-        const text = window.generateLineupText();
-        const encoded = encodeURIComponent(text);
-        window.open(`https://wa.me/?text=${encoded}`, '_blank');
-    };
-
-    window.copyLineupText = function () {
-        const text = window.generateLineupText();
-        navigator.clipboard.writeText(text).then(() => {
-            window.showToast('Alineación copiada al portapapeles', 'success');
-        }).catch(() => {
-            // Fallback
-            const ta = document.createElement('textarea');
-            ta.value = text;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            document.body.removeChild(ta);
-            window.showToast('Alineación copiada', 'success');
-        });
+        // Render canvas inside preview
+        const canvas = window.generateLineupImage();
+        canvas.style.cssText = 'width: 100%; max-width: 400px; border-radius: 10px; display: block; margin: 0 auto;';
+        preview.innerHTML = '';
+        preview.appendChild(canvas);
     };
 
     // Wire up buttons
@@ -3252,8 +3390,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const clearLineupBtn = getEl('clearLineupBtn');
     const lineupFormSelect = getEl('lineupFormationSelect');
 
-    if (shareWABtn) shareWABtn.onclick = window.shareLineupWhatsApp;
-    if (copyLineupBtn) copyLineupBtn.onclick = window.copyLineupText;
+    if (shareWABtn) shareWABtn.onclick = window.shareLineupImageWhatsApp;
+    if (copyLineupBtn) copyLineupBtn.onclick = window.downloadLineupImage;
     if (clearLineupBtn) clearLineupBtn.onclick = () => {
         lineupSelections = {};
         window.renderAlineacion();
