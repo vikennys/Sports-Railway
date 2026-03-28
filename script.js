@@ -3116,8 +3116,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             
             try {
                 const res = await fetch(`/api/club/${window.currentClubId}/attendance-history`, {
-                    method: 'DELETE',
-                    headers: window.getAuthHeaders()
+                    method: 'DELETE'
                 });
                 if (!res.ok) throw new Error('Error al borrar');
                 window.showToast('Historial borrado', 'success');
@@ -4694,9 +4693,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!window.currentClubId || !window.isAdminCheck()) return;
         
         try {
-            const res = await fetch(`/api/club/${window.currentClubId}/number-requests`, {
-                headers: window.getAuthHeaders()
-            });
+            const res = await fetch(`/api/club/${window.currentClubId}/number-requests`);
             if (!res.ok) return;
             
             const reqs = await res.json();
@@ -4759,7 +4756,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         try {
             // Very basic resolution: Just re-post to number-requests and then save locally if accepted
-            const res = await fetch(`/api/club/${window.currentClubId}/number-requests`, { headers: window.getAuthHeaders() });
+            const res = await fetch(`/api/club/${window.currentClubId}/number-requests`);
             let reqs = res.ok ? await res.json() : [];
             const idx = reqs.findIndex(r => r.player === player && r.status === 'pending');
             if (idx !== -1) {
