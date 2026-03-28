@@ -425,8 +425,8 @@
                         <button id="saveAttendanceBtn" class="action-btn primary small">
                             <i class="ph ph-cloud-arrow-up"></i> Guardar Cambios
                         </button>
-                        <button id="resetAttendanceBtn" class="action-btn secondary small">
-                            <i class="ph ph-arrow-counter-clockwise"></i> Reiniciar
+                        <button id="resetAttendanceBtn" class="action-btn secondary small" style="background: rgba(255,60,60,0.2); border-color: #ff3c3c; color: #ff3c3c;">
+                            <i class="ph-bold ph-warning"></i> Reiniciar Semana
                         </button>
                     </div>
                     <div style="margin-top: 1rem; text-align: center;">
@@ -721,6 +721,23 @@
                                             style="width:30px; height:30px; border-radius:50%; background: #9d00ff; cursor:pointer;"
                                             onclick="window.updateProfileColor('#9d00ff')"></div>
                                     </div>
+                                </div>
+
+                                <!-- Season Number Picker -->
+                                <div class="option-group" style="margin-top: 20px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.05);">
+                                    <label style="font-size:12px; color:var(--text-muted); display: flex; align-items: center; gap: 6px;">
+                                        <i class="ph ph-t-shirt" style="font-size: 16px; color: var(--primary-accent);"></i>
+                                        Número Próxima Temporada
+                                    </label>
+                                    <div style="display: flex; gap: 10px; margin-top: 10px; align-items: center;">
+                                        <input type="number" id="profSeasonNumber" min="1" max="99" 
+                                            style="width: 80px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 10px 12px; border-radius: 10px; font-family: 'Outfit', sans-serif; font-size: 1.2rem; font-weight: 800; text-align: center;"
+                                            placeholder="##">
+                                        <button id="saveSeasonNumberBtn" class="action-btn primary small" style="padding: 10px 16px;">
+                                            <i class="ph ph-floppy-disk"></i> Guardar
+                                        </button>
+                                    </div>
+                                    <p id="seasonNumberStatus" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;"></p>
                                 </div>
                             </div>
 

@@ -2403,8 +2403,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             squad = SquadEngine.sortSquad(squad);
             displaySquad = SquadEngine.getVisibleSquad(squad, 5, squadShowAll);
         } else {
-            // Fallback
-            squad.sort((a, b) => (parseInt(a.number) || 99) - (parseInt(b.number) || 99));
+            // Fallback - sort by position
+            const posOrder = { 'GK':1,'POR':1,'CB':2,'DFC':2,'LB':3,'LI':3,'RB':3,'LD':3,'CDM':4,'MCD':4,'CM':5,'MC':5,'CAM':6,'MCO':6,'LM':5,'MI':5,'RM':5,'MD':5,'LW':7,'EI':7,'RW':7,'ED':7,'ST':8,'DC':8,'CF':8 };
+            squad.sort((a, b) => (posOrder[(a.pos||'').toUpperCase()] || 99) - (posOrder[(b.pos||'').toUpperCase()] || 99));
             displaySquad = squadShowAll ? squad : squad.slice(0, 5);
         }
 
@@ -3004,6 +3005,38 @@ document.addEventListener('DOMContentLoaded', async () => {
                 };
             }
         } catch (e) { console.error("Error adding album button:", e); }
+
+        // --- Season Number Selector ---
+        const seasonInput = getEl('profSeasonNumber');
+        const seasonSaveBtn = getEl('saveSeasonNumberBtn');
+        const seasonStatus = getEl('seasonNumberStatus');
+
+        if (seasonInput && isOwn) {
+            // Load existing value
+            const currentSeasonNum = (userProfiles[targetUser] || {}).seasonNumber;
+            if (currentSeasonNum) {
+                seasonInput.value = currentSeasonNum;
+                if (seasonStatus) seasonStatus.textContent = `Número guardado: #${currentSeasonNum}`;
+            } else {
+                seasonInput.value = '';
+                if (seasonStatus) seasonStatus.textContent = '';
+            }
+        }
+
+        if (seasonSaveBtn) {
+            seasonSaveBtn.onclick = async () => {
+                const num = parseInt(seasonInput?.value);
+                if (!num || num < 1 || num > 99) {
+                    window.showToast('Introduce un número entre 1 y 99', 'error');
+                    return;
+                }
+                if (!userProfiles[currentUser]) userProfiles[currentUser] = {};
+                userProfiles[currentUser].seasonNumber = num;
+                await saveData();
+                if (seasonStatus) seasonStatus.textContent = `✅ Número #${num} guardado para la próxima temporada`;
+                window.showToast(`Número #${num} guardado`, 'success');
+            };
+        }
     };
 
     window.renderAttendance = renderAttendance;
@@ -3035,7 +3068,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
     if (resetAttendanceBtn) resetAttendanceBtn.onclick = async () => {
-        if (confirm('¿Reiniciar asistencia de este equipo?')) {
+        if (confirm('⚠️ ATENCIÓN: ¿Reiniciar TODA la asistencia semanal del equipo?\n\nEsta acción borrará las respuestas de TODOS los jugadores.\nNo se puede deshacer.')) {
             attendance[currentTeam] = {};
             try {
                 await window.saveAttendanceData();
@@ -3275,45 +3308,77 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Compute accent color
         const accent = getComputedStyle(document.documentElement).getPropertyValue('--primary-accent').trim() || '#00ff88';
 
-        // Draw players
+        // Draw players (jersey shapes)
+        function drawJersey(ctx, cx, cy, size, fillColor, strokeColor, lineW) {
+            const s = size;
+            ctx.beginPath();
+            // Collar left
+            ctx.moveTo(cx - s * 0.25, cy - s * 0.5);
+            // Left sleeve top
+            ctx.lineTo(cx - s * 0.6, cy - s * 0.35);
+            // Left sleeve bottom
+            ctx.lineTo(cx - s * 0.6, cy - s * 0.05);
+            // Left armpit
+            ctx.lineTo(cx - s * 0.35, cy - s * 0.05);
+            // Bottom left
+            ctx.lineTo(cx - s * 0.35, cy + s * 0.5);
+            // Bottom right
+            ctx.lineTo(cx + s * 0.35, cy + s * 0.5);
+            // Right side up
+            ctx.lineTo(cx + s * 0.35, cy - s * 0.05);
+            // Right sleeve bottom
+            ctx.lineTo(cx + s * 0.6, cy - s * 0.05);
+            // Right sleeve top
+            ctx.lineTo(cx + s * 0.6, cy - s * 0.35);
+            // Collar right
+            ctx.lineTo(cx + s * 0.25, cy - s * 0.5);
+            ctx.closePath();
+            ctx.fillStyle = fillColor;
+            ctx.fill();
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = lineW;
+            ctx.stroke();
+        }
+
         positions.forEach((slot, idx) => {
             const px = (slot.x / 100) * (W - 80) + 40;
             const py = (slot.y / 100) * (H - 160) + 80;
             const name = lineupSelections[idx] || '';
 
-            // Circle
-            ctx.beginPath();
-            ctx.arc(px, py, 24, 0, Math.PI * 2);
             if (name) {
-                ctx.fillStyle = accent;
-                ctx.fill();
-                ctx.strokeStyle = '#000';
-                ctx.lineWidth = 3;
-                ctx.stroke();
+                // Shadow
+                ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                ctx.shadowBlur = 12;
+                ctx.shadowOffsetY = 4;
+                drawJersey(ctx, px, py - 4, 36, accent, '#000', 2.5);
+                ctx.shadowColor = 'transparent';
+                ctx.shadowBlur = 0;
+                ctx.shadowOffsetY = 0;
             } else {
-                ctx.fillStyle = 'rgba(255,255,255,0.15)';
-                ctx.fill();
-                ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-                ctx.lineWidth = 2;
-                ctx.stroke();
+                drawJersey(ctx, px, py - 4, 36, 'rgba(255,255,255,0.1)', 'rgba(255,255,255,0.25)', 1.5);
             }
 
-            // Position label inside circle
-            ctx.font = 'bold 11px Outfit, Arial, sans-serif';
-            ctx.fillStyle = name ? '#000' : 'rgba(255,255,255,0.6)';
+            // Position label inside jersey
+            ctx.font = 'bold 12px Outfit, Arial, sans-serif';
+            ctx.fillStyle = name ? '#000' : 'rgba(255,255,255,0.5)';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(slot.pos, px, py);
 
-            // Player name below circle
+            // Player name below jersey
             if (name) {
+                const displayName = name.length > 14 ? name.substring(0, 13) + '…' : name;
+                const textW = ctx.measureText(displayName).width + 12;
                 ctx.font = 'bold 13px Outfit, Arial, sans-serif';
-                // Text shadow
-                ctx.fillStyle = 'rgba(0,0,0,0.8)';
-                ctx.fillRect(px - 50, py + 28, 100, 18);
+                // Background pill
+                ctx.fillStyle = 'rgba(0,0,0,0.85)';
+                const rx = px - textW / 2, ry = py + 20;
+                ctx.beginPath();
+                ctx.roundRect(rx, ry, textW, 18, 4);
+                ctx.fill();
                 ctx.fillStyle = '#fff';
                 ctx.textBaseline = 'top';
-                ctx.fillText(name.length > 14 ? name.substring(0, 13) + '…' : name, px, py + 30);
+                ctx.fillText(displayName, px, ry + 2);
             }
         });
 
