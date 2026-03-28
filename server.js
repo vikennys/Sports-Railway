@@ -599,6 +599,59 @@ app.put('/api/club/:id/attendance', async (req, res) => {
     }
 });
 
+// Log Attendance Change (No admin required - players log their own changes)
+app.post('/api/club/:id/attendance-history', async (req, res) => {
+    const { id } = req.params;
+    const { player, team, day, oldValue, newValue, timestamp } = req.body;
+
+    if (!player || !day) {
+        return res.status(400).json({ error: 'Player and day required' });
+    }
+
+    try {
+        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        let currentConfig = currentClub.rows[0]?.config || {};
+
+        if (!currentConfig.attendanceHistory) currentConfig.attendanceHistory = [];
+
+        // Add new log entry
+        currentConfig.attendanceHistory.unshift({
+            player, team, day, oldValue, newValue,
+            timestamp: timestamp || new Date().toISOString()
+        });
+
+        // Keep max 200 entries
+        if (currentConfig.attendanceHistory.length > 200) {
+            currentConfig.attendanceHistory = currentConfig.attendanceHistory.slice(0, 200);
+        }
+
+        await pool.query(`
+            UPDATE clubs 
+            SET config = $1::jsonb
+            WHERE id = $2
+        `, [JSON.stringify(currentConfig), id]);
+
+        res.json({ success: true });
+    } catch (e) {
+        console.error('Attendance history log error:', e.message);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Get Attendance History (Admin only)
+app.get('/api/club/:id/attendance-history', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+
+    try {
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        const config = result.rows[0]?.config || {};
+        res.json(config.attendanceHistory || []);
+    } catch (e) {
+        console.error('Attendance history fetch error:', e.message);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // Update Club Branding
 app.put('/api/club/:id', requireAdmin, async (req, res) => {
     const { id } = req.params;

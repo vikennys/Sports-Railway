@@ -2479,28 +2479,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const curr = attendance[currentTeam][name][day];
 
-        // LOCK: Check if all 5 days have been marked (true, false, or 'maybe')
-        const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
-        const userAttendance = attendance[currentTeam][name] || {};
-
-        // Helper function to check if a value is a "marked" state
-        // Also handles string versions from JSON serialization issues
-        const isMarked = (val) => {
-            if (val === true || val === false || val === 'maybe') return true;
-            if (val === 'true' || val === 'false') return true; // String booleans
-            return false;
-        };
-
-        const allDaysMarked = days.every(d => isMarked(userAttendance[d]));
-
-        // Debug log to see what's happening
-        console.log(`[Attendance Check] User: ${name}, AllMarked: ${allDaysMarked}`, userAttendance);
-
-        // Non-admins cannot modify ANY day once ALL 5 are marked
-        if (!isAdmin && allDaysMarked) {
-            alert("Tu asistencia semanal ya ha sido completada. Solo un administrador puede modificarla.");
-            return;
-        }
+        // Store old value for history logging
+        const oldValue = curr;
 
         // Cycle: undefined -> true -> false -> 'maybe' -> delete (removes property)
         let newVal;
@@ -2523,6 +2503,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Save attendance using dedicated endpoint (no admin required)
         try {
             await window.saveAttendanceData();
+            // Log attendance change to history (fire-and-forget)
+            const logValueLabel = (v) => v === true ? '✔ Presente' : v === false ? '✖ Ausente' : v === 'maybe' ? '➖ Dudoso' : '⊘ Vacío';
+            try {
+                fetch(`/api/club/${window.currentClubId}/attendance-history`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        player: name,
+                        team: currentTeam,
+                        day,
+                        oldValue: logValueLabel(oldValue),
+                        newValue: logValueLabel(newVal !== undefined ? newVal : null),
+                        timestamp: new Date().toISOString()
+                    })
+                });
+            } catch (logErr) { console.warn('History log failed:', logErr); }
         } catch (e) {
             console.error('Error saving attendance, retrying...', e);
             // Retry once after a short delay
@@ -2748,6 +2744,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             attendanceList.appendChild(tr);
         });
+
+        // Auto-render history for admins
+        if (isAdmin && typeof window.renderAttendanceHistory === 'function') {
+            window.renderAttendanceHistory();
+        }
     }
 
     // Function to reset a player's attendance (admin only)
@@ -2770,6 +2771,57 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (e) {
             console.error('Error resetting attendance:', e);
             alert('Error al guardar el reset de asistencia');
+        }
+    };
+
+    // --- Attendance History (Admin Only) ---
+    window.renderAttendanceHistory = async function () {
+        const historySection = getEl('attendanceHistorySection');
+        const historyList = getEl('attendanceHistoryList');
+        if (!historySection || !historyList) return;
+
+        const isAdmin = window.isAdminCheck();
+        if (!isAdmin) {
+            historySection.classList.add('hidden');
+            return;
+        }
+
+        historySection.classList.remove('hidden');
+        historyList.innerHTML = '<p style="color: var(--text-muted); text-align: center;"><i class="ph ph-spinner-gap spin"></i> Cargando historial...</p>';
+
+        try {
+            const res = await fetch(`/api/club/${window.currentClubId}/attendance-history`, {
+                headers: {
+                    'x-team-slug': window.currentSlug || '',
+                    'x-admin-password': window.adminPassword || ''
+                }
+            });
+            if (!res.ok) throw new Error('No autorizado');
+            const logs = await res.json();
+
+            if (!logs || logs.length === 0) {
+                historyList.innerHTML = '<p style="color: var(--text-muted); text-align: center;">Sin cambios registrados aún.</p>';
+                return;
+            }
+
+            const dayLabels = { dom: 'Domingo', lun: 'Lunes', mar: 'Martes', mie: 'Miércoles', jue: 'Jueves' };
+
+            historyList.innerHTML = logs.slice(0, 50).map(log => {
+                const date = new Date(log.timestamp);
+                const timeStr = date.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) + ' ' + date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+
+                return `<div class="attendance-log-item">
+                    <div class="log-player"><i class="ph ph-user"></i> <strong>${log.player}</strong></div>
+                    <div class="log-detail">
+                        <span class="log-day">${dayLabels[log.day] || log.day}</span>
+                        <span class="log-change">${log.oldValue} → ${log.newValue}</span>
+                    </div>
+                    <div class="log-time">${timeStr}</div>
+                </div>`;
+            }).join('');
+        } catch (e) {
+            console.error('Error loading attendance history:', e);
+            historyList.innerHTML = '<p style="color: var(--text-muted); text-align: center;">Error al cargar historial.</p>';
         }
     };
 
@@ -2997,6 +3049,220 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
 
+    // --- Lineup Builder (Alineación + WhatsApp) ---
+    const lineupFormations = {
+        '4-3-3': [
+            { pos: 'POR', x: 50, y: 92 },
+            { pos: 'LI', x: 15, y: 72 }, { pos: 'DFC', x: 38, y: 75 }, { pos: 'DFC', x: 62, y: 75 }, { pos: 'LD', x: 85, y: 72 },
+            { pos: 'MC', x: 25, y: 50 }, { pos: 'MC', x: 50, y: 48 }, { pos: 'MC', x: 75, y: 50 },
+            { pos: 'EI', x: 18, y: 25 }, { pos: 'DC', x: 50, y: 20 }, { pos: 'ED', x: 82, y: 25 }
+        ],
+        '4-4-2': [
+            { pos: 'POR', x: 50, y: 92 },
+            { pos: 'LI', x: 15, y: 72 }, { pos: 'DFC', x: 38, y: 75 }, { pos: 'DFC', x: 62, y: 75 }, { pos: 'LD', x: 85, y: 72 },
+            { pos: 'MI', x: 15, y: 48 }, { pos: 'MC', x: 38, y: 50 }, { pos: 'MC', x: 62, y: 50 }, { pos: 'MD', x: 85, y: 48 },
+            { pos: 'DC', x: 35, y: 22 }, { pos: 'DC', x: 65, y: 22 }
+        ],
+        '4-2-3-1': [
+            { pos: 'POR', x: 50, y: 92 },
+            { pos: 'LI', x: 15, y: 72 }, { pos: 'DFC', x: 38, y: 75 }, { pos: 'DFC', x: 62, y: 75 }, { pos: 'LD', x: 85, y: 72 },
+            { pos: 'MCD', x: 35, y: 55 }, { pos: 'MCD', x: 65, y: 55 },
+            { pos: 'EI', x: 18, y: 35 }, { pos: 'MCO', x: 50, y: 38 }, { pos: 'ED', x: 82, y: 35 },
+            { pos: 'DC', x: 50, y: 18 }
+        ],
+        '3-5-2': [
+            { pos: 'POR', x: 50, y: 92 },
+            { pos: 'DFC', x: 25, y: 75 }, { pos: 'DFC', x: 50, y: 78 }, { pos: 'DFC', x: 75, y: 75 },
+            { pos: 'CAI', x: 10, y: 50 }, { pos: 'MC', x: 30, y: 52 }, { pos: 'MC', x: 50, y: 48 }, { pos: 'MC', x: 70, y: 52 }, { pos: 'CAD', x: 90, y: 50 },
+            { pos: 'DC', x: 35, y: 22 }, { pos: 'DC', x: 65, y: 22 }
+        ],
+        '5-3-2': [
+            { pos: 'POR', x: 50, y: 92 },
+            { pos: 'CAI', x: 8, y: 68 }, { pos: 'DFC', x: 28, y: 75 }, { pos: 'DFC', x: 50, y: 78 }, { pos: 'DFC', x: 72, y: 75 }, { pos: 'CAD', x: 92, y: 68 },
+            { pos: 'MC', x: 25, y: 50 }, { pos: 'MC', x: 50, y: 48 }, { pos: 'MC', x: 75, y: 50 },
+            { pos: 'DC', x: 35, y: 22 }, { pos: 'DC', x: 65, y: 22 }
+        ],
+        '3-4-3': [
+            { pos: 'POR', x: 50, y: 92 },
+            { pos: 'DFC', x: 25, y: 75 }, { pos: 'DFC', x: 50, y: 78 }, { pos: 'DFC', x: 75, y: 75 },
+            { pos: 'MI', x: 15, y: 50 }, { pos: 'MC', x: 38, y: 52 }, { pos: 'MC', x: 62, y: 52 }, { pos: 'MD', x: 85, y: 50 },
+            { pos: 'EI', x: 18, y: 25 }, { pos: 'DC', x: 50, y: 20 }, { pos: 'ED', x: 82, y: 25 }
+        ],
+        '4-1-4-1': [
+            { pos: 'POR', x: 50, y: 92 },
+            { pos: 'LI', x: 15, y: 72 }, { pos: 'DFC', x: 38, y: 75 }, { pos: 'DFC', x: 62, y: 75 }, { pos: 'LD', x: 85, y: 72 },
+            { pos: 'MCD', x: 50, y: 58 },
+            { pos: 'MI', x: 15, y: 40 }, { pos: 'MC', x: 38, y: 42 }, { pos: 'MC', x: 62, y: 42 }, { pos: 'MD', x: 85, y: 40 },
+            { pos: 'DC', x: 50, y: 18 }
+        ]
+    };
+
+    let lineupSelections = {}; // { 0: 'PlayerName', 1: 'PlayerName', ... }
+
+    window.renderAlineacion = function () {
+        const pitch = getEl('lineupPitch');
+        const grid = getEl('lineupPlayerGrid');
+        if (!pitch || !grid) return;
+
+        const formationSelect = getEl('lineupFormationSelect');
+        const formation = formationSelect ? formationSelect.value : '4-3-3';
+        const positions = lineupFormations[formation] || lineupFormations['4-3-3'];
+        const squad = savedSquadData[currentTeam] || [];
+
+        // Render Pitch
+        pitch.innerHTML = '';
+        positions.forEach((slot, idx) => {
+            const playerName = lineupSelections[idx] || '';
+            const div = document.createElement('div');
+            div.className = 'lineup-pitch-player';
+            div.style.left = slot.x + '%';
+            div.style.top = slot.y + '%';
+            div.innerHTML = `
+                <div class="lineup-dot ${playerName ? 'assigned' : ''}">${slot.pos}</div>
+                <span class="lineup-dot-name ${playerName ? '' : 'empty'}">${playerName || 'Vacío'}</span>
+            `;
+            div.onclick = () => {
+                // Focus on the corresponding select
+                const sel = getEl('lineupSelect_' + idx);
+                if (sel) sel.focus();
+            };
+            pitch.appendChild(div);
+        });
+
+        // Render selectors grid
+        grid.innerHTML = `<h4 style="margin-bottom: 15px; color: var(--primary-accent);"><i class="ph ph-list-plus"></i> Seleccionar Jugadores</h4>`;
+        const selectGrid = document.createElement('div');
+        selectGrid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px;';
+
+        positions.forEach((slot, idx) => {
+            const wrapper = document.createElement('div');
+            wrapper.style.cssText = 'display: flex; flex-direction: column; gap: 4px;';
+            
+            const label = document.createElement('label');
+            label.textContent = slot.pos;
+            label.style.cssText = 'font-size: 0.75rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;';
+
+            const select = document.createElement('select');
+            select.id = 'lineupSelect_' + idx;
+            select.style.cssText = 'background: rgba(0,0,0,0.4); color: #fff; border: 1px solid rgba(255,255,255,0.1); padding: 8px 10px; border-radius: 8px; font-family: inherit; font-size: 0.85rem;';
+            select.innerHTML = '<option value="">— Vacío —</option>';
+            squad.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.name;
+                opt.textContent = p.name + (p.pos ? ` (${p.pos})` : '');
+                if (lineupSelections[idx] === p.name) opt.selected = true;
+                select.appendChild(opt);
+            });
+
+            select.onchange = () => {
+                lineupSelections[idx] = select.value;
+                window.renderAlineacion();
+            };
+
+            wrapper.appendChild(label);
+            wrapper.appendChild(select);
+            selectGrid.appendChild(wrapper);
+        });
+
+        grid.appendChild(selectGrid);
+
+        // Update preview
+        window.updateLineupPreview();
+    };
+
+    window.generateLineupText = function () {
+        const formationSelect = getEl('lineupFormationSelect');
+        const formation = formationSelect ? formationSelect.value : '4-3-3';
+        const positions = lineupFormations[formation] || lineupFormations['4-3-3'];
+        const teamName = getEl('teamNameDisplay')?.textContent || 'Mi Equipo';
+
+        let text = `⚽ *ALINEACIÓN - ${teamName}*\n`;
+        text += `📋 Formación: *${formation}*\n`;
+        text += `━━━━━━━━━━━━━━━━━━\n\n`;
+
+        // Group by lines (sorted by Y position)
+        const sorted = positions.map((p, i) => ({ ...p, idx: i, name: lineupSelections[i] || '—' }));
+        sorted.sort((a, b) => a.y - b.y);
+
+        // Group into lines (GK, DEF, MID, ATK)
+        const lines = [];
+        let currentLine = [];
+        let lastY = -1;
+        sorted.forEach(p => {
+            if (lastY !== -1 && Math.abs(p.y - lastY) > 8) {
+                lines.push(currentLine);
+                currentLine = [];
+            }
+            currentLine.push(p);
+            lastY = p.y;
+        });
+        if (currentLine.length > 0) lines.push(currentLine);
+
+        const lineLabels = ['🔴 ATK', '🟡 MED', '🟢 DEF', '🧤 POR'];
+        
+        lines.forEach((line, i) => {
+            const label = lineLabels[i] || '';
+            const names = line.sort((a, b) => a.x - b.x).map(p => `${p.pos}: ${p.name}`).join(' | ');
+            text += `${label}\n${names}\n\n`;
+        });
+
+        text += `━━━━━━━━━━━━━━━━━━\n`;
+        text += `📅 ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+
+        return text;
+    };
+
+    window.updateLineupPreview = function () {
+        const preview = getEl('lineupPreview');
+        if (preview) {
+            const hasPlayers = Object.values(lineupSelections).some(v => v);
+            if (hasPlayers) {
+                preview.textContent = window.generateLineupText();
+            } else {
+                preview.textContent = 'Selecciona jugadores para ver la vista previa...';
+            }
+        }
+    };
+
+    window.shareLineupWhatsApp = function () {
+        const text = window.generateLineupText();
+        const encoded = encodeURIComponent(text);
+        window.open(`https://wa.me/?text=${encoded}`, '_blank');
+    };
+
+    window.copyLineupText = function () {
+        const text = window.generateLineupText();
+        navigator.clipboard.writeText(text).then(() => {
+            window.showToast('Alineación copiada al portapapeles', 'success');
+        }).catch(() => {
+            // Fallback
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            window.showToast('Alineación copiada', 'success');
+        });
+    };
+
+    // Wire up buttons
+    const shareWABtn = getEl('shareLineupWhatsAppBtn');
+    const copyLineupBtn = getEl('copyLineupBtn');
+    const clearLineupBtn = getEl('clearLineupBtn');
+    const lineupFormSelect = getEl('lineupFormationSelect');
+
+    if (shareWABtn) shareWABtn.onclick = window.shareLineupWhatsApp;
+    if (copyLineupBtn) copyLineupBtn.onclick = window.copyLineupText;
+    if (clearLineupBtn) clearLineupBtn.onclick = () => {
+        lineupSelections = {};
+        window.renderAlineacion();
+        window.showToast('Alineación limpiada', 'info');
+    };
+    if (lineupFormSelect) lineupFormSelect.onchange = () => {
+        lineupSelections = {};
+        window.renderAlineacion();
+    };
 
     // --- Simulation ---
     // --- Simulation / Plays Module ---
@@ -4142,6 +4408,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (realId === 'calendar' || realId === 'calendario') window.renderCalendar();
         if (realId === 'album') window.initAlbum(); // Add Album Init
+        if (realId === 'alineacion' && typeof window.renderAlineacion === 'function') window.renderAlineacion();
         if (id === 'simulacion') window.renderSimulacion(); // Create logic if missing
         if (id === 'tacticas') {
             window.renderTacticsBoard(); // Initialize players on field
