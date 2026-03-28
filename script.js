@@ -4755,16 +4755,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!confirm(`¿${accept ? 'Aprobar' : 'Rechazar'} el dorsal #${number} para ${player}?`)) return;
         
         try {
-            // Very basic resolution: Just re-post to number-requests and then save locally if accepted
-            const res = await fetch(`/api/club/${window.currentClubId}/number-requests`);
-            let reqs = res.ok ? await res.json() : [];
-            const idx = reqs.findIndex(r => r.player === player && r.status === 'pending');
-            if (idx !== -1) {
-                reqs[idx].status = accept ? 'approved' : 'rejected';
-                
-                if (!window.clubConfigData) window.clubConfigData = {};
-                window.clubConfigData.numberRequests = reqs;
-            }
+            // Re-post to backend to update notification status
+            const resolveRes = await fetch(`/api/club/${window.currentClubId}/number-request/resolve`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ player, accept })
+            });
+            if (!resolveRes.ok) throw new Error('Error guardando la resolución');
 
             if (accept) {
                 // Update Squad

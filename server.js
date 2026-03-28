@@ -727,6 +727,26 @@ app.get('/api/club/:id/number-requests', requireAdmin, async (req, res) => {
     }
 });
 
+// Resolve Number Request
+app.put('/api/club/:id/number-request/resolve', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    const { player, accept } = req.body;
+    try {
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        let config = result.rows[0]?.config || {};
+        if (config.numberRequests) {
+            const idx = config.numberRequests.findIndex(r => r.player === player && r.status === 'pending');
+            if (idx !== -1) {
+                config.numberRequests[idx].status = accept ? 'approved' : 'rejected';
+                await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
+            }
+        }
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 
 // Update Club Branding
 app.put('/api/club/:id', requireAdmin, async (req, res) => {
