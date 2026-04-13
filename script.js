@@ -3133,7 +3133,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
     if (resetAttendanceBtn) resetAttendanceBtn.onclick = async () => {
         if (confirm('⚠️ ATENCIÓN: ¿Reiniciar TODA la asistencia semanal del equipo?\n\nEsta acción borrará las respuestas de TODOS los jugadores.\nNo se puede deshacer.')) {
-            attendance[currentTeam] = {};
+            if (attendance[currentTeam]) {
+                for (const player in attendance[currentTeam]) {
+                    attendance[currentTeam][player] = {};
+                }
+            }
             try {
                 await window.saveAttendanceData();
                 renderAttendance();
@@ -4680,6 +4684,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (targetView) targetView.classList.remove('hidden');
 
         subNavBtns.forEach(b => {
+            if (!b.dataset.view) return; // Skip external links (e.g. War Room)
             const view = b.dataset.view;
             let isMatch = view === realId || aliases[view] === realId;
 
@@ -4716,13 +4721,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         window.renderApp();
     }
-    subNavBtns.forEach(b => b.onclick = () => {
-        const target = b.dataset.view;
-        // If clicking 'perfil' tab directly, reset to own profile
-        if (target === 'perfil') {
-            currentProfileUser = null;
-        }
-        window.switchView(target);
+    subNavBtns.forEach(b => {
+        if (!b.dataset.view) return; // Skip assigning router clicks to external links
+        b.onclick = () => {
+            const target = b.dataset.view;
+            // If clicking 'perfil' tab directly, reset to own profile
+            if (target === 'perfil') {
+                currentProfileUser = null;
+            }
+            window.switchView(target);
+        };
     });
 
     // --- Admin Notifications (Number requests) ---

@@ -579,8 +579,9 @@ app.put('/api/club/:id/attendance', async (req, res) => {
     }
 
     try {
+        await pool.query('BEGIN');
         // Use a transaction-like approach: read-merge-write atomically via jsonb_set
-        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
         let currentConfig = currentClub.rows[0]?.config || {};
 
         // DEEP MERGE: Merge incoming attendance into existing, preserving other players' data
@@ -598,8 +599,10 @@ app.put('/api/club/:id/attendance', async (req, res) => {
             WHERE id = $2
         `, [JSON.stringify(currentConfig), id]);
 
+        await pool.query('COMMIT');
         res.json({ success: true });
     } catch (e) {
+        await pool.query('ROLLBACK');
         console.error('Attendance save error:', e.message);
         res.status(500).json({ error: e.message });
     }
@@ -615,7 +618,8 @@ app.post('/api/club/:id/attendance-history', async (req, res) => {
     }
 
     try {
-        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        await pool.query('BEGIN');
+        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
         let currentConfig = currentClub.rows[0]?.config || {};
 
         if (!currentConfig.attendanceHistory) currentConfig.attendanceHistory = [];
@@ -637,8 +641,10 @@ app.post('/api/club/:id/attendance-history', async (req, res) => {
             WHERE id = $2
         `, [JSON.stringify(currentConfig), id]);
 
+        await pool.query('COMMIT');
         res.json({ success: true });
     } catch (e) {
+        await pool.query('ROLLBACK');
         console.error('Attendance history log error:', e.message);
         res.status(500).json({ error: e.message });
     }
@@ -690,7 +696,8 @@ app.post('/api/club/:id/number-request', async (req, res) => {
     }
 
     try {
-        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        await pool.query('BEGIN');
+        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
         let currentConfig = currentClub.rows[0]?.config || {};
 
         if (!currentConfig.numberRequests) currentConfig.numberRequests = [];
@@ -708,8 +715,10 @@ app.post('/api/club/:id/number-request', async (req, res) => {
             WHERE id = $2
         `, [JSON.stringify(currentConfig), id]);
 
+        await pool.query('COMMIT');
         res.json({ success: true });
     } catch (e) {
+        await pool.query('ROLLBACK');
         console.error('Number request error:', e.message);
         res.status(500).json({ error: e.message });
     }
@@ -898,11 +907,9 @@ app.post('/api/user/sync', requireUserAuth, async (req, res) => {
         // A simpler approach for this app size: Read config, patch, write back (with lock ideally)
         // OR use robust concat syntax.
 
-        // Let's force a refetch and update to be safe against overwrites, 
-        // though strictly concurrent writes to same field might still race.
-        // Given low volume, we'll do a read-modify-write for the specific sub-objects.
-
-        const clubRes = await pool.query('SELECT config FROM clubs WHERE id = $1', [club_id]);
+        // Use a transaction and lock the row to avoid concurrent overwrite races
+        await pool.query('BEGIN');
+        const clubRes = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [club_id]);
         let config = clubRes.rows[0].config || {};
 
         if (!config.collections) config.collections = {};
@@ -917,8 +924,10 @@ app.post('/api/user/sync', requireUserAuth, async (req, res) => {
 
         await pool.query('UPDATE clubs SET config = $1 WHERE id = $2', [JSON.stringify(config), club_id]);
 
+        await pool.query('COMMIT');
         res.json({ success: true });
     } catch (e) {
+        await pool.query('ROLLBACK');
         console.error("Sync Error:", e);
         res.status(500).json({ error: e.message });
     }
@@ -937,15 +946,18 @@ async function updateSyncTimestamp(clubId, type) {
         cached[type] = now;
         syncCache.set(clubId, cached);
 
-        // 2. Persist to DB
-        const res = await pool.query('SELECT config FROM clubs WHERE id = $1', [clubId]);
+        // 2. Persist to DB with transaction lock
+        await pool.query('BEGIN');
+        const res = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [clubId]);
         let config = res.rows[0]?.config || {};
         if (!config.lastUpdates) config.lastUpdates = {};
 
         config.lastUpdates[type] = now;
 
         await pool.query('UPDATE clubs SET config = $1 WHERE id = $2', [JSON.stringify(config), clubId]);
+        await pool.query('COMMIT');
     } catch (e) {
+        await pool.query('ROLLBACK');
         console.error("Error updating sync timestamp:", e);
     }
 }
