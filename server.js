@@ -763,11 +763,12 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
     const { name, slogan, logo_url, primary_color, secondary_color, config } = req.body;
 
     try {
-        // For config updates, we need to REPLACE certain keys (like stickersDB) rather than merge
-        // First get the current config
-        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1', [id]);
+        await pool.query('BEGIN');
+        // Use FOR UPDATE to prevent race conditions with the attendance endpoint
+        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
 
         if (!currentClub.rows || currentClub.rows.length === 0) {
+            await pool.query('ROLLBACK');
             return res.status(404).json({ error: 'Club not found' });
         }
 
@@ -776,6 +777,12 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
         // If new config is provided, merge but REPLACE arrays like stickersDB
         if (config) {
             const newConfig = typeof config === 'string' ? JSON.parse(config) : config;
+
+            // CRITICAL: Strip attendance keys — these are managed exclusively
+            // by the dedicated /attendance endpoint to prevent overwrites
+            delete newConfig.attendance;
+            delete newConfig.attendanceHistory;
+
             // Replace stickersDB entirely if provided (don't merge arrays)
             if (newConfig.stickersDB !== undefined) {
                 currentConfig.stickersDB = newConfig.stickersDB;
@@ -801,8 +808,10 @@ app.put('/api/club/:id', requireAdmin, async (req, res) => {
             WHERE id = $7
             `, [name || '', slogan || '', logo_url || '', primary_color || '', secondary_color || '', JSON.stringify(currentConfig), id]);
 
+        await pool.query('COMMIT');
         res.json({ success: true });
     } catch (e) {
+        await pool.query('ROLLBACK');
         console.error("Error update club:", e);
         res.status(500).json({ error: e.message });
     }

@@ -729,7 +729,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
         const configBlob = {
-            attendance,
+            // NOTE: attendance is NOT included here — it is managed
+            // exclusively via the dedicated /attendance endpoint
             photocallData,
             rivalsData,
             calendarData,
@@ -2497,9 +2498,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- Attendance ---
     // Dedicated function to save attendance (uses endpoint without admin auth)
+    // --- Attendance Save with 4s Cooldown ---
+    let _attendanceCooldown = false;
+    let _attendanceHasUnsaved = false;
+
     window.saveAttendanceData = async function () {
         if (!window.currentClubId) {
             console.warn("No club ID, cannot save attendance");
+            return;
+        }
+
+        // 4-second cooldown to prevent concurrent saves
+        if (_attendanceCooldown) {
+            window.showToast('⏳ Espera unos segundos antes de guardar de nuevo...', 'warning');
             return;
         }
 
@@ -2517,10 +2528,53 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         console.log("✅ Asistencia guardada correctamente");
+        _attendanceHasUnsaved = false;
+        _updateUnsavedIndicator();
+
+        // Activate 4-second cooldown
+        _attendanceCooldown = true;
+        const allConfirmBtns = document.querySelectorAll('.confirm-weekly-btn, #saveAttendanceBtn');
+        allConfirmBtns.forEach(btn => {
+            btn.disabled = true;
+            btn._origHTML = btn._origHTML || btn.innerHTML;
+            btn.innerHTML = '<i class="ph-bold ph-hourglass"></i> Espera 4s...';
+            btn.style.opacity = '0.5';
+        });
+
+        setTimeout(() => {
+            _attendanceCooldown = false;
+            allConfirmBtns.forEach(btn => {
+                btn.disabled = false;
+                if (btn._origHTML) btn.innerHTML = btn._origHTML;
+                btn.style.opacity = '1';
+            });
+        }, 4000);
+
         return true;
     }
 
-    window.toggleAttendance = async function (name, day) {
+    // Show/hide "unsaved changes" indicator
+    function _updateUnsavedIndicator() {
+        let badge = document.getElementById('attendanceUnsavedBadge');
+        if (!badge) {
+            badge = document.createElement('div');
+            badge.id = 'attendanceUnsavedBadge';
+            badge.style.cssText = 'text-align:center; padding:8px 16px; margin:8px 0; border-radius:10px; font-size:0.85rem; font-weight:600; transition: all 0.3s;';
+            const section = document.querySelector('.attendance-section .glass-panel');
+            if (section) section.parentElement.insertBefore(badge, section);
+        }
+        if (_attendanceHasUnsaved) {
+            badge.textContent = '⚠️ Tienes cambios sin guardar — pulsa "Confirmar Asistencia"';
+            badge.style.background = 'rgba(255, 174, 0, 0.15)';
+            badge.style.border = '1px solid rgba(255, 174, 0, 0.4)';
+            badge.style.color = '#ffae00';
+            badge.style.display = 'block';
+        } else {
+            badge.style.display = 'none';
+        }
+    }
+
+    window.toggleAttendance = function (name, day) {
         const isAdmin = window.isAdminCheck();
 
         // Check if user can modify this attendance
@@ -2531,9 +2585,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!attendance[currentTeam][name]) attendance[currentTeam][name] = {};
 
         const curr = attendance[currentTeam][name][day];
-
-        // Store old value for history logging
-        const oldValue = curr;
 
         // Cycle: undefined -> true -> false -> 'maybe' -> delete (removes property)
         let newVal;
@@ -2550,39 +2601,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             attendance[currentTeam][name][day] = newVal;
         }
 
-        // Update UI immediately (optimistic update)
-        renderAttendance();
+        // Mark as unsaved (local only — no server call)
+        _attendanceHasUnsaved = true;
+        _updateUnsavedIndicator();
 
-        // Save attendance using dedicated endpoint (no admin required)
-        try {
-            await window.saveAttendanceData();
-            // Log attendance change to history (fire-and-forget)
-            const logValueLabel = (v) => v === true ? '✔ Presente' : v === false ? '✖ Ausente' : v === 'maybe' ? '➖ Dudoso' : '⊘ Vacío';
-            try {
-                fetch(`/api/club/${window.currentClubId}/attendance-history`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        player: name,
-                        team: currentTeam,
-                        day,
-                        oldValue: logValueLabel(oldValue),
-                        newValue: logValueLabel(newVal !== undefined ? newVal : null),
-                        timestamp: new Date().toISOString()
-                    })
-                });
-            } catch (logErr) { console.warn('History log failed:', logErr); }
-        } catch (e) {
-            console.error('Error saving attendance, retrying...', e);
-            // Retry once after a short delay
-            setTimeout(async () => {
-                try {
-                    await window.saveAttendanceData();
-                } catch (e2) {
-                    console.error('Retry failed:', e2);
-                }
-            }, 1000);
-        }
+        // Update UI immediately
+        renderAttendance();
     };
 
     function renderStats() {
