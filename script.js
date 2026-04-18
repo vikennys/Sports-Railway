@@ -2766,6 +2766,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (incomplete) return alert('⚠️ Por favor completa tu asistencia de Domingo a Jueves (✔/✖/➖) antes de confirmar.');
                 try {
                     await window.saveAttendanceData();
+
+                    // Log attendance changes to history
+                    const logValueLabel = (v) => v === true ? '✔ Presente' : v === false ? '✖ Ausente' : v === 'maybe' ? '➖ Dudoso' : '⊘ Vacío';
+                    for (const day of days) {
+                        const val = userAtt[day];
+                        try {
+                            fetch(`/api/club/${window.currentClubId}/attendance-history`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    player: currentUser,
+                                    team: currentTeam,
+                                    day,
+                                    oldValue: '⊘ Vacío',
+                                    newValue: logValueLabel(val),
+                                    timestamp: new Date().toISOString()
+                                })
+                            });
+                        } catch (logErr) { console.warn('History log failed:', logErr); }
+                    }
+
                     alert('✅ Asistencia confirmada y guardada correctamente.');
                 } catch (err) {
                     console.error(err);
