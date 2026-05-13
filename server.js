@@ -593,9 +593,10 @@ app.patch('/api/club/:id/attendance', async (req, res) => {
         return res.status(400).json({ error: 'Missing required fields' });
     }
 
+    const client = await pool.connect();
     try {
-        await pool.query('BEGIN');
-        const result = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
+        await client.query('BEGIN');
+        const result = await client.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
         let config = result.rows[0]?.config || {};
         
         if (!config.attendance) config.attendance = {};
@@ -609,8 +610,8 @@ app.patch('/api/club/:id/attendance', async (req, res) => {
         const now = Date.now();
         config.lastUpdates['attendance'] = now;
 
-        await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
-        await pool.query('COMMIT');
+        await client.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
+        await client.query('COMMIT');
 
         // Update in-memory cache
         let cached = syncCache.get(id) || {};
@@ -619,8 +620,10 @@ app.patch('/api/club/:id/attendance', async (req, res) => {
 
         res.json({ success: true });
     } catch (e) {
-        try { await pool.query('ROLLBACK'); } catch(err) {}
+        try { await client.query('ROLLBACK'); } catch(err) {}
         res.status(500).json({ error: e.message });
+    } finally {
+        client.release();
     }
 });
 
@@ -629,9 +632,10 @@ app.post('/api/club/:id/attendance/reset', requireAdmin, async (req, res) => {
     const { id } = req.params;
     const { team } = req.body;
 
+    const client = await pool.connect();
     try {
-        await pool.query('BEGIN');
-        const result = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
+        await client.query('BEGIN');
+        const result = await client.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
         let config = result.rows[0]?.config || {};
         
         if (config.attendance && config.attendance[team]) {
@@ -646,8 +650,8 @@ app.post('/api/club/:id/attendance/reset', requireAdmin, async (req, res) => {
         const now = Date.now();
         config.lastUpdates['attendance'] = now;
 
-        await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
-        await pool.query('COMMIT');
+        await client.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
+        await client.query('COMMIT');
 
         // Update in-memory cache
         let cached = syncCache.get(id) || {};
@@ -656,8 +660,10 @@ app.post('/api/club/:id/attendance/reset', requireAdmin, async (req, res) => {
 
         res.json({ success: true });
     } catch (e) {
-        try { await pool.query('ROLLBACK'); } catch(err) {}
+        try { await client.query('ROLLBACK'); } catch(err) {}
         res.status(500).json({ error: e.message });
+    } finally {
+        client.release();
     }
 });
 
@@ -665,9 +671,10 @@ app.post('/api/club/:id/attendance/reset', requireAdmin, async (req, res) => {
 app.put('/api/club/:id/attendance', async (req, res) => {
     const { id } = req.params;
     const { attendance } = req.body;
+    const client = await pool.connect();
     try {
-        await pool.query('BEGIN');
-        const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
+        await client.query('BEGIN');
+        const currentClub = await client.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
         let currentConfig = currentClub.rows[0]?.config || {};
         if (!currentConfig.attendance) currentConfig.attendance = {};
         for (const team in attendance) {
@@ -682,8 +689,8 @@ app.put('/api/club/:id/attendance', async (req, res) => {
         const now = Date.now();
         currentConfig.lastUpdates['attendance'] = now;
 
-        await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(currentConfig), id]);
-        await pool.query('COMMIT');
+        await client.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(currentConfig), id]);
+        await client.query('COMMIT');
 
         // Update in-memory cache
         let cached = syncCache.get(id) || {};
@@ -692,8 +699,10 @@ app.put('/api/club/:id/attendance', async (req, res) => {
 
         res.json({ success: true });
     } catch (e) {
-        try { await pool.query('ROLLBACK'); } catch(err) {}
+        try { await client.query('ROLLBACK'); } catch(err) {}
         res.status(500).json({ error: e.message });
+    } finally {
+        client.release();
     }
 });
 
