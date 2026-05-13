@@ -2967,6 +2967,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!attendance[currentTeam]) attendance[currentTeam] = {};
         if (!attendance[currentTeam][name]) attendance[currentTeam][name] = {};
         
+// 1. Calculate New Value
         const oldVal = attendance[currentTeam][name][day];
         let newVal;
         if (oldVal === undefined || oldVal === null) newVal = true;
@@ -2974,12 +2975,42 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (oldVal === false) newVal = 'maybe';
         else newVal = null;
 
-//Visual Feedback (Optimistic)
+// 2. Optimistic Update (Immediate UI)
+        attendance[currentTeam][name][day] = newVal;
+        
         const cell = document.getElementById(`att_${name}_${day}`);
         if (cell) {
-            cell.classList.add('loading');
+            // Update icon and colors immediately
+            let iconClass = 'ph-circle';
+            let iconColor = 'rgba(255,255,255,0.1)';
+            let cellBg = 'rgba(255,255,255,0.03)';
+            let cellBorder = 'rgba(255,255,255,0.06)';
+
+            if (newVal === true) {
+                iconClass = 'ph-check-circle';
+                iconColor = '#00ff88';
+                cellBg = 'rgba(0, 255, 136, 0.1)';
+                cellBorder = 'rgba(0, 255, 136, 0.4)';
+            } else if (newVal === false) {
+                iconClass = 'ph-x-circle';
+                iconColor = '#ff6b6b';
+                cellBg = 'rgba(255, 107, 107, 0.1)';
+                cellBorder = 'rgba(255, 107, 107, 0.4)';
+            } else if (newVal === 'maybe') {
+                iconClass = 'ph-question';
+                iconColor = '#ffd700';
+                cellBg = 'rgba(255, 215, 0, 0.1)';
+                cellBorder = 'rgba(255, 215, 0, 0.4)';
+            }
+
             const icon = cell.querySelector('i');
-            if (icon) icon.className = 'ph-bold ph-spinner-gap spin';
+            if (icon) icon.className = `ph-bold ${iconClass}`;
+            if (icon) icon.style.color = iconColor;
+            cell.style.background = cellBg;
+            cell.style.borderColor = cellBorder;
+            
+            // Subtle syncing indicator (instead of heavy spinner)
+            cell.style.opacity = '0.7';
         }
 
         try {
@@ -2995,27 +3026,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
 
             if (!res.ok) throw new Error('Error al guardar');
-
-//Update local state
-            attendance[currentTeam][name][day] = newVal;
             
-//Log History (Lazy/Background)
-            const logLabels = { true: '✔ Presente', false: '✖ Ausente', maybe: '➖ Dudoso', null: '⊘ Vacío' };
-            fetch(`/api/club/${window.currentClubId}/attendance-history`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    player: name, team: currentTeam, day,
-                    oldValue: logLabels[oldVal] || '⊘ Vacío',
-                    newValue: logLabels[newVal] || '⊘ Vacío'
-                })
-            }).catch(() => {});
+            // Clear syncing indicator
+            if (cell) cell.style.opacity = '1';
 
         } catch (e) {
-            window.showToast('Error al guardar cambio', 'error');
+            // Revert state on error
+            attendance[currentTeam][name][day] = oldVal;
+            if (window.renderAttendance) window.renderAttendance(); 
+            window.showToast('Error de conexión. Reintentando...', 'error');
             console.error(e);
-        } finally {
-            renderAttendance();
         }
     };
 
@@ -3059,10 +3079,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 //--- RESET ALL BUTTON ---
     if (saveAttendanceBtn) {
         saveAttendanceBtn.onclick = async () => {
+            const originalContent = saveAttendanceBtn.innerHTML;
             try {
+                saveAttendanceBtn.disabled = true;
+                saveAttendanceBtn.innerHTML = '<i class="ph ph-spinner-gap spin"></i> Guardando...';
+                
                 await window.saveAttendanceData();
-                window.showToast('Cambios guardados con éxito', 'success');
+                
+                saveAttendanceBtn.innerHTML = '<i class="ph ph-check"></i> ¡Guardado!';
+                saveAttendanceBtn.style.background = '#00ff88';
+                saveAttendanceBtn.style.color = '#000';
+                
+                setTimeout(() => {
+                    saveAttendanceBtn.disabled = false;
+                    saveAttendanceBtn.innerHTML = originalContent;
+                    saveAttendanceBtn.style.background = '';
+                    saveAttendanceBtn.style.color = '';
+                }, 2000);
             } catch (e) {
+                saveAttendanceBtn.disabled = false;
+                saveAttendanceBtn.innerHTML = originalContent;
                 window.showToast('Error al guardar cambios', 'error');
                 console.error(e);
             }
