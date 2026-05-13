@@ -522,6 +522,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                     renderApp();
                 });
+
+                // Suscribirse a cambios en Asistencia
+                SyncEngine.subscribe('attendance', (newAttendance) => {
+                    attendance = newAttendance;
+                    renderAttendance();
+                });
             }
 
             updateLoadingStatus('¡Listo!');
@@ -2744,453 +2750,333 @@ document.addEventListener('DOMContentLoaded', async () => {
     function renderAttendance() {
         if (!attendanceList) return;
         attendanceList.innerHTML = '';
+        
+        // 0. Core Data
         const squad = savedSquadData[currentTeam] || [];
-        const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
         const isAdmin = window.isAdminCheck();
+        const isMobile = window.innerWidth < 768;
+        
+        const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+        const dayLabels = isMobile 
+            ? { dom: 'D', lun: 'L', mar: 'M', mie: 'X', jue: 'J' }
+            : { dom: 'DOM', lun: 'LUN', mar: 'MAR', mie: 'MIE', jue: 'JUE' };
 
-        // Button Visibility Logic and Click Handler for "Confirmar Asistencia" button
-        const btns = document.querySelectorAll('.confirm-weekly-btn');
-        btns.forEach(btn => {
-            if (currentUser && !isAdmin) {
-                btn.classList.remove('hidden');
-            } else {
-                btn.classList.add('hidden');
-            }
+        // 1. Create Premium Grid Container
+        const container = document.createElement('div');
+        container.className = 'attendance-premium-grid';
+        container.style.cssText = `
+            display: grid !important;
+            gap: ${isMobile ? '6px' : '12px'};
+            margin-top: 15px;
+            width: 100%;
+            min-width: ${isMobile ? 'auto' : '800px'};
+            padding: ${isMobile ? '5px' : '10px'};
+        `;
 
-            btn.onclick = async () => {
-                if (!currentUser) return alert('Debes iniciar sesión.');
-                if (!attendance[currentTeam]) attendance[currentTeam] = {};
-                if (!attendance[currentTeam][currentUser]) attendance[currentTeam][currentUser] = {};
-                const userAtt = attendance[currentTeam][currentUser];
-                const incomplete = days.some(d => userAtt[d] === undefined || userAtt[d] === null);
-                if (incomplete) return alert('⚠️ Por favor completa tu asistencia de Domingo a Jueves (✔/✖/➖) antes de confirmar.');
-                try {
-                    await window.saveAttendanceData();
+        // 2. Render Header
+        const header = document.createElement('div');
+        header.className = 'attendance-header';
+        const gridCols = isMobile 
+            ? `1fr repeat(5, 36px) 32px` 
+            : `220px repeat(5, 1fr) 60px`;
 
-                    // Log attendance changes to history
-                    const logValueLabel = (v) => v === true ? '✔ Presente' : v === false ? '✖ Ausente' : v === 'maybe' ? '➖ Dudoso' : '⊘ Vacío';
-                    for (const day of days) {
-                        const val = userAtt[day];
-                        try {
-                            fetch(`/api/club/${window.currentClubId}/attendance-history`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    player: currentUser,
-                                    team: currentTeam,
-                                    day,
-                                    oldValue: '⊘ Vacío',
-                                    newValue: logValueLabel(val),
-                                    timestamp: new Date().toISOString()
-                                })
-                            });
-                        } catch (logErr) { console.warn('History log failed:', logErr); }
-                    }
-
-                    alert('✅ Asistencia confirmada y guardada correctamente.');
-                } catch (err) {
-                    console.error(err);
-                    alert('Error al guardar asistencia.');
-                }
-            };
+        header.style.cssText = `
+            display: grid !important;
+            grid-template-columns: ${gridCols};
+            align-items: center;
+            padding: ${isMobile ? '10px 5px' : '10px 20px'};
+            font-weight: 800;
+            font-family: "Outfit", sans-serif;
+            text-transform: uppercase;
+            font-size: ${isMobile ? '0.65rem' : '0.75rem'};
+            letter-spacing: ${isMobile ? '1px' : '2px'};
+            color: var(--primary-accent);
+            opacity: 0.9;
+        `;
+        
+        header.innerHTML = `<div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">JUGADOR</div>`;
+        days.forEach(d => {
+            header.innerHTML += `<div style="text-align: center;">${dayLabels[d]}</div>`;
         });
+        header.innerHTML += `<div></div>`; 
+        container.appendChild(header);
 
-        // Filter squad: admins see all, users only see themselves
-        const visibleSquad = isAdmin
-            ? squad
-            : squad.filter(p => p.name === currentUser);
+        // 3. Filter squad: admins see all, users only see themselves
+        const visibleSquad = isAdmin ? squad : squad.filter(p => p.name === currentUser);
 
-        // Show message if user is not in squad
         if (!isAdmin && visibleSquad.length === 0 && currentUser) {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td colspan="${isAdmin ? 7 : 6}" style="text-align: center; color: var(--text-muted); padding: 20px;">
-                No estás en la plantilla de este equipo
-            </td>`;
-            attendanceList.appendChild(tr);
+            container.innerHTML = `<div class="glass-panel" style="padding: 40px 20px; text-align: center; color: var(--text-muted); border: 1px dashed rgba(255,255,255,0.1); border-radius: 20px;">
+                <i class="ph ph-user-minus" style="font-size: 40px; display: block; margin-bottom: 15px; opacity: 0.3;"></i>
+                <p style="font-size: 1rem; font-weight: 600;">No estás en la plantilla</p>
+            </div>`;
+            attendanceList.appendChild(container);
             return;
         }
 
         visibleSquad.forEach(p => {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td><strong>${p.name}</strong></td>`;
+            const row = document.createElement('div');
+            row.className = 'attendance-row';
+            row.style.cssText = `
+                display: grid !important;
+                grid-template-columns: ${gridCols};
+                align-items: center;
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid rgba(255, 255, 255, 0.06);
+                padding: ${isMobile ? '8px 5px' : '12px 20px'};
+                border-radius: ${isMobile ? '12px' : '16px'};
+                transition: all 0.3s cubic-bezier(0.165, 0.84, 0.44, 1);
+                margin-bottom: 4px;
+            `;
+            
+            // Hover effect via JS
+            row.onmouseenter = () => {
+                if (!isMobile) {
+                    row.style.background = 'rgba(255, 255, 255, 0.07)';
+                    row.style.borderColor = 'rgba(204, 255, 0, 0.3)';
+                    row.style.transform = 'translateX(6px)';
+                    row.style.boxShadow = '0 10px 30px rgba(0,0,0,0.4)';
+                }
+            };
+            row.onmouseleave = () => {
+                row.style.background = 'rgba(255, 255, 255, 0.03)';
+                row.style.borderColor = 'rgba(255, 255, 255, 0.06)';
+                row.style.transform = 'translateX(0)';
+                row.style.boxShadow = 'none';
+            };
+
+            // Player Info
+            const playerInfo = document.createElement('div');
+            playerInfo.style.cssText = `display: flex; flex-direction: column; gap: 1px; overflow: hidden;`;
+            playerInfo.innerHTML = `
+                <strong style="font-size: ${isMobile ? '0.85rem' : '1.05rem'}; color: #fff; font-family: 'Outfit'; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${p.name}</strong>
+                ${isMobile ? '' : `<span style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600;">${translatePosition(p.pos)}</span>`}
+            `;
+            row.appendChild(playerInfo);
+
+            // Day Cells
             days.forEach(d => {
                 const val = (attendance[currentTeam]?.[p.name]?.[d]);
+                const cell = document.createElement('div');
+                cell.className = `att-cell active-${val}`;
+                cell.id = `att_${p.name}_${d}`;
+                
+                // Base cell style
+                let cellBg = 'rgba(255,255,255,0.03)';
+                let cellBorder = 'rgba(255,255,255,0.06)';
+                let iconColor = 'rgba(255,255,255,0.1)';
+                let glow = 'none';
+
                 let icon;
-                if (val === true) icon = 'ph-check-circle text-green';
-                else if (val === false) icon = 'ph-x-circle text-red';
-                else if (val === 'maybe') icon = 'ph-question text-yellow';
-                else icon = 'ph-circle';
-                const td = document.createElement('td');
-                td.innerHTML = `<i class="ph-bold ${icon}"></i>`;
-                td.onclick = () => window.toggleAttendance(p.name, d);
-                td.style.cursor = 'pointer';
-                tr.appendChild(td);
+                if (val === true) {
+                    icon = 'ph-check-circle';
+                    cellBg = 'rgba(0, 255, 136, 0.1)';
+                    cellBorder = 'rgba(0, 255, 136, 0.4)';
+                    iconColor = '#00ff88';
+                    glow = isMobile ? 'none' : '0 0 15px rgba(0, 255, 136, 0.3)';
+                } else if (val === false) {
+                    icon = 'ph-x-circle';
+                    cellBg = 'rgba(255, 107, 107, 0.1)';
+                    cellBorder = 'rgba(255, 107, 107, 0.4)';
+                    iconColor = '#ff6b6b';
+                    glow = isMobile ? 'none' : '0 0 15px rgba(255, 107, 107, 0.3)';
+                } else if (val === 'maybe') {
+                    icon = 'ph-question';
+                    cellBg = 'rgba(255, 215, 0, 0.1)';
+                    cellBorder = 'rgba(255, 215, 0, 0.4)';
+                    iconColor = '#ffd700';
+                    glow = isMobile ? 'none' : '0 0 15px rgba(255, 215, 0, 0.3)';
+                } else {
+                    icon = 'ph-circle';
+                }
+
+                const cellSize = isMobile ? '30px' : '44px';
+                cell.style.cssText = `
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    cursor: pointer;
+                    height: ${cellSize};
+                    width: ${cellSize};
+                    margin: 0 auto;
+                    border-radius: ${isMobile ? '8px' : '12px'};
+                    background: ${cellBg};
+                    border: 1px solid ${cellBorder};
+                    box-shadow: ${glow};
+                    transition: all 0.2s ease;
+                `;
+                
+                cell.innerHTML = `<i class="ph-bold ${icon}" style="font-size: ${isMobile ? '18px' : '22px'}; color: ${iconColor};"></i>`;
+                
+                cell.onclick = () => window.toggleAttendance(p.name, d);
+                
+                // Cell hover
+                if (!isMobile) {
+                    cell.onmouseenter = () => { cell.style.transform = 'scale(1.1) translateY(-2px)'; cell.style.background = 'rgba(255,255,255,0.1)'; };
+                    cell.onmouseleave = () => { cell.style.transform = 'scale(1)'; cell.style.background = cellBg; };
+                }
+
+                row.appendChild(cell);
             });
 
-            // Add reset button for admins
+            // Action Cell (Reset for Admin)
+            const actionCell = document.createElement('div');
+            actionCell.style.textAlign = 'right';
             if (isAdmin) {
-                const tdReset = document.createElement('td');
-                tdReset.innerHTML = `<button class="circle-btn reset-attendance-btn" title="Resetear asistencia" style="background: rgba(255,100,100,0.2); border: none; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center;">
-                    <i class="ph-bold ph-arrow-counter-clockwise" style="color: #ff6b6b; font-size: 14px;"></i>
+                const btnSize = isMobile ? '28px' : '36px';
+                actionCell.innerHTML = `<button class="circle-btn" title="Resetear jugador" style="opacity: 0.4; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); width: ${btnSize}; height: ${btnSize}; border-radius: 50%; color: white; cursor: pointer;">
+                    <i class="ph ph-arrow-counter-clockwise"></i>
                 </button>`;
-                tdReset.querySelector('button').onclick = (e) => {
+                actionCell.querySelector('button').onclick = (e) => {
                     e.stopPropagation();
                     window.resetPlayerAttendance(p.name);
                 };
-                tr.appendChild(tdReset);
+                if (!isMobile) {
+                    actionCell.querySelector('button').onmouseenter = (e) => { e.target.closest('button').style.opacity = '1'; e.target.closest('button').style.background = 'rgba(255,60,60,0.2)'; e.target.closest('button').style.color = '#ff6b6b'; };
+                    actionCell.querySelector('button').onmouseleave = (e) => { e.target.closest('button').style.opacity = '0.4'; e.target.closest('button').style.background = 'rgba(255,255,255,0.05)'; e.target.closest('button').style.color = 'white'; };
+                }
             }
+            row.appendChild(actionCell);
 
-            attendanceList.appendChild(tr);
+            container.appendChild(row);
         });
 
-        // Auto-render history for admins
+        attendanceList.appendChild(container);
+
+        // Update Confirm Buttons
+        const btns = document.querySelectorAll('.confirm-weekly-btn');
+        btns.forEach(btn => {
+            if (currentUser && !isAdmin) {
+                btn.classList.remove('hidden');
+                btn.onclick = () => window.showToast('✅ Asistencia confirmada.', 'success');
+            } else {
+                btn.classList.add('hidden');
+            }
+        });
+
         if (isAdmin && typeof window.renderAttendanceHistory === 'function') {
             window.renderAttendanceHistory();
         }
     }
 
-    // Function to reset a player's attendance (admin only)
+    // --- Atomic Toggle Attendance ---
+    window.toggleAttendance = async function (name, day) {
+        // Only allow editing own attendance (unless admin)
+        const isAdmin = window.isAdminCheck();
+        if (!isAdmin && name !== currentUser) return;
+
+        if (!attendance[currentTeam]) attendance[currentTeam] = {};
+        if (!attendance[currentTeam][name]) attendance[currentTeam][name] = {};
+        
+        const oldVal = attendance[currentTeam][name][day];
+        let newVal;
+        if (oldVal === undefined || oldVal === null) newVal = true;
+        else if (oldVal === true) newVal = false;
+        else if (oldVal === false) newVal = 'maybe';
+        else newVal = null;
+
+        // Visual Feedback (Optimistic)
+        const cell = document.getElementById(`att_${name}_${day}`);
+        if (cell) {
+            cell.classList.add('loading');
+            const icon = cell.querySelector('i');
+            if (icon) icon.className = 'ph-bold ph-spinner-gap spin';
+        }
+
+        try {
+            const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    team: currentTeam,
+                    player: name,
+                    day,
+                    value: newVal
+                })
+            });
+
+            if (!res.ok) throw new Error('Error al guardar');
+
+            // Update local state
+            attendance[currentTeam][name][day] = newVal;
+            
+            // Log History (Lazy/Background)
+            const logLabels = { true: '✔ Presente', false: '✖ Ausente', maybe: '➖ Dudoso', null: '⊘ Vacío' };
+            fetch(`/api/club/${window.currentClubId}/attendance-history`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    player: name, team: currentTeam, day,
+                    oldValue: logLabels[oldVal] || '⊘ Vacío',
+                    newValue: logLabels[newVal] || '⊘ Vacío'
+                })
+            }).catch(() => {});
+
+        } catch (e) {
+            window.showToast('Error al guardar cambio', 'error');
+            console.error(e);
+        } finally {
+            renderAttendance();
+        }
+    };
+
     window.resetPlayerAttendance = async function (name) {
         if (!window.isAdminCheck()) return;
+        if (!confirm(`¿Resetear la asistencia de ${name}?`)) return;
 
-        if (!confirm(`¿Resetear la asistencia de ${name}? El jugador podrá volver a marcar su asistencia.`)) return;
-
-        // Reset all days to null/undefined
-        if (!attendance[currentTeam]) attendance[currentTeam] = {};
-        attendance[currentTeam][name] = {};
-
-        // Update UI
-        renderAttendance();
-
-        // Save to server
         try {
-            await window.saveAttendanceData();
-            console.log(`✅ Asistencia de ${name} reseteada`);
+            // We use the same PATCH but with null for all days or a dedicated loop
+            // For simplicity and to match the new "Premium" feel, let's just clear locally and save
+            // Actually, let's use a cleaner approach: a loop of patches or a dedicated endpoint.
+            // Since I added a reset endpoint for TEAMS, let's just do it individually here.
+            
+            const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
+            for (const d of days) {
+                await fetch(`/api/club/${window.currentClubId}/attendance`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ team: currentTeam, player: name, day: d, value: null })
+                });
+            }
+            
+            if (attendance[currentTeam]) attendance[currentTeam][name] = {};
+            renderAttendance();
+            window.showToast('Jugador reseteado', 'success');
         } catch (e) {
-            console.error('Error resetting attendance:', e);
-            alert('Error al guardar el reset de asistencia');
+            window.showToast('Error al resetear', 'error');
         }
     };
 
-    // --- Attendance History (Admin Only) ---
-    window.renderAttendanceHistory = async function () {
-        const historySection = getEl('attendanceHistorySection');
-        const historyList = getEl('attendanceHistoryList');
-        if (!historySection || !historyList) return;
-
-        const isAdmin = window.isAdminCheck();
-        if (!isAdmin) {
-            historySection.classList.add('hidden');
-            return;
-        }
-
-        historySection.classList.remove('hidden');
-        historyList.innerHTML = '<p style="color: var(--text-muted); text-align: center;"><i class="ph ph-spinner-gap spin"></i> Cargando historial...</p>';
-
-        try {
-            const res = await fetch(`/api/club/${window.currentClubId}/attendance-history`, {
-                headers: {
-                    'x-team-slug': TEAM_SLUG || '',
-                    'x-admin-password': localStorage.getItem(`adminPass_${TEAM_SLUG}`) || ''
-                }
-            });
-            if (!res.ok) throw new Error('No autorizado');
-            const logs = await res.json();
-
-            if (!logs || logs.length === 0) {
-                historyList.innerHTML = '<p style="color: var(--text-muted); text-align: center;">Sin cambios registrados aún.</p>';
-                return;
-            }
-
-            const dayLabels = { dom: 'Domingo', lun: 'Lunes', mar: 'Martes', mie: 'Miércoles', jue: 'Jueves' };
-
-            historyList.innerHTML = logs.slice(0, 50).map(log => {
-                const date = new Date(log.timestamp);
-                const timeStr = date.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) + ' ' + date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-
-                return `<div class="attendance-log-item">
-                    <div class="log-player"><i class="ph ph-user"></i> <strong>${log.player}</strong></div>
-                    <div class="log-detail">
-                        <span class="log-day">${dayLabels[log.day] || log.day}</span>
-                        <span class="log-change">${log.oldValue} → ${log.newValue}</span>
-                    </div>
-                    <div class="log-time">${timeStr}</div>
-                </div>`;
-            }).join('');
-        } catch (e) {
-            console.error('Error loading attendance history:', e);
-            historyList.innerHTML = '<p style="color: var(--text-muted); text-align: center;">Error al cargar historial.</p>';
-        }
-    };
-
-    // --- Profile Module ---
-
-    // Global function to view a player's profile
-    // Global function to view a player's profile
-    window.viewPlayerProfile = function (name) {
-        console.log("Viewing profile for:", name);
-        if (!name) return;
-        currentProfileUser = name;
-        if (window.switchView) window.switchView('perfil'); // Use standard navigation
-    };
-
-    window.renderPerfil = function () {
-        // Target: Explicitly viewed user OR current logged in user (if not admin)
-        const targetUser = currentProfileUser || (currentUser && !currentUser.includes('admin') ? currentUser : null);
-        console.log("RenderPerfil Target:", targetUser); // Debug
-
-        if (!targetUser) {
-            console.log("No target user for profile, redirecting...");
-            if (window.switchView) window.switchView('matches');
-            return;
-        }
-
-        const profName = getEl('profName');
-        if (!profName) return;
-        profName.textContent = targetUser;
-
-        // ... (Header Title Logic) ...
-        const headerTitle = getEl('profileViewTitle');
-        if (headerTitle) {
-            headerTitle.textContent = (targetUser === currentUser) ? 'Mi Perfil de Jugador' : `Perfil de ${targetUser}`;
-        }
-
-        // Back Button Logic
-        const profileHeader = document.querySelector('#perfilView .section-header');
-        let backBtn = getEl('profileBackBtn');
-        if (!backBtn && profileHeader) {
-            backBtn = document.createElement('button');
-            backBtn.id = 'profileBackBtn';
-            backBtn.className = 'circle-btn';
-            backBtn.innerHTML = '<i class="ph-bold ph-arrow-left"></i>';
-            backBtn.style.cssText = 'margin-right:15px; background:rgba(255,255,255,0.1); border:none; width:40px; height:40px; border-radius:50%; color:white; cursor:pointer; display:flex; align-items:center; justify-content:center;';
-            backBtn.onclick = () => window.switchView('plantilla'); // Explicit return to squad
-            profileHeader.prepend(backBtn);
-        }
-        if (backBtn) {
-            backBtn.style.display = (targetUser === currentUser) ? 'none' : 'flex';
-        }
-
-        // --- Photo and Customization Logic (Merged) ---
-        const profile = userProfiles[targetUser] || {};
-        const photoContainer = getEl('profPhotoDisplay');
-        const editPhotoBtn = document.querySelector('label[for="profPhotoInput"]');
-        const sidePanels = getEl('profSidePanels');
-        const securityPanel = getEl('profSecurityPanel');
-
-        const isOwn = (targetUser === currentUser);
-
-        if (photoContainer) {
-            if (profile.photo) {
-                photoContainer.innerHTML = `<img src="${profile.photo}" style="width:100%; height:100%; border-radius:22px; object-fit:cover;">`;
-
-                // Add Delete Button if viewing own profile
-                if (isOwn && !getEl('profDeletePhotoBtn') && editPhotoBtn && editPhotoBtn.parentNode) {
-                    const delBtn = document.createElement('button');
-                    delBtn.id = 'profDeletePhotoBtn';
-                    delBtn.className = 'prof-delete-btn';
-                    delBtn.innerHTML = '<i class="ph-bold ph-trash"></i>';
-                    delBtn.onclick = async (e) => {
-                        e.preventDefault();
-                        if (confirm('¿Eliminar foto de perfil?')) {
-                            delete userProfiles[currentUser].photo;
-                            await saveData();
-                            renderPerfil();
-                        }
-                    };
-                    editPhotoBtn.parentNode.appendChild(delBtn);
-                }
-            } else {
-                photoContainer.innerHTML = `<i class="ph ph-user"></i>`;
-                const dBtn = getEl('profDeletePhotoBtn');
-                if (dBtn) dBtn.remove();
-            }
-        }
-
-        if (editPhotoBtn) editPhotoBtn.classList.toggle('hidden', !isOwn);
-        if (sidePanels) sidePanels.classList.toggle('hidden', !isOwn);
-        if (securityPanel) securityPanel.classList.toggle('hidden', !isOwn);
-
-        if (profile.color) {
-            window.updateProfileColor(profile.color, false);
-        }
-
-        // Find player in squad
-        const squad = (savedSquadData['main'] || []).concat(savedSquadData['CDSports'] || []);
-        const player = squad.find(p => p.name === targetUser);
-
-        if (player) {
-            getEl('profPos').textContent = player.pos || 'ST';
-            getEl('profNum').textContent = '#' + (player.number || '00');
-        } else {
-            getEl('profPos').textContent = '-';
-            getEl('profNum').textContent = '#--';
-        }
-
-        // Stats: Combine match-level stats + manual adjustments from Stats tab
-        const totals = window.calculatePlayerTotalStats(targetUser);
-
-        getEl('profGoles').textContent = totals.g;
-        getEl('profAsists').textContent = totals.a;
-        getEl('profCS').textContent = totals.cs;
-        if (getEl('profPJ')) getEl('profPJ').textContent = totals.pj;
-
-        // Visual Updates (with error safety)
-        setTimeout(() => {
-            try {
-                const updateCircle = (id, val, max = 10) => {
-                    const circle = getEl(id);
-                    if (circle) {
-                        const percent = Math.min(100, (val / max) * 100);
-                        circle.setAttribute('stroke-dasharray', `${percent}, 100`);
-                    }
-                };
-
-                updateCircle('profGolesCircle', totals.g, 20);
-                updateCircle('profAsistsCircle', totals.a, 15);
-                updateCircle('profCSCircle', totals.cs, 10);
-
-                const performance = Math.min(100, ((totals.g * 2 + totals.a * 1.5 + totals.cs * 3) / 50) * 100);
-
-                if (typeof perfBar !== 'undefined' && perfBar) perfBar.style.width = performance + '%';
-                if (getEl('perfVal')) getEl('perfVal').textContent = Math.round(performance) + '%';
-            } catch (e) { console.error("Error updating profile visuals:", e); }
-        }, 100);
-
-        // --- Add Link to Album (Robust) ---
-        try {
-            let infoPanel = document.querySelector('.player-main-info');
-            if (infoPanel) {
-                let albumBtn = getEl('profileAlbumBtn');
-                if (!albumBtn) {
-                    albumBtn = document.createElement('button');
-                    albumBtn.id = 'profileAlbumBtn';
-                    albumBtn.className = 'action-btn';
-                    albumBtn.style.cssText = `
-                        background: linear-gradient(135deg, #ffd700, #ffaa00);
-                        color: #000;
-                        font-weight: 800;
-                        text-transform: uppercase;
-                        padding: 8px 16px;
-                        border-radius: 8px;
-                        cursor: pointer;
-                        border: none;
-                        display: inline-flex;
-                        align-items: center;
-                        gap: 8px;
-                        margin-top: 10px;
-                        box-shadow: 0 4px 15px rgba(255, 215, 0, 0.4);
-                    `;
-                    albumBtn.innerHTML = '<i class="ph-fill ph-package"></i> VER ÁLBUM';
-                    infoPanel.appendChild(albumBtn);
-                }
-                // Always ensure it's pointing to the correct user
-                albumBtn.onclick = () => {
-                    // Initialize album for target user
-                    if (window.initAlbum) window.initAlbum(targetUser);
-
-                    // Navigate to album view by clicking the nav button
-                    const albumNavBtn = document.querySelector('.sub-nav-btn[data-view="album"]');
-                    if (albumNavBtn) {
-                        albumNavBtn.click();
-                    } else {
-                        // Fallback: manually switch views
-                        document.querySelectorAll('.view-container').forEach(v => v.classList.add('hidden'));
-                        const albumView = document.getElementById('albumView');
-                        if (albumView) albumView.classList.remove('hidden');
-                    }
-                };
-            }
-        } catch (e) { console.error("Error adding album button:", e); }
-
-        // --- Season Number Selector ---
-        const seasonInput = getEl('profSeasonNumber');
-        const seasonSaveBtn = getEl('saveSeasonNumberBtn');
-        const seasonStatus = getEl('seasonNumberStatus');
-
-        if (seasonInput && isOwn) {
-            // Load existing value
-            const currentSeasonNum = (userProfiles[targetUser] || {}).seasonNumber;
-            if (currentSeasonNum) {
-                seasonInput.value = currentSeasonNum;
-                if (seasonStatus) seasonStatus.textContent = `Número guardado: #${currentSeasonNum}`;
-            } else {
-                seasonInput.value = '';
-                if (seasonStatus) seasonStatus.textContent = '';
-            }
-        }
-
-        if (seasonSaveBtn) {
-            seasonSaveBtn.onclick = async () => {
-                const num = parseInt(seasonInput?.value);
-                if (!num || num < 1 || num > 99) {
-                    window.showToast('Introduce un número entre 1 y 99', 'error');
-                    return;
-                }
-                
-                try {
-                    const res = await fetch(`/api/club/${window.currentClubId}/number-request`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ player: targetUser, number: num })
-                    });
-                    
-                    if (res.ok) {
-                        if (seasonStatus) seasonStatus.textContent = `⏳ Solicitud enviada: #${num}. Pendiente de aprobación.`;
-                        window.showToast(`Solicitud de número #${num} enviada a los administradores`, 'success');
-                    } else {
-                        window.showToast('Error al enviar la solicitud', 'error');
-                    }
-                } catch (e) {
-                    window.showToast('Error de conexión', 'error');
-                }
-            };
-        }
-    };
-
-    window.renderAttendance = renderAttendance;
-
-    function renderTraining() {
-        if (!getEl('trainingCountList')) return;
-        const list = getEl('trainingCountList');
-        list.innerHTML = '';
-        const squad = savedSquadData[currentTeam] || [];
-
-        squad.forEach(p => {
-            const att = attendance[currentTeam]?.[p.name] || {};
-            const count = Object.values(att).filter(v => v === true).length;
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td><strong>${p.name}</strong></td><td><span class="att-count-badge">${count}</span> Sesiones</td><td class="admin-only hidden"></td>`;
-            list.appendChild(tr);
+    // --- Bulk Save (Used by the global Save button) ---
+    window.saveAttendanceData = async function () {
+        // This is now mostly redundant but kept for compatibility
+        const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ attendance })
         });
-        updateAuthUI();
-    }
-    window.renderTraining = renderTraining;
-
-    if (saveAttendanceBtn) saveAttendanceBtn.onclick = async () => {
-        try {
-            await window.saveAttendanceData();
-            window.showToast('Asistencia guardada correctamente', 'success');
-        } catch (e) {
-            window.showToast('Error al guardar asistencia', 'error');
-            console.error('Attendance save error:', e.message);
-        }
+        if (!res.ok) throw new Error('Error saving bulk attendance');
     };
+
+    // --- RESET ALL BUTTON ---
     if (resetAttendanceBtn) resetAttendanceBtn.onclick = async () => {
-        if (confirm('⚠️ ATENCIÓN: ¿Reiniciar TODA la asistencia semanal del equipo?\n\nEsta acción borrará las respuestas de TODOS los jugadores.\nNo se puede deshacer.')) {
+        if (!confirm('⚠️ ¿Reiniciar TODA la asistencia semanal?')) return;
+        
+        try {
+            const res = await fetch(`/api/club/${window.currentClubId}/attendance/reset`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ team: currentTeam })
+            });
+            if (!res.ok) throw new Error('Error');
+            
+            // Clear locally
             if (attendance[currentTeam]) {
-                for (const player in attendance[currentTeam]) {
-                    attendance[currentTeam][player] = {};
-                }
+                for (const p in attendance[currentTeam]) attendance[currentTeam][p] = {};
             }
-            try {
-                await window.saveAttendanceData();
-                renderAttendance();
-                window.showToast('Asistencia reiniciada', 'success');
-            } catch (e) {
-                window.showToast('Error al reiniciar asistencia', 'error');
-                console.error('Attendance reset error:', e.message);
-            }
+            renderAttendance();
+            window.showToast('Asistencia reiniciada correctamente', 'success');
+        } catch (e) {
+            window.showToast('Error al reiniciar', 'error');
         }
     };
 

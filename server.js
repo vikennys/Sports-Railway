@@ -568,23 +568,90 @@ app.delete('/api/admin/users/:userId', requireSuperAdmin, async (req, res) => {
     }
 });
 
-// Update Attendance (No Admin Required - Players can update their own attendance)
-// Uses DEEP MERGE to prevent race conditions when multiple players save simultaneously
-app.put('/api/club/:id/attendance', async (req, res) => {
-    const { id } = req.params;
-    const { attendance } = req.body;
+// --- ATTENDANCE SYSTEM 2.0 ---
 
-    if (attendance === undefined) {
-        return res.status(400).json({ error: 'Attendance data required' });
+// GET /api/club/:id/attendance - Get only attendance data (for SyncEngine)
+app.get('/api/club/:id/attendance', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1', [req.params.id]);
+        const config = result.rows[0]?.config || {};
+        res.json(config.attendance || {});
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// PATCH /api/club/:id/attendance - Atomic update for ONE player/day (Prevents race conditions)
+app.patch('/api/club/:id/attendance', async (req, res) => {
+    const { id } = req.params;
+    const { team, player, day, value } = req.body;
+
+    if (!team || !player || !day) {
+        return res.status(400).json({ error: 'Missing required fields' });
     }
 
     try {
         await pool.query('BEGIN');
-        // Use a transaction-like approach: read-merge-write atomically via jsonb_set
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
+        let config = result.rows[0]?.config || {};
+        
+        if (!config.attendance) config.attendance = {};
+        if (!config.attendance[team]) config.attendance[team] = {};
+        if (!config.attendance[team][player]) config.attendance[team][player] = {};
+        
+        config.attendance[team][player][day] = value;
+
+        await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
+        await pool.query('COMMIT');
+
+        // Notify SyncEngine
+        await updateSyncTimestamp(id, 'attendance');
+
+        res.json({ success: true });
+    } catch (e) {
+        await pool.query('ROLLBACK');
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// POST /api/club/:id/attendance/reset - Reset ALL attendance for a team (Admin only)
+app.post('/api/club/:id/attendance/reset', requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    const { team } = req.body;
+
+    try {
+        await pool.query('BEGIN');
+        const result = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
+        let config = result.rows[0]?.config || {};
+        
+        if (config.attendance && config.attendance[team]) {
+            // Clear all players for this team
+            for (const player in config.attendance[team]) {
+                config.attendance[team][player] = {};
+            }
+        }
+
+        await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
+        await pool.query('COMMIT');
+
+        // Notify SyncEngine
+        await updateSyncTimestamp(id, 'attendance');
+
+        res.json({ success: true });
+    } catch (e) {
+        await pool.query('ROLLBACK');
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Legacy PUT endpoint (updated to support sync)
+app.put('/api/club/:id/attendance', async (req, res) => {
+    const { id } = req.params;
+    const { attendance } = req.body;
+    try {
+        await pool.query('BEGIN');
         const currentClub = await pool.query('SELECT config FROM clubs WHERE id = $1 FOR UPDATE', [id]);
         let currentConfig = currentClub.rows[0]?.config || {};
-
-        // DEEP MERGE: Merge incoming attendance into existing, preserving other players' data
         if (!currentConfig.attendance) currentConfig.attendance = {};
         for (const team in attendance) {
             if (!currentConfig.attendance[team]) currentConfig.attendance[team] = {};
@@ -592,18 +659,12 @@ app.put('/api/club/:id/attendance', async (req, res) => {
                 currentConfig.attendance[team][player] = attendance[team][player];
             }
         }
-
-        await pool.query(`
-            UPDATE clubs 
-            SET config = $1::jsonb
-            WHERE id = $2
-        `, [JSON.stringify(currentConfig), id]);
-
+        await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(currentConfig), id]);
         await pool.query('COMMIT');
+        await updateSyncTimestamp(id, 'attendance');
         res.json({ success: true });
     } catch (e) {
         await pool.query('ROLLBACK');
-        console.error('Attendance save error:', e.message);
         res.status(500).json({ error: e.message });
     }
 });
