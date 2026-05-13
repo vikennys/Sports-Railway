@@ -1679,6 +1679,7 @@ input:focus {
 /* Hide specific buttons when viewing attendance */
 body.viewing-attendance #signupBtn,
 body.viewing-attendance #adminNotifBtn,
-body.viewing-attendance #addMatchBtn {
+body.viewing-attendance #addMatchBtn,
+body.viewing-attendance #userProfile {
     display: none !important;
 }
