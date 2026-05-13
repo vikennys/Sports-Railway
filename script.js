@@ -2959,6 +2959,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
 //--- Atomic Toggle Attendance ---
+    let attendanceUpdatesQueue = [];
+    let attendanceDebounceTimer = null;
+
     window.toggleAttendance = async function (name, day) {
 //Only allow editing own attendance (unless admin)
         const isAdmin = window.isAdminCheck();
@@ -3013,33 +3016,48 @@ document.addEventListener('DOMContentLoaded', async () => {
             cell.style.opacity = '0.7';
         }
 
-        try {
-            const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    team: currentTeam,
-                    player: name,
-                    day,
-                    value: newVal
-                })
-            });
-
-            if (!res.ok) {
-                const errText = await res.text();
-                throw new Error(errText || res.status);
-            }
+        // Add to queue for debouncing
+        attendanceUpdatesQueue.push({ player: name, day, value: newVal, oldVal });
+        
+        if (attendanceDebounceTimer) clearTimeout(attendanceDebounceTimer);
+        
+        attendanceDebounceTimer = setTimeout(async () => {
+            if (attendanceUpdatesQueue.length === 0) return;
             
-            // Clear syncing indicator
-            if (cell) cell.style.opacity = '1';
+            const updatesToSend = [...attendanceUpdatesQueue];
+            attendanceUpdatesQueue = []; // Clear queue
+            
+            try {
+                const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        team: currentTeam,
+                        updates: updatesToSend.map(u => ({ player: u.player, day: u.day, value: u.value }))
+                    })
+                });
 
-        } catch (e) {
-            // Revert state on error
-            attendance[currentTeam][name][day] = oldVal;
-            if (window.renderAttendance) window.renderAttendance(); 
-            window.showToast(`Error: ${e.message}`, 'error');
-            console.error(e);
-        }
+                if (!res.ok) {
+                    const errText = await res.text();
+                    throw new Error(errText || res.status);
+                }
+                
+                // Clear syncing indicator for all updated cells
+                updatesToSend.forEach(u => {
+                    const c = document.getElementById(`att_${u.player}_${u.day}`);
+                    if (c) c.style.opacity = '1';
+                });
+
+            } catch (e) {
+                // Revert state for all failed updates
+                updatesToSend.forEach(u => {
+                    attendance[currentTeam][u.player][u.day] = u.oldVal;
+                });
+                if (window.renderAttendance) window.renderAttendance(); 
+                window.showToast(`Error: ${e.message}`, 'error');
+                console.error(e);
+            }
+        }, 1200); // Wait 1.2s after last click to save
     };
 
     window.resetPlayerAttendance = async function (name) {

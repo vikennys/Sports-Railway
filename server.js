@@ -584,12 +584,17 @@ app.get('/api/club/:id/attendance', async (req, res) => {
     }
 });
 
-// PATCH /api/club/:id/attendance - Atomic update for ONE player/day (Prevents race conditions)
+// PATCH /api/club/:id/attendance - Atomic update for ONE or MULTIPLE player/day (Prevents race conditions)
 app.patch('/api/club/:id/attendance', async (req, res) => {
     const { id } = req.params;
-    const { team, player, day, value } = req.body;
+    const { team, player, day, value, updates } = req.body;
 
-    if (!team || !player || !day) {
+    let ops = updates;
+    if (!ops && player && day) {
+        ops = [{ player, day, value }];
+    }
+
+    if (!team || !ops || ops.length === 0) {
         return res.status(400).json({ error: 'Missing required fields' });
     }
 
@@ -601,9 +606,11 @@ app.patch('/api/club/:id/attendance', async (req, res) => {
         
         if (!config.attendance) config.attendance = {};
         if (!config.attendance[team]) config.attendance[team] = {};
-        if (!config.attendance[team][player]) config.attendance[team][player] = {};
         
-        config.attendance[team][player][day] = value;
+        for (const op of ops) {
+            if (!config.attendance[team][op.player]) config.attendance[team][op.player] = {};
+            config.attendance[team][op.player][op.day] = op.value;
+        }
 
         // Update sync timestamp in the same transaction
         if (!config.lastUpdates) config.lastUpdates = {};
