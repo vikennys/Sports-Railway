@@ -1,15 +1,15 @@
-// --- MULTI-TENANT SaaS ---
+//--- MULTI-TENANT SaaS ---
 const urlParams = new URLSearchParams(window.location.search);
 
-// Default to NULL if no team parameter is specified (Show Hub)
+//Default to NULL if no team parameter is specified (Show Hub)
 const TEAM_SLUG = urlParams.get('equipo');
-window.TEAM_SLUG = TEAM_SLUG; // Expose globally for all modules
+window.TEAM_SLUG = TEAM_SLUG;//Expose globally for all modules
 const API_URL = `/api/data/${TEAM_SLUG}`;
 
 window.getEl = id => document.getElementById(id);
 const getEl = window.getEl;
 
-// --- GLOBAL ERROR HANDLER ---
+//--- GLOBAL ERROR HANDLER ---
 window.onerror = (message, source, lineno, colno, error) => {
     console.error('Unhandled error:', { message, source, lineno, error: error?.message });
     return false;
@@ -19,24 +19,24 @@ window.addEventListener('unhandledrejection', (event) => {
     console.error('Unhandled promise rejection:', event.reason?.message || event.reason);
 });
 
-// --- SECURITY INTERCEPTOR WITH TIMEOUT ---
+//--- SECURITY INTERCEPTOR WITH TIMEOUT ---
 const _origFetch = window.fetch;
-const FETCH_TIMEOUT = 15000; // 15 seconds
+const FETCH_TIMEOUT = 15000;//15 seconds
 
 window.fetch = async (...args) => {
     let [resource, config] = args;
     if (!config) config = {};
 
-    // Ensure config.headers is at least an empty object
+//Ensure config.headers is at least an empty object
     if (!config.headers) {
         config.headers = {};
     }
 
-    // Team and Security Headers (only add if not already present)
-    // Use TEAM_SLUG if available, otherwise parse from URL, with final fallback
+//Team and Security Headers (only add if not already present)
+//Use TEAM_SLUG if available, otherwise parse from URL, with final fallback
     const teamSlug = TEAM_SLUG || new URLSearchParams(window.location.search).get('equipo');
 
-    // Skip team-related headers if on Welcome Hub (no team selected)
+//Skip team-related headers if on Welcome Hub (no team selected)
     const adminPass = teamSlug ? localStorage.getItem(`adminPass_${teamSlug}`) : null;
     const saToken = localStorage.getItem('saToken') || sessionStorage.getItem('saToken');
 
@@ -56,7 +56,7 @@ window.fetch = async (...args) => {
         }
     }
 
-    // Add timeout using AbortController
+//Add timeout using AbortController
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
     config.signal = config.signal || controller.signal;
@@ -74,45 +74,45 @@ window.fetch = async (...args) => {
     }
 };
 
-// --- UI HELPERS ---
-// Loaded from utils/ux.js: showToast, setButtonLoading, debounce
+//--- UI HELPERS ---
+//Loaded from utils/ux.js: showToast, setButtonLoading, debounce
 
 document.addEventListener('DOMContentLoaded', async () => {
-    // console.log("Script initializing..."); 
-    // const getEl = id => document.getElementById(id); // Removed local
+//console.log("Script initializing..."); 
+//const getEl = id => document.getElementById(id);//Removed local
 
-    // --- Elements ---
+//--- Elements ---
     const matchesList = getEl('matchesList');
     const addMatchBtn = getEl('addMatchBtn');
-    const backToHomeBtn = getEl('backToHomeBtn'); // Restored
+    const backToHomeBtn = getEl('backToHomeBtn');//Restored
     const matchModal = getEl('matchModal');
-    const closeModalBtn = getEl('closeModalBtn'); // Restored
+    const closeModalBtn = getEl('closeModalBtn');//Restored
     const matchForm = getEl('matchForm');
     const formationSelect = getEl('formationSelect');
     const pitchContainer = getEl('pitchContainer');
     const tabBtns = document.querySelectorAll('.tab-btn');
     const subNavBtns = document.querySelectorAll('.sub-nav-btn');
     const views = document.querySelectorAll('.view-container');
-    const savedPlayersList = getEl('savedPlayers'); // Restored
+    const savedPlayersList = getEl('savedPlayers');//Restored
 
-    // Auth
-    const authBox = getEl('authBox'); // New in snippet
+//Auth
+    const authBox = getEl('authBox');//New in snippet
     const loginBtn = getEl('loginBtn');
     const loginModal = getEl('loginModal');
-    const closeLoginBtn = getEl('closeLoginBtn'); // Restored
-    const signupBtn = getEl('signupBtn'); // Restored
-    const signupModal = getEl('signupModal'); // Restored
-    const closeSignupBtn = getEl('closeSignupBtn'); // Restored
+    const closeLoginBtn = getEl('closeLoginBtn');//Restored
+    const signupBtn = getEl('signupBtn');//Restored
+    const signupModal = getEl('signupModal');//Restored
+    const closeSignupBtn = getEl('closeSignupBtn');//Restored
     const loginForm = getEl('loginForm');
-    const userSelect = getEl('userSelect'); // Restored
-    const loginUserInput = getEl('loginUserInput'); // Restored
-    const passwordInput = getEl('passwordInput'); // Restored
-    const loginError = getEl('loginError'); // Restored
+    const userSelect = getEl('userSelect');//Restored
+    const loginUserInput = getEl('loginUserInput');//Restored
+    const passwordInput = getEl('passwordInput');//Restored
+    const loginError = getEl('loginError');//Restored
     const userProfile = getEl('userProfile');
-    const userNameDisplay = getEl('userNameDisplay'); // Restored
+    const userNameDisplay = getEl('userNameDisplay');//Restored
     const logoutBtn = getEl('logoutBtn');
 
-    // Share / Stats / Inputs
+//Share/Stats/Inputs
     const recordDisplay = getEl('recordDisplay');
     const winsDisplay = getEl('winsDisplay');
     const drawsDisplay = getEl('drawsDisplay');
@@ -124,53 +124,53 @@ document.addEventListener('DOMContentLoaded', async () => {
     const opponentScoreInput = getEl('opponentScoreInput');
     const dateInput = getEl('dateInput');
 
-    const playerStatsList = getEl('playerStatsList'); // Restored
-    const leaderCards = getEl('leaderCards'); // Restored
-    const attendanceList = getEl('attendanceList'); // Restored
-    const saveAttendanceBtn = getEl('saveAttendanceBtn'); // Restored
-    const resetAttendanceBtn = getEl('resetAttendanceBtn'); // Restored
-    const squadList = getEl('squadList'); // Restored
-    const addSquadPlayerBtn = getEl('addSquadPlayerBtn'); // Restored
-    const playerModal = getEl('playerModal'); // Restored
-    const playerForm = getEl('playerForm'); // Restored
-    const trainingCountList = getEl('trainingCountList'); // Restored
+    const playerStatsList = getEl('playerStatsList');//Restored
+    const leaderCards = getEl('leaderCards');//Restored
+    const attendanceList = getEl('attendanceList');//Restored
+    const saveAttendanceBtn = getEl('saveAttendanceBtn');//Restored
+    const resetAttendanceBtn = getEl('resetAttendanceBtn');//Restored
+    const squadList = getEl('squadList');//Restored
+    const addSquadPlayerBtn = getEl('addSquadPlayerBtn');//Restored
+    const playerModal = getEl('playerModal');//Restored
+    const playerForm = getEl('playerForm');//Restored
+    const trainingCountList = getEl('trainingCountList');//Restored
 
-    const addMediaBtn = getEl('addMediaBtn'); // Restored
-    const mediaModal = getEl('mediaModal'); // Restored
-    const mediaForm = getEl('mediaForm'); // Restored
-    const mediaGrid = getEl('mediaGrid'); // Restored
-    const vTabs = document.querySelectorAll('.v-tab'); // Restored
-    const vSubViews = document.querySelectorAll('.sub-view'); // Restored
-    const showMoreMatchesBtn = getEl('showMoreMatchesBtn'); // Restored
+    const addMediaBtn = getEl('addMediaBtn');//Restored
+    const mediaModal = getEl('mediaModal');//Restored
+    const mediaForm = getEl('mediaForm');//Restored
+    const mediaGrid = getEl('mediaGrid');//Restored
+    const vTabs = document.querySelectorAll('.v-tab');//Restored
+    const vSubViews = document.querySelectorAll('.sub-view');//Restored
+    const showMoreMatchesBtn = getEl('showMoreMatchesBtn');//Restored
 
-    const addCalendarEventBtn = getEl('addCalendarEventBtn'); // Restored
-    const calendarModal = getEl('calendarModal'); // Restored
-    const calendarForm = getEl('calendarForm'); // Restored
-    const closeCalendarModalBtn = getEl('closeCalendarModalBtn'); // Restored
-    const calDateInput = getEl('calDateInput'); // Restored
-    const calTimeInput = getEl('calTimeInput'); // New
-    const calOpponentInput = getEl('calOpponentInput'); // Restored
+    const addCalendarEventBtn = getEl('addCalendarEventBtn');//Restored
+    const calendarModal = getEl('calendarModal');//Restored
+    const calendarForm = getEl('calendarForm');//Restored
+    const closeCalendarModalBtn = getEl('closeCalendarModalBtn');//Restored
+    const calDateInput = getEl('calDateInput');//Restored
+    const calTimeInput = getEl('calTimeInput');//New
+    const calOpponentInput = getEl('calOpponentInput');//Restored
     const calPhoneInput = getEl('calPhoneInput');
 
-    const mobileModeBtn = getEl('mobileModeBtn'); // Restored
+    const mobileModeBtn = getEl('mobileModeBtn');//Restored
 
-    // --- State ---
+//--- State ---
     let matches = [];
     let savedSquadData = { main: [], CDSports: [] };
     let playerStatsManual = {};
     let attendance = {};
     let setPieces = { main: [], CDSports: [] };
     let photocallData = { main: [], CDSports: [] };
-    let onlineUsersMap = {}; // New: { "user": timestamp }
+    let onlineUsersMap = {};//New: { "user": timestamp }
     let tacticsData = { main: [], CDSports: [] };
-    let rivalsData = { main: [], CDSports: [] }; // Scouting Data
-    let userProfiles = {}; // New: { "user": { photo, goalG, goalA, color } }
+    let rivalsData = { main: [], CDSports: [] };//Scouting Data
+    let userProfiles = {};//New: { "user": { photo, goalG, goalA, color } }
     let calendarData = { main: [], CDSports: [] };
     let registeredUsers = [];
-    let currentProfileUser = null; // New: Track which profile is being viewed
+    let currentProfileUser = null;//New: Track which profile is being viewed
 
-    // --- Team Branding Configuration ---
-    // Transparent placeholder - real logo will fade in smoothly
+//--- Team Branding Configuration ---
+//Transparent placeholder - real logo will fade in smoothly
     const DEFAULT_LOGO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
     let teamBranding = {
@@ -186,51 +186,51 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // Update header branding when team changes
+//Update header branding when team changes
     function updateTeamBranding() {
         const branding = teamBranding[currentTeam] || teamBranding.main;
         const logoEl = getEl('teamLogoImg');
         const nameEl = getEl('teamNameDisplay');
         const sloganEl = getEl('teamSloganDisplay');
 
-        // LOGO: Smooth fade transition
+//LOGO: Smooth fade transition
         if (logoEl && logoEl.src !== branding.logo) {
-            // Add transition style if not present
+//Add transition style if not present
             logoEl.style.transition = 'opacity 0.3s ease';
-            // Fade out
+//Fade out
             logoEl.style.opacity = '0';
-            // After fade out, change src and fade in
+//After fade out, change src and fade in
             setTimeout(() => {
                 logoEl.src = branding.logo;
                 logoEl.onload = () => {
                     logoEl.style.opacity = '1';
                 };
-                // Fallback if onload doesn't fire (e.g., same image or SVG)
+//Fallback if onload doesn't fire (e.g., same image or SVG)
                 setTimeout(() => { logoEl.style.opacity = '1'; }, 100);
             }, 300);
         }
 
-        // Text updates (instant, no need for fade)
+//Text updates (instant, no need for fade)
         if (nameEl && nameEl.textContent !== branding.name) nameEl.textContent = branding.name;
         if (sloganEl && sloganEl.textContent !== branding.slogan) sloganEl.textContent = branding.slogan;
 
-        // Also update team name in Home and Gallery views
+//Also update team name in Home and Gallery views
         const homeNameEl = getEl('homeTeamName');
         const galleryNameEl = getEl('galleryTeamName');
         if (homeNameEl && homeNameEl.textContent !== branding.name) homeNameEl.textContent = branding.name;
         if (galleryNameEl && galleryNameEl.textContent !== branding.name) galleryNameEl.textContent = branding.name;
 
-        // Update gallery shield logo
+//Update gallery shield logo
         const shieldLogo = getEl('heroShieldLogo');
         if (shieldLogo && branding.logo) {
             shieldLogo.innerHTML = `<img src="${branding.logo}" style="width:70px; height:70px; object-fit:contain; filter: drop-shadow(0 0 10px rgba(0,255,136,0.5));">`;
         }
     }
 
-    // --- Branding Editor Functions ---
+//--- Branding Editor Functions ---
     window.openBrandingEditor = function (team) {
         if (!team) team = teamBranding[currentTeam] || { name: '', logo: '', slogan: '' };
-        // Populate modal with current values
+//Populate modal with current values
         const label = getEl('brandingTeamLabel');
         if (label) label.textContent = team.name || 'Personalizar Equipo';
 
@@ -238,10 +238,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('brandingSloganInput').value = team.slogan || '';
         getEl('brandingNameInput').value = team.name || '';
 
-        // Initialize logo upload handler
+//Initialize logo upload handler
         window.initLogoUpload();
 
-        // Show modal
+//Show modal
         getEl('brandingModal').classList.remove('hidden');
     };
 
@@ -250,7 +250,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const newName = window.sanitize(getEl('brandingNameInput').value.trim());
         const logoImg = getEl('brandingLogoImg').src;
 
-        // Optimistic UI Update
+//Optimistic UI Update
         if (!teamBranding[currentTeam]) teamBranding[currentTeam] = {};
         teamBranding[currentTeam].name = newName;
         teamBranding[currentTeam].slogan = newSlogan;
@@ -258,7 +258,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         updateTeamBranding();
 
-        // Server Update
+//Server Update
         if (window.currentClubId) {
             try {
                 const res = await fetch(`/api/club/${window.currentClubId}`, {
@@ -282,7 +282,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // Handle logo file upload - attach handler when needed
+//Handle logo file upload - attach handler when needed
     window.initLogoUpload = function () {
         const logoUpload = getEl('brandingLogoUpload');
         if (logoUpload) {
@@ -290,13 +290,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const file = e.target.files[0];
                 if (!file) return;
 
-                // Check file size (max 2MB)
+//Check file size (max 2MB)
                 if (file.size > 2 * 1024 * 1024) {
                     alert('El archivo es demasiado grande. Máximo 2MB.');
                     return;
                 }
 
-                // Convert to base64 for preview and storage
+//Convert to base64 for preview and storage
                 const reader = new FileReader();
                 reader.onload = function (event) {
                     const base64 = event.target.result;
@@ -313,11 +313,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     let matchLimit = 5;
     let currentLineup = [];
 
-    // --- Date Formatting Helper ---
-    // Delegates to MatchesEngine if loaded, otherwise fallback
+//--- Date Formatting Helper ---
+//Delegates to MatchesEngine if loaded, otherwise fallback
     function formatMatchDate(dateStr) {
         if (MatchesEngine) return MatchesEngine.formatMatchDate(dateStr);
-        // Fallback
+//Fallback
         if (!dateStr) return '';
         try {
             const d = new Date(dateStr);
@@ -331,19 +331,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
 
-    // --- Team-Specific Auth ---
+//--- Team-Specific Auth ---
     window.currentUser = JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`)) || null;
-    let currentUser = window.currentUser; // Keep local ref for compatibility
+    let currentUser = window.currentUser;//Keep local ref for compatibility
 
     let calendarCurrentDate = new Date();
     let editingMatchId = null;
     let editingPlayerId = null;
-    let currentPlayId = null; // Track currently active play
-    let isDraggingToken = false; // Global drag state
+    let currentPlayId = null;//Track currently active play
+    let isDraggingToken = false;//Global drag state
     let draggedToken = null;
     let dragOffset = { x: 0, y: 0 };
 
-    // --- Formations (with proper spacing to prevent overlap) ---
+//--- Formations (with proper spacing to prevent overlap) ---
     const formations = {
         '4-3-3': [
             { t: 92, l: 50, n: 'GK' },
@@ -384,18 +384,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         ]
     };
 
-    // --- Sync ---
-    // --- NEW MODULAR SaaS INIT ---
-    // Variables globales para IDs
+//--- Sync ---
+//--- NEW MODULAR SaaS INIT ---
+//Variables globales para IDs
     window.currentClubId = null;
 
-    // Pantalla de Bienvenida y Carga
+//Pantalla de Bienvenida y Carga
     function showWelcomeScreen() {
-        // Overlay ya debería existir en index.html para evitar FOUC (parpadeo)
+//Overlay ya debería existir en index.html para evitar FOUC (parpadeo)
         let overlay = document.getElementById('welcomeOverlay');
 
         if (!overlay) {
-            // Fallback por si acaso se borró del HTML
+//Fallback por si acaso se borró del HTML
             overlay = document.createElement('div');
             overlay.id = 'welcomeOverlay';
             overlay.style.cssText = `
@@ -417,7 +417,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
             document.body.appendChild(overlay);
         } else {
-            // Asegurar que sea visible si estaba oculto
+//Asegurar que sea visible si estaba oculto
             overlay.style.opacity = '1';
             overlay.style.display = 'flex';
         }
@@ -436,25 +436,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // --- MAIN INIT FUNCTION ---
+//--- MAIN INIT FUNCTION ---
     async function initSaaS() {
         console.log("🚀 Iniciando initSaaS v2.4...");
 
-        // 0. Check for Team Slug
+//0. Check for Team Slug
         if (!TEAM_SLUG) {
             console.log("No team selected, showing Welcome Hub.");
             const hub = document.getElementById('welcomeHubView');
             const app = document.querySelector('.app-container');
             if (hub) hub.classList.remove('hidden');
             if (app) app.classList.add('hidden');
-            hideWelcomeScreen(); // Hide loading overlay
+            hideWelcomeScreen();//Hide loading overlay
             return;
         }
 
         showWelcomeScreen();
 
         try {
-            // 1. Obtener Info del Club
+//1. Obtener Info del Club
             updateLoadingStatus('Identificando equipo...');
             const clubRes = await fetch(`/api/init/${TEAM_SLUG}`);
 
@@ -464,13 +464,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             const club = await clubRes.json();
-            window.currentClubId = club.id; // Guardar ID globalmente
+            window.currentClubId = club.id;//Guardar ID globalmente
 
-            // 2. Aplicar Branding
+//2. Aplicar Branding
             updateLoadingStatus(`Bienvenido, ${club.name}`);
             applyBrandingFromDB(club);
 
-            // 3. Cargar Datos Modulares
+//3. Cargar Datos Modulares
             updateLoadingStatus('Cargando plantilla y partidos...');
 
             const [playersRef, matchesRef, tacticsRef] = await Promise.all([
@@ -479,14 +479,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 fetch(`/api/club/${club.id}/tactics`).then(r => r.json())
             ]);
 
-            // 4. Iniciar App con datos limpios
+//4. Iniciar App con datos limpios
             loadStateSaaS({ club, players: playersRef, matches: matchesRef, tactics: tacticsRef });
 
-            // 5. Iniciar Motor de Sincronización (Real-time Sync)
+//5. Iniciar Motor de Sincronización (Real-time Sync)
             if (SyncEngine) {
                 SyncEngine.start(club.id);
 
-                // Suscribirse a cambios en Partidos
+//Suscribirse a cambios en Partidos
                 SyncEngine.subscribe('matches', (newMatches) => {
                     matches = newMatches.map(m => ({
                         ...m,
@@ -495,11 +495,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                         lineup: m.lineup || [],
                         playerStats: m.stats_log || {}
                     }));
-                    renderApp(); // Re-render general
-                    // renderMatches(); // Específico si fuera necesario
+                    renderApp();//Re-render general
+//renderMatches();//Específico si fuera necesario
                 });
 
-                // Suscribirse a cambios en Jugadores
+//Suscribirse a cambios en Jugadores
                 SyncEngine.subscribe('players', (newPlayers) => {
                     savedSquadData[currentTeam] = newPlayers.map(p => ({
                         ...p,
@@ -508,7 +508,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         number: p.dorsal,
                         pos: p.position
                     }));
-                    // Actualizar mapping de stats manuales también
+//Actualizar mapping de stats manuales también
                     newPlayers.forEach(p => {
                         playerStatsManual[p.name] = {
                             g: p.goals || 0,
@@ -523,7 +523,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     renderApp();
                 });
 
-                // Suscribirse a cambios en Asistencia
+//Suscribirse a cambios en Asistencia
                 SyncEngine.subscribe('attendance', (newAttendance) => {
                     attendance = newAttendance;
                     renderAttendance();
@@ -542,34 +542,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function applyBrandingFromDB(club) {
-        // Actualizar variables CSS
+//Actualizar variables CSS
         const root = document.documentElement;
         if (club.primary_color) root.style.setProperty('--primary-accent', club.primary_color);
         if (club.secondary_color) root.style.setProperty('--bg-secondary', club.secondary_color);
 
-        // Header Elements
+//Header Elements
         const logoEl = getEl('teamLogoImg');
         const nameEl = getEl('teamNameDisplay');
         const sloganEl = getEl('teamSloganDisplay');
 
-        // Aplicar logo con opacidad
+//Aplicar logo con opacidad
         if (logoEl && club.logo_url) {
             logoEl.src = club.logo_url;
-            logoEl.style.opacity = '1'; // Asegurar visibilidad
+            logoEl.style.opacity = '1';//Asegurar visibilidad
         }
 
         if (nameEl) nameEl.textContent = club.name;
         if (sloganEl) sloganEl.textContent = club.slogan;
-        // Update page title to team name
+//Update page title to team name
         document.title = club.name ? `${club.name} | Pro Club Manager` : 'Pro Club Manager';
 
-        // También actualizar el logo de la galería (si existe el contenedor EA FC)
+//También actualizar el logo de la galería (si existe el contenedor EA FC)
         const shieldLogo = getEl('heroShieldLogo');
         if (shieldLogo && club.logo_url) {
             shieldLogo.innerHTML = `<img src="${club.logo_url}" style="width:70px; height:70px; object-fit:contain; filter: drop-shadow(0 0 10px rgba(0,255,136,0.5));">`;
         }
 
-        // Guardar branding localmente para referencia
+//Guardar branding localmente para referencia
         teamBranding[currentTeam] = {
             name: club.name,
             logo: club.logo_url,
@@ -578,21 +578,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function loadStateSaaS({ club, players, matches: loadedMatches, tactics }) {
-        // --- Mapeo de datos Relacionales a Estructura Legacy (para compatibilidad UI) ---
+//--- Mapeo de datos Relacionales a Estructura Legacy (para compatibilidad UI) ---
 
-        // 1. Matches
+//1. Matches
         matches = loadedMatches.map(m => ({
             ...m,
-            teamId: currentTeam, // Force association for filter visibility
-            // Asegurar tipos correctos
+            teamId: currentTeam,//Force association for filter visibility
+//Asegurar tipos correctos
             myScore: parseInt(m.my_score),
             opponentScore: parseInt(m.opponent_score),
-            lineup: m.lineup || [], // JSONB parseado auto por pg
+            lineup: m.lineup || [],//JSONB parseado auto por pg
             playerStats: m.stats_log || {}
         }));
 
-        // 2. Players (Squad)
-        // Preservar TODA la data del jugador para no perder stats en ediciones
+//2. Players (Squad)
+//Preservar TODA la data del jugador para no perder stats en ediciones
         savedSquadData[currentTeam] = players.map(p => ({
             ...p,
             id: p.id,
@@ -601,10 +601,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             pos: p.position
         }));
 
-        // 3. Stats (Player Stats Manual)
-        // Extraer stats de la tabla players
+//3. Stats (Player Stats Manual)
+//Extraer stats de la tabla players
         playerStatsManual = {};
-        userProfiles = {}; // Iniciar limpio
+        userProfiles = {};//Iniciar limpio
         players.forEach(p => {
             playerStatsManual[p.name] = {
                 g: p.goals || 0,
@@ -616,10 +616,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
 
-        // 4. Tactics
+//4. Tactics
         tacticsData[currentTeam] = tactics.length > 0 ? tactics[0] : null;
 
-        // 5. Config Blob (Attendance, News, Scouting, etc.)
+//5. Config Blob (Attendance, News, Scouting, etc.)
         const cfg = club.config || {};
         if (cfg.attendance) attendance = cfg.attendance;
         if (cfg.photocallData) photocallData = cfg.photocallData;
@@ -628,33 +628,33 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (cfg.newsData) window.newsData = cfg.newsData;
         if (cfg.setPieces) setPieces = cfg.setPieces;
         if (cfg.userProfiles) {
-            // Merge with profiles loaded from players table (if any)
+//Merge with profiles loaded from players table (if any)
             userProfiles = { ...userProfiles, ...cfg.userProfiles };
         }
-        // 6. Album Collections & Stickers
+//6. Album Collections & Stickers
         if (!window.savedData) window.savedData = {};
         if (cfg.collections) window.savedData.collections = cfg.collections;
-        // CRITICAL: Use hasOwnProperty to detect empty arrays from server
-        // An empty array [] is truthy in JS, but we need to ensure server-side deletions persist
+//CRITICAL: Use hasOwnProperty to detect empty arrays from server
+//An empty array [] is truthy in JS, but we need to ensure server-side deletions persist
         if (cfg.hasOwnProperty('stickersDB')) {
             window.stickersDB = cfg.stickersDB;
         }
         if (cfg.coins) window.savedData.coins = cfg.coins;
-        // 7. Live Streaming Config
+//7. Live Streaming Config
         if (!window.liveStream) window.liveStream = {};
         if (cfg.liveStream) window.liveStream = cfg.liveStream;
 
         renderApp();
     }
 
-    // Inicializar al cargar (Override del listener anterior)
-    // El listener DOMContentLoaded original llama a syncData, así que sobreescribimos init
-    // Pero como estamos reemplazando el bloque... necesitamos llamar initSaaS()
-    // Lo llamaremos al final del bloque.
+//Inicializar al cargar (Override del listener anterior)
+//El listener DOMContentLoaded original llama a syncData, así que sobreescribimos init
+//Pero como estamos reemplazando el bloque... necesitamos llamar initSaaS()
+//Lo llamaremos al final del bloque.
 
-    // --- NUEVAS FUNCIONES DE GUARDADO (GRANULAR) ---
+//--- NUEVAS FUNCIONES DE GUARDADO (GRANULAR) ---
 
-    // Guardar Partido (Create/Update)
+//Guardar Partido (Create/Update)
     window.saveMatchToDB = async function (matchData) {
         if (!window.currentClubId) return;
         try {
@@ -670,17 +670,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // Guardar Jugador
+//Guardar Jugador
     window.savePlayerToDB = async function (playerData) {
         if (!window.currentClubId) return;
         try {
-            // Mapeo inverso de UI a DB
+//Mapeo inverso de UI a DB
             const dbPlayer = {
                 id: playerData.id,
                 name: playerData.name,
                 dorsal: parseInt(playerData.number),
                 position: playerData.pos,
-                // Stats actuales (para update)
+//Stats actuales (para update)
                 goals: playerStatsManual[playerData.name]?.g || 0,
                 assists: playerStatsManual[playerData.name]?.a || 0,
                 clean_sheets: playerStatsManual[playerData.name]?.cs || 0,
@@ -697,17 +697,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // --- OVERRIDE SAVE DATA ---
-    // La función saveData antigua guardaba TODO. 
-    // Ahora debemos redirigir a guardar solo lo que cambió, o mejor hacer funciones específicas.
-    // Como refactorizar TODOS los eventos es mucho, haremos que saveData sea un "Guardar Todo" (Expensive)
-    // O mejor, interceptamos en los eventos.
-    // Para cumplir el prompt "Rediseña syncData... carga modular", esto está hecho en initSaaS.
+//--- OVERRIDE SAVE DATA ---
+//La función saveData antigua guardaba TODO. 
+//Ahora debemos redirigir a guardar solo lo que cambió, o mejor hacer funciones específicas.
+//Como refactorizar TODOS los eventos es mucho, haremos que saveData sea un "Guardar Todo" (Expensive)
+//O mejor, interceptamos en los eventos.
+//Para cumplir el prompt "Rediseña syncData... carga modular", esto está hecho en initSaaS.
 
     async function saveData() {
         if (!window.currentClubId) return;
 
-        // --- NEW: USER SYNC CHANNEL ---
+//--- NEW: USER SYNC CHANNEL ---
         if (!window.isAdminCheck() && currentUser) {
             const token = localStorage.getItem(`authToken_${TEAM_SLUG}`);
             if (!token) return;
@@ -735,20 +735,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
         const configBlob = {
-            // NOTE: attendance is NOT included here — it is managed
-            // exclusively via the dedicated /attendance endpoint
+//NOTE: attendance is NOT included here — it is managed
+//exclusively via the dedicated/attendance endpoint
             photocallData,
             rivalsData,
             calendarData,
             newsData: window.newsData,
             setPieces,
             userProfiles,
-            // Album Data
+//Album Data
             collections: window.savedData?.collections || {},
             stickersDB: window.stickersDB || [],
             coins: window.savedData?.coins || {},
-            lastDailyPack: window.savedData?.lastDailyPack || {}, // Updated
-            // Live Streaming Config
+            lastDailyPack: window.savedData?.lastDailyPack || {},//Updated
+//Live Streaming Config
             liveStream: window.liveStream || {}
         };
 
@@ -757,7 +757,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
-                    // Add Admin Headers if available
+//Add Admin Headers if available
                     'x-team-slug': TEAM_SLUG,
                     'x-admin-password': localStorage.getItem(`adminPass_${TEAM_SLUG}`)
                 },
@@ -771,22 +771,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // Expose saveData globally so other modules can use it
+//Expose saveData globally so other modules can use it
     window.saveData = saveData;
 
-    // Init Call
-    window.initSaaS = initSaaS; // Expose to window for external calls
-    setTimeout(initSaaS, 100); // Small delay to let DOM ready
+//Init Call
+    window.initSaaS = initSaaS;//Expose to window for external calls
+    setTimeout(initSaaS, 100);//Small delay to let DOM ready
 
-    // --- NEWS & LIVE HUB LOGIC ---
+//--- NEWS & LIVE HUB LOGIC ---
     window.renderNews = function () {
         const feed = getEl('newsFeed');
         if (!feed) return;
         feed.innerHTML = '';
 
         const news = window.newsData || [];
-        // Sort by date desc (if we had dates, for now simple reverse)
-        // Assuming push adds to end, so reverse to show newest first
+//Sort by date desc (if we had dates, for now simple reverse)
+//Assuming push adds to end, so reverse to show newest first
         [...news].reverse().forEach((item, index) => {
             const card = document.createElement('div');
             card.className = 'news-card glass-panel';
@@ -813,13 +813,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             feed.appendChild(card);
         });
 
-        // Setup Add Button
+//Setup Add Button
         const addBtn = getEl('addNewsBtn');
         if (addBtn) addBtn.onclick = () => getEl('newsModal').classList.remove('hidden');
 
 
 
-        renderAutoNews(); // Added Auto News Call
+        renderAutoNews();//Added Auto News Call
     };
 
 
@@ -833,7 +833,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             assistsLabel: 'Asistencias',
             showStats: true
         };
-        // Ensure global sync
+//Ensure global sync
         window.tickerConfig = config;
 
         if (!ticker || !container) return;
@@ -841,7 +841,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const headlines = [];
 
-        // 0. Custom Server Message (Priority)
+//0. Custom Server Message (Priority)
         if (config.message) {
             headlines.push(`<span style="color:#ffd700; font-weight:bold;"><i class="ph-fill ph-megaphone"></i> ${config.message}</span>`);
         }
@@ -852,25 +852,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (config.showStats) {
             const squad = savedSquadData[currentTeam] || [];
 
-            // Helpers to find max
+//Helpers to find max
             let maxGoals = 0, pichichi = '';
             let maxAssists = 0, assistant = '';
             let maxCS = 0, wall = '';
 
             squad.forEach(p => {
-                // Robust Lookup Strategy
-                // 1. By ID
+//Robust Lookup Strategy
+//1. By ID
                 let s = stats[p.id];
 
-                // 2. By Name (Exact)
+//2. By Name (Exact)
                 if (!s && p.name) s = stats[p.name];
 
-                // 3. By Name (Case-Insensitive)
+//3. By Name (Case-Insensitive)
                 if (!s && p.name) {
                     const key = Object.keys(stats).find(k => k.toLowerCase().trim() === p.name.toLowerCase().trim());
                     if (key) {
                         s = stats[key];
-                        // console.log(`Fuzzy match found: ${p.name} -> ${key}`);
+//console.log(`Fuzzy match found: ${p.name} -> ${key}`);
                     }
                 }
 
@@ -881,17 +881,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if ((s.cs || 0) > maxCS) { maxCS = s.cs; wall = p.name; }
             });
 
-            // 1. Top Scorer
+//1. Top Scorer
             if (maxGoals > 0) headlines.push(`<span><i class="ph-fill ph-soccer-ball"></i> ${config.goalsLabel}: ${pichichi} (${maxGoals})</span>`);
 
-            // 2. Top Assister
+//2. Top Assister
             if (maxAssists > 0) headlines.push(`<span><i class="ph-fill ph-sneaker-move"></i> ${config.assistsLabel}: ${assistant} (${maxAssists})</span>`);
 
-            // 3. Top Clean Sheets
+//3. Top Clean Sheets
             if (maxCS > 0) headlines.push(`<span><i class="ph-fill ph-shield-check"></i> Imbatido: ${wall} (${maxCS})</span>`);
         }
 
-        // 3. Last Result (Always show or config? Keep always for now)
+//3. Last Result (Always show or config? Keep always for now)
         const played = teamMatches.filter(m => m.myScore !== undefined).sort((a, b) => new Date(b.date) - new Date(a.date));
         if (played.length > 0) {
             const last = played[0];
@@ -899,7 +899,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             headlines.push(`<span><i class="ph-fill ph-newspaper-clipping"></i> Último: ${result} ${last.myScore}-${last.opponentScore} vs ${last.opponent}</span>`);
         }
 
-        // 4. Next Match (Calendar)
+//4. Next Match (Calendar)
         if (calendarData[currentTeam]) {
             const today = new Date();
             const upcoming = calendarData[currentTeam].filter(e => new Date(e.date) >= today).sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -912,7 +912,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             container.classList.remove('hidden');
             ticker.innerHTML = headlines.join(' <span class="divider">•</span> ');
 
-            // Inject Edit Button for Admin
+//Inject Edit Button for Admin
             if (window.isAdminCheck()) {
                 const existingBtn = container.querySelector('.edit-ticker-btn');
                 if (!existingBtn) {
@@ -933,7 +933,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.openTickerSettings = function () {
-        // Reuse modal or create one dynamic
+//Reuse modal or create one dynamic
         let modal = document.getElementById('tickerSettingsModal');
         if (!modal) {
             modal = document.createElement('div');
@@ -968,7 +968,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
             document.body.appendChild(modal);
 
-            // Bind Submit
+//Bind Submit
             modal.querySelector('form').onsubmit = async (e) => {
                 e.preventDefault();
                 window.tickerConfig = {
@@ -977,14 +977,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                     assistsLabel: getEl('cfgTickerAssists').value,
                     showStats: getEl('cfgTickerShowStats').checked
                 };
-                window.serverMessage = window.tickerConfig.message; // Keep sync roughly
+                window.serverMessage = window.tickerConfig.message;//Keep sync roughly
                 await saveData();
                 window.renderAutoNews();
                 modal.classList.add('hidden');
             };
         }
 
-        // Populate and Show
+//Populate and Show
         const config = window.tickerConfig;
         getEl('cfgTickerMsg').value = config.message || '';
         getEl('cfgTickerGoals').value = config.goalsLabel || 'Máximo Goleador';
@@ -1002,7 +1002,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // Form Listener
+//Form Listener
     const newsForm = getEl('newsForm');
     if (newsForm && !newsForm.dataset.listening) {
         newsForm.dataset.listening = "true";
@@ -1015,7 +1015,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const editId = newsForm.dataset.editId;
 
             if (editId) {
-                // Edit Mode
+//Edit Mode
                 const index = window.newsData.findIndex(n => n.id === editId);
                 if (index !== -1) {
                     window.newsData[index] = {
@@ -1023,12 +1023,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                         title,
                         image: img,
                         content,
-                        // Keep original date or update? Let's keep original date for now or add updatedAt
+//Keep original date or update? Let's keep original date for now or add updatedAt
                         updatedAt: new Date().toISOString()
                     };
                 }
             } else {
-                // Create Mode
+//Create Mode
                 window.newsData.push({
                     id: Date.now().toString(),
                     title,
@@ -1042,11 +1042,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderNews();
             getEl('newsModal').classList.add('hidden');
             newsForm.reset();
-            delete newsForm.dataset.editId; // Clear edit mode
+            delete newsForm.dataset.editId;//Clear edit mode
         };
     }
 
-    // Edit News Function
+//Edit News Function
     window.editNews = function (id) {
         const item = window.newsData.find(n => n.id === id);
         if (!item) return;
@@ -1054,25 +1054,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         const form = getEl('newsForm');
         if (!form) return;
 
-        // Populate Form
+//Populate Form
         getEl('newsTitle').value = item.title || '';
         getEl('newsImage').value = item.image || '';
         getEl('newsContent').value = item.content || '';
 
-        // Set Edit Mode
+//Set Edit Mode
         form.dataset.editId = id;
 
-        // Show Modal
+//Show Modal
         getEl('newsModal').classList.remove('hidden');
     };
 
-    // New Live Hub Logic
+//New Live Hub Logic
     window.renderLiveHub = function () {
         const section = getEl('liveHubSection');
         const container = getEl('liveEmbedContainer');
         const offlineMsg = getEl('liveOfflineMessage');
 
-        // Ensure structure exists
+//Ensure structure exists
         if (!window.liveStream) {
             window.liveStream = {
                 main: { active: false, platform: 'twitch', channelId: '' },
@@ -1080,12 +1080,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
         }
 
-        // Pick config based on current team
+//Pick config based on current team
         const state = window.liveStream[currentTeam] || { active: false, platform: 'twitch', channelId: '' };
 
         if (section) section.classList.remove('hidden');
 
-        // Only render if active, has valid channelId, and modal is visible
+//Only render if active, has valid channelId, and modal is visible
         const modal = getEl('liveModal');
         const isModalVisible = modal && !modal.classList.contains('hidden');
         const hasValidChannel = state.channelId && state.channelId.trim().length > 0;
@@ -1105,13 +1105,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         } else {
             if (container) {
-                container.innerHTML = ''; // Clear any existing iframe to stop errors
+                container.innerHTML = '';//Clear any existing iframe to stop errors
                 container.classList.add('hidden');
             }
             if (offlineMsg) offlineMsg.classList.remove('hidden');
         }
 
-        // --- Bind Controls (Always re-bind to ensure updates) ---
+//--- Bind Controls (Always re-bind to ensure updates) ---
         const startBtn = getEl('startLiveBtn');
         const stopBtn = getEl('stopLiveBtn');
         const closeBtn = getEl('closeLiveModalBtn');
@@ -1122,19 +1122,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const platform = getEl('livePlatformInput').value;
                 let channel = getEl('liveChannelInput').value.trim();
 
-                // Input Sanitization (Handle full URLs)
+//Input Sanitization (Handle full URLs)
                 if (channel.includes('twitch.tv/')) channel = channel.split('twitch.tv/')[1].split('/')[0];
                 if (channel.includes('youtube.com/watch?v=')) channel = channel.split('v=')[1].split('&')[0];
                 if (channel.includes('youtu.be/')) channel = channel.split('youtu.be/')[1].split('?')[0];
 
                 if (!channel) return alert('Por favor, introduce un ID de canal válido.');
 
-                // Save to CURRENT TEAM
+//Save to CURRENT TEAM
                 if (!window.liveStream[currentTeam]) window.liveStream[currentTeam] = {};
                 window.liveStream[currentTeam] = { active: true, platform, channelId: channel };
 
                 await saveData();
-                // alert(`Stream configurado: ${channel}`); // Optional feedback
+//alert(`Stream configurado: ${channel}`);//Optional feedback
                 renderLiveHub();
             };
         }
@@ -1152,7 +1152,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (closeBtn) {
             closeBtn.onclick = () => {
                 getEl('liveModal').classList.add('hidden');
-                // Clear iframe to stop any streaming errors
+//Clear iframe to stop any streaming errors
                 const container = getEl('liveEmbedContainer');
                 if (container) container.innerHTML = '';
             };
@@ -1166,32 +1166,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // --- ADMIN LOGIC UNIFIED ---
+//--- ADMIN LOGIC UNIFIED ---
     window.isAdminCheck = function () {
         if (!currentUser) return false;
-        // Admin status now relies on having the specific password stored for this slug
+//Admin status now relies on having the specific password stored for this slug
         const hasPass = localStorage.getItem(`adminPass_${TEAM_SLUG}`);
-        const isMaster = localStorage.getItem('saToken'); // Super Admin
+        const isMaster = localStorage.getItem('saToken');//Super Admin
         return currentUser === 'admin' && (hasPass || isMaster);
     };
 
-    // --- Auth UI ---
+//--- Auth UI ---
     function updateAuthUI() {
         const isAdmin = window.isAdminCheck();
 
-        // Legacy variable support (just in case)
+//Legacy variable support (just in case)
         window.isCurrentTeamAdmin = isAdmin;
 
         console.log("Auth Check:", { currentUser, isAdmin });
 
         if (currentUser) {
             if (loginBtn) loginBtn.classList.add('hidden');
-            if (signupBtn) signupBtn.classList.add('hidden'); // Only Show for Super Admin? Or just hide.
+            if (signupBtn) signupBtn.classList.add('hidden');//Only Show for Super Admin? Or just hide.
             if (userProfile) userProfile.classList.remove('hidden');
             if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.remove('hidden');
             if (userNameDisplay) userNameDisplay.textContent = currentUser;
             
-            // Notifications Admin
+//Notifications Admin
             if (isAdmin && getEl('adminNotifBtn')) {
                 getEl('adminNotifBtn').classList.remove('hidden');
                 if (window.loadNumberRequests) window.loadNumberRequests();
@@ -1205,39 +1205,39 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (getEl('mobileSettingsBtn')) getEl('mobileSettingsBtn').classList.add('hidden');
         }
 
-        // Admin Buttons Handling
+//Admin Buttons Handling
         const adminElements = document.querySelectorAll('.admin-only');
         if (isAdmin) {
             adminElements.forEach(el => el.classList.remove('hidden'));
-            if (signupBtn) signupBtn.classList.remove('hidden'); // Admin can register users
+            if (signupBtn) signupBtn.classList.remove('hidden');//Admin can register users
             if (addMatchBtn) addMatchBtn.classList.remove('hidden');
             if (addSquadPlayerBtn) addSquadPlayerBtn.classList.remove('hidden');
         } else {
             adminElements.forEach(el => el.classList.add('hidden'));
-            // Individual buttons that might not have the class but need hiding
+//Individual buttons that might not have the class but need hiding
             if (addMatchBtn) addMatchBtn.classList.add('hidden');
             if (addSquadPlayerBtn) addSquadPlayerBtn.classList.add('hidden');
         }
 
-        // Hide Profile Tab for Admins (Optional preference) or show it?
-        // Let's SHOW it for everyone to avoid confusion, or keep user preference.
-        // User asked for "todas las funciones", so let's ensure Profile is accessible if useful.
-        // But code snippet 908 hid it. Let's keep it visible for now or follow recent logic.
+//Hide Profile Tab for Admins (Optional preference) or show it?
+//Let's SHOW it for everyone to avoid confusion, or keep user preference.
+//User asked for "todas las funciones", so let's ensure Profile is accessible if useful.
+//But code snippet 908 hid it. Let's keep it visible for now or follow recent logic.
         const profTab = document.querySelector('button[data-view="perfil"]');
         if (profTab) {
-            // If Admin, maybe hide "My Profile" as they manage others? 
-            // Or keep it visible. Let's make it visible so they can edit their own (e.g. Admin password flow).
+//If Admin, maybe hide "My Profile" as they manage others? 
+//Or keep it visible. Let's make it visible so they can edit their own (e.g. Admin password flow).
             profTab.classList.remove('hidden');
         }
 
-        // Auth Only Elements
+//Auth Only Elements
         document.querySelectorAll('.auth-only').forEach(el => {
             if (currentUser) el.classList.remove('hidden');
             else el.classList.add('hidden');
         });
     }
 
-    // --- Start Login Modal Logic ---
+//--- Start Login Modal Logic ---
     if (loginBtn) {
         loginBtn.onclick = () => {
             if (loginModal) loginModal.classList.remove('hidden');
@@ -1250,7 +1250,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // Volver button in login modal
+//Volver button in login modal
     const volverBtn = loginModal?.querySelector('.modal-volver');
     if (volverBtn) {
         volverBtn.onclick = () => {
@@ -1258,7 +1258,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // Forgot Password Link Handler
+//Forgot Password Link Handler
     const forgotPasswordLink = getEl('forgotPasswordLink');
     const forgotPasswordModal = getEl('forgotPasswordModal');
     const closeForgotPasswordBtn = getEl('closeForgotPasswordBtn');
@@ -1277,21 +1277,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // --- Auth Handlers --- NEON DATABASE VERSION
+//--- Auth Handlers --- NEON DATABASE VERSION
     if (loginForm) {
         loginForm.onsubmit = async (e) => {
             e.preventDefault();
 
-            // Get which mode is active (admin or jugador)
+//Get which mode is active (admin or jugador)
             const activeTab = loginModal.querySelector('.auth-tab.active');
             const mode = activeTab ? activeTab.dataset.mode : 'admin';
             const pass = passwordInput.value;
 
-            // Hide previous errors
+//Hide previous errors
             loginError.classList.add('hidden');
 
             if (mode === 'admin') {
-                // ADMIN LOGIN - Validate against Neon Database
+//ADMIN LOGIN - Validate against Neon Database
                 try {
                     const response = await fetch('/api/auth/login', {
                         method: 'POST',
@@ -1318,7 +1318,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return;
                 }
             } else {
-                // Player login (Database validation)
+//Player login (Database validation)
                 const username = loginUserInput ? loginUserInput.value.trim() : '';
 
                 try {
@@ -1339,7 +1339,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         currentUser = username;
                         window.currentUser = username;
 
-                        // Store Token
+//Store Token
                         if (resData.token) {
                             localStorage.setItem(`authToken_${TEAM_SLUG}`, resData.token);
                         }
@@ -1357,13 +1357,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
 
-            // Success - save and close
+//Success - save and close
             console.log(`✅ [LOGIN] Guardando sesión para ${TEAM_SLUG}`);
             if (mode === 'admin') {
                 localStorage.setItem(`adminPass_${TEAM_SLUG}`, pass);
                 window.currentUser = 'admin';
             } else {
-                window.currentUser = currentUser; // Already set by player login block
+                window.currentUser = currentUser;//Already set by player login block
             }
             currentUser = window.currentUser;
             localStorage.setItem(`proClubsUser_${TEAM_SLUG}`, JSON.stringify(currentUser));
@@ -1371,11 +1371,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             loginModal.classList.add('hidden');
             loginForm.reset();
 
-            // Force UI Update
+//Force UI Update
             updateAuthUI();
             renderApp();
 
-            // Re-check admin visibility to show panels without reload
+//Re-check admin visibility to show panels without reload
             if (window.checkAdminVisibility) window.checkAdminVisibility();
         };
     }
@@ -1386,9 +1386,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         currentUser = null;
         localStorage.removeItem(`proClubsUser_${TEAM_SLUG}`);
         localStorage.removeItem(`adminPass_${TEAM_SLUG}`);
-        localStorage.removeItem(`authToken_${TEAM_SLUG}`); // Also clear token if exists
+        localStorage.removeItem(`authToken_${TEAM_SLUG}`);//Also clear token if exists
         console.log("Session cleared. Reloading...");
-        window.location.reload(); // Force reload to clear all state
+        window.location.reload();//Force reload to clear all state
     };
 
     const authTabs = document.querySelectorAll('.auth-tab');
@@ -1401,9 +1401,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     });
 
-    // --- Matches & Dashboard ---
+//--- Matches & Dashboard ---
     window.viewMatch = function (id) {
-        window.currentMatchId = id; // Store ID for publish actions
+        window.currentMatchId = id;//Store ID for publish actions
         const m = matches.find(x => x.id === id);
         if (!m) return;
         getEl('detailMyScore').textContent = m.myScore;
@@ -1416,7 +1416,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('detailLeague').textContent = m.league || '-';
         getEl('detailFormation').textContent = m.formation || '4-3-3';
 
-        // Render Lineup
+//Render Lineup
         const detailLineup = getEl('detailLineupDisplay');
         detailLineup.innerHTML = '';
         (m.lineup || []).forEach(p => {
@@ -1427,7 +1427,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             detailLineup.appendChild(card);
         });
 
-        // Render Individual Stats in Detail
+//Render Individual Stats in Detail
         const detailStats = getEl('detailPlayerStats');
         if (detailStats) {
             detailStats.innerHTML = '';
@@ -1436,7 +1436,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (s.g > 0 || s.a > 0 || s.cs > 0) {
                     const div = document.createElement('div');
                     div.className = 'stat-summary-item';
-                    div.innerHTML = `<strong>${name}</strong>: ${s.g} G / ${s.a} A ${s.cs ? '/ CS' : ''}`;
+                    div.innerHTML = `<strong>${name}</strong>: ${s.g} G/${s.a} A ${s.cs ? '/CS' : ''}`;
                     detailStats.appendChild(div);
                 }
             }
@@ -1445,7 +1445,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('matchDetailModal').classList.remove('hidden');
     };
 
-    // --- PRO CLUBS API FETCH ---
+//--- PRO CLUBS API FETCH ---
     window.fetchProClubsMatches = async function () {
         const list = getEl('proClubsMatchesList');
         if (!list) return;
@@ -1458,8 +1458,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         let data;
         try {
-            // 1. Try via Proxy first (Server fixes CORS + Headers + Correct Params)
-            // User requested ONLY Friendlies
+//1. Try via Proxy first (Server fixes CORS + Headers + Correct Params)
+//User requested ONLY Friendlies
             console.log('📡 Fetching via Proxy...');
             const response = await fetch('/api/proxy/proclubs/matches?clubId=893&platform=common-gen5&matchType=friendlyMatch');
 
@@ -1471,8 +1471,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             console.warn('⚠️ Proxy fetch failed, trying direct fetch fallback...', proxyError);
 
             try {
-                // 2. Fallback: Direct Fetch (Official API)
-                // Note: This may fail due to CORS unless user has an extension or browser allows it.
+//2. Fallback: Direct Fetch (Official API)
+//Note: This may fail due to CORS unless user has an extension or browser allows it.
                 const directUrl = 'https://proclubs.ea.com/api/fc/clubs/matches?matchType=gameType9&platform=common-gen5&clubIds=893';
                 const directRes = await fetch(directUrl, {
                     headers: {
@@ -1497,10 +1497,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // Process Data (Standard EA Structure)
-        // EA API returns [ { matchId: '...', clubs: { 'clubId': { details... } } } ]
+//Process Data (Standard EA Structure)
+//EA API returns [ { matchId: '...', clubs: { 'clubId': { details... } } } ]
 
-        // CHECK FOR FALLBACK STATS (from server.js proxy)
+//CHECK FOR FALLBACK STATS (from server.js proxy)
         if (data.stats && (!data.matches || data.matches.length === 0)) {
             const s = data.stats;
             list.innerHTML = `
@@ -1534,7 +1534,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const matchesArr = Array.isArray(data) ? data : (data.matches || []);
 
-        // Get last 20
+//Get last 20
         const recentMatches = matchesArr.slice(0, 20);
 
         if (recentMatches.length === 0) {
@@ -1545,12 +1545,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         list.innerHTML = '';
 
         recentMatches.forEach(m => {
-            // EA Data Extraction
+//EA Data Extraction
             const myClubId = "893";
             const clubKeys = Object.keys(m.clubs || {});
 
-            // Identify My Club vs Opponent
-            // clubKeys are strings in EA API
+//Identify My Club vs Opponent
+//clubKeys are strings in EA API
             const myClubKey = clubKeys.find(k => k === myClubId) || clubKeys[0];
             const opponentKey = clubKeys.find(k => k !== myClubId) || clubKeys[1];
 
@@ -1571,14 +1571,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             const dateStr = dateObj.toLocaleDateString() + ' ' + dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
             const item = document.createElement('div');
-            // Build Premium Card Layout
+//Build Premium Card Layout
             const statusLabel = resultClass === 'win' ? 'Victoria' : resultClass === 'loss' ? 'Derrota' : 'Empate';
             const statusColor = resultClass === 'win' ? '#00ff88' : resultClass === 'loss' ? '#ff3c3c' : '#ffae00';
             const teamLocal = getEl('teamNameDisplay')?.textContent || 'Nosotros';
             
             const bgGrad = `linear-gradient(135deg, rgba(0,0,0,0.4) 0%, ${statusColor}11 100%)`;
 
-            item.className = ''; // Remove old class since we style inline
+            item.className = '';//Remove old class since we style inline
             item.style.marginBottom = '20px';
             item.innerHTML = `
                 <div style="background: ${bgGrad}; border: 1px solid ${statusColor}44; background-color: rgba(15,15,20,0.8); backdrop-filter: blur(10px); border-radius: 16px; padding: 20px; position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.4); transition: transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 15px 40px ${statusColor}33'" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 10px 30px rgba(0,0,0,0.4)'">
@@ -1617,7 +1617,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             list.appendChild(item);
         });
 
-        // Load Saved History as well
+//Load Saved History as well
         loadSavedHistory();
     };
 
@@ -1628,11 +1628,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (!confirm('¿Publicar resultado como noticia en Inicio?')) return;
 
-        // Construct Content
+//Construct Content
         const resultText = m.myScore > m.opponentScore ? '¡Victoria!' : (m.myScore < m.opponentScore ? 'Derrota' : 'Empate');
         const score = `${m.myScore} - ${m.opponentScore}`;
 
-        // Find MVP (Top scorer in this match)
+//Find MVP (Top scorer in this match)
         let topScorer = '';
         let maxGoals = 0;
         for (let name in (m.playerStats || {})) {
@@ -1644,13 +1644,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const content = `El equipo finaliza el encuentro contra ${m.opponent} con un marcador de ${score}. ${topScorer ? `Actuación destacada de ${topScorer} con ${maxGoals} goles.` : ''}`;
 
-        // Add News
+//Add News
         if (!window.newsData) window.newsData = [];
         window.newsData.push({
             id: Date.now().toString(),
             title: `${resultText}: ${score} vs ${m.opponent}`,
             content: content,
-            image: 'https://images.unsplash.com/photo-1522778119026-d647f0565c6a?auto=format&fit=crop&q=80&w=1000', // Static Stadium Image
+            image: 'https://images.unsplash.com/photo-1522778119026-d647f0565c6a?auto=format&fit=crop&q=80&w=1000',//Static Stadium Image
             date: new Date().toISOString()
         });
 
@@ -1660,24 +1660,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderAutoNews();
     };
 
-    // Auto-load Pro Clubs data when tab is clicked
+//Auto-load Pro Clubs data when tab is clicked
     setTimeout(() => {
         const histBtn = document.querySelector('button[data-view="historial"]');
         if (histBtn) {
             histBtn.addEventListener('click', () => {
                 const list = getEl('proClubsMatchesList');
-                // If empty or only showing loading/empty state initially, fetch
+//If empty or only showing loading/empty state initially, fetch
                 if (list && list.children.length <= 1) {
                     window.fetchProClubsMatches();
                 }
             });
         }
-    }, 1000); // Delay to ensure DOM is ready if script runs early
+    }, 1000);//Delay to ensure DOM is ready if script runs early
 
-    // Bind Button
+//Bind Button
     if (getEl('publishMatchBtn')) getEl('publishMatchBtn').onclick = window.publishMatchToNews;
 
-    // Helper to capture current stats from UI before re-rendering
+//Helper to capture current stats from UI before re-rendering
     window.getMatchStatsFromDOM = function () {
         const stats = {};
         document.querySelectorAll('.player-stat-row').forEach(row => {
@@ -1701,17 +1701,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         const squad = savedSquadData[currentTeam] || [];
         const lineupNames = new Set(currentLineup.map(p => p.name).filter(n => n && n !== 'Seleccionar'));
 
-        // 1. Separate Starters (Lineup) vs Reserves
+//1. Separate Starters (Lineup) vs Reserves
         const starters = squad.filter(p => lineupNames.has(p.name));
         const reserves = squad.filter(p => !lineupNames.has(p.name));
 
-        // Helper to render a player row
+//Helper to render a player row
         const renderRow = (p) => {
             const s = existingStats[p.name] || { g: 0, a: 0, cs: 0 };
             const row = document.createElement('div');
             row.className = 'player-stat-row';
             row.dataset.name = p.name;
-            // Mobile-optimized layout: Flex with Name on left, Controls on right
+//Mobile-optimized layout: Flex with Name on left, Controls on right
             row.innerHTML = `
                 <div class="stat-player-info">
                     <span class="p-name-label">${p.name}</span>
@@ -1749,7 +1749,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return row;
         };
 
-        // 2. Render Starters
+//2. Render Starters
         if (starters.length > 0) {
             const h4 = document.createElement('h4');
             h4.textContent = 'Titulares';
@@ -1758,12 +1758,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             starters.forEach(p => list.appendChild(renderRow(p)));
         }
 
-        // 3. Render Reserves (Collapsible)
+//3. Render Reserves (Collapsible)
         if (reserves.length > 0) {
             const details = document.createElement('details');
             details.className = 'reserves-details';
             const sum = document.createElement('summary');
-            sum.textContent = `Suplentes / No Convocados (${reserves.length})`;
+            sum.textContent = `Suplentes/No Convocados (${reserves.length})`;
             details.appendChild(sum);
 
             const div = document.createElement('div');
@@ -1775,11 +1775,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // --- Dynamic Module Loading ---
-    // Loading Modules to handle calculations
-    /* 
+//--- Dynamic Module Loading ---
+//Loading Modules to handle calculations
+/* 
       REFACTOR NOTE: 
-      We are migrating logic to ES Modules in /modules/.
+      We are migrating logic to ES Modules in/modules/.
       Here we bridge the legacy global scope with the new modular logic.
     */
     let StatsEngine, MatchesEngine, SquadEngine, CalendarEngine, SyncEngine;
@@ -1795,7 +1795,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.error("Failed to load modules ❌", e);
     }
 
-    // Helper using the new StatsEngine (Closure enables access to 'matches' and 'playerStatsManual')
+//Helper using the new StatsEngine (Closure enables access to 'matches' and 'playerStatsManual')
     window.calculatePlayerTotalStats = function (playerName) {
         if (!StatsEngine) return { g: 0, a: 0, cs: 0, pj: 0 };
         return StatsEngine.calculatePlayerTotalStats(playerName, matches, playerStatsManual);
@@ -1805,16 +1805,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!playerStatsList) return;
         playerStatsList.innerHTML = '';
 
-        // Combine squads if needed or just use current team
+//Combine squads if needed or just use current team
         const squad = savedSquadData[currentTeam] || [];
         const isAdmin = window.isAdminCheck();
 
         squad.forEach(p => {
             const pid = p.id || p.name;
-            // Use calculated TOTALS instead of just manual stats
+//Use calculated TOTALS instead of just manual stats
             const s = window.calculatePlayerTotalStats(p.name);
 
-            // Generate content based on Role
+//Generate content based on Role
             const getMetric = (type, val, label, iconClass) => {
                 if (isAdmin) {
                     return `
@@ -1869,16 +1869,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!playerStatsManual[pid]) playerStatsManual[pid] = { g: 0, a: 0, cs: 0 };
         const s = playerStatsManual[pid];
 
-        // 1. Update value locally
+//1. Update value locally
         if (type === 'goals' || type === 'g') s.g = Math.max(0, (s.g || 0) + delta);
         if (type === 'assists' || type === 'a') s.a = Math.max(0, (s.a || 0) + delta);
         if (type === 'cs') s.cs = Math.max(0, (s.cs || 0) + delta);
 
-        // 2. OPTIMISTIC UI: Update UI immediately
+//2. OPTIMISTIC UI: Update UI immediately
         renderStats();
         if (typeof renderAutoNews === 'function') renderAutoNews();
 
-        // 3. PERSISTENCE: Save to database in background
+//3. PERSISTENCE: Save to database in background
         try {
             const allPlayers = [
                 ...(savedSquadData['main'] || []),
@@ -1887,7 +1887,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const pData = allPlayers.find(p => p.name === pid);
 
             if (pData) {
-                // Pass the object with CURRENT stats from playerStatsManual
+//Pass the object with CURRENT stats from playerStatsManual
                 window.saveSquadPlayer({
                     id: pData.id,
                     name: pData.name,
@@ -1906,7 +1906,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // Global Stepper Handler
+//Global Stepper Handler
     window.updateStepper = function (btn, delta) {
         const span = btn.parentElement.querySelector('.stepper-value');
         let val = parseInt(span.textContent) || 0;
@@ -1922,13 +1922,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         opponentInput.value = m.opponent;
         myScoreInput.value = m.myScore;
         opponentScoreInput.value = m.opponentScore;
-        dateInput.value = m.date ? m.date.split('T')[0] : ''; // Handle ISO date format
+        dateInput.value = m.date ? m.date.split('T')[0] : '';//Handle ISO date format
         formationSelect.value = m.formation || '4-3-3';
-        // Set League
+//Set League
         const leagueEl = getEl('leagueSelect');
         if (leagueEl) leagueEl.value = m.league || 'VPG';
 
-        // Pass the saved lineup directly to initializeLineup
+//Pass the saved lineup directly to initializeLineup
         window.initializeLineup(formationSelect.value, m.lineup);
         populateMatchPlayerStats(m.playerStats || m.stats_log || {});
         matchModal.classList.remove('hidden');
@@ -1949,7 +1949,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 });
                 if (res.ok) {
-                    // Remove from local array and refresh
+//Remove from local array and refresh
                     matches = matches.filter(x => x.id !== id);
                     renderApp();
                     if (window.showToast) window.showToast('Partido eliminado', 'success');
@@ -1970,7 +1970,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         currentLineup = [];
         window.initializeLineup(formationSelect.value);
         populateMatchPlayerStats();
-        // Reset league to VPG explicitly if needed, but form reset handles it
+//Reset league to VPG explicitly if needed, but form reset handles it
         const leagueEl = getEl('leagueSelect');
         if (leagueEl) leagueEl.value = 'VPG';
 
@@ -1986,7 +1986,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (name !== 'Seleccionar') mLineup.push({ pos: currentLineup[i].pos, name });
             });
 
-            // Gather stats from NEW Stepper UI
+//Gather stats from NEW Stepper UI
             const matchPlayerStats = {};
             document.querySelectorAll('.player-stat-row').forEach(row => {
                 const name = row.dataset.name;
@@ -1998,37 +1998,37 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
 
             const m = {
-                id: editingMatchId, // null if new
+                id: editingMatchId,//null if new
                 opponent: window.sanitize(opponentInput.value.trim()),
                 my_score: parseInt(myScoreInput.value) || 0,
                 opponent_score: parseInt(opponentScoreInput.value) || 0,
                 date: dateInput.value,
                 formation: formationSelect.value,
-                league: getEl('leagueSelect') ? getEl('leagueSelect').value : 'VPG', // Capture League
+                league: getEl('leagueSelect') ? getEl('leagueSelect').value : 'VPG',//Capture League
                 status: parseInt(myScoreInput.value) > parseInt(opponentScoreInput.value) ? 'win' : (parseInt(myScoreInput.value) < parseInt(opponentScoreInput.value) ? 'loss' : 'draw'),
                 lineup: mLineup,
                 stats_log: matchPlayerStats
             };
 
-            // Optimistic UI Update
+//Optimistic UI Update
             const isNew = !editingMatchId;
             const tempId = isNew ? Date.now().toString() : editingMatchId;
 
-            // 1. Create Optimistic Match Object (Internal Format)
+//1. Create Optimistic Match Object (Internal Format)
             const optimisticMatch = {
                 ...m,
                 id: tempId,
-                teamId: currentTeam, // Ensure visibility in renderApp
+                teamId: currentTeam,//Ensure visibility in renderApp
                 myScore: m.my_score,
                 opponentScore: m.opponent_score,
                 playerStats: matchPlayerStats,
-                // Ensure ID is string for consistency
+//Ensure ID is string for consistency
                 club_id: window.currentClubId
             };
 
-            // 2. Update Local State Immediately
+//2. Update Local State Immediately
             if (isNew) {
-                matches.unshift(optimisticMatch); // Add to top
+                matches.unshift(optimisticMatch);//Add to top
             } else {
                 const index = matches.findIndex(match => match.id == editingMatchId);
                 if (index !== -1) {
@@ -2036,12 +2036,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
 
-            // 3. Render UI Instantly
+//3. Render UI Instantly
             matchModal.classList.add('hidden');
             window.showToast('Guardando partido...', 'info');
             renderApp();
 
-            // 4. Send to Server in Background
+//4. Send to Server in Background
             try {
                 const res = await fetch('/api/matches', {
                     method: 'POST',
@@ -2056,10 +2056,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const savedData = await res.json();
                     window.showToast('Partido guardado correctamente', 'success');
 
-                    // Notify SyncEngine of local change to avoid self-update
+//Notify SyncEngine of local change to avoid self-update
                     if (SyncEngine) SyncEngine.notifyLocalChange('matches', matches);
 
-                    // Trigger share modal
+//Trigger share modal
                     window.shareMatch(optimisticMatch);
 
                 } else {
@@ -2095,7 +2095,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }, 500);
     };
 
-    // --- Change Password Handler ---
+//--- Change Password Handler ---
     const changePassForm = getEl('changePasswordForm');
     if (changePassForm) {
         changePassForm.onsubmit = async (e) => {
@@ -2169,7 +2169,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // --- Obsolete Handlers (Removed because they conflict with multi-tenant flow) ---
+//--- Obsolete Handlers (Removed because they conflict with multi-tenant flow) ---
 
     function renderMatches(tm) {
         if (!matchesList) return;
@@ -2182,7 +2182,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const history = [];
 
         tm.forEach(m => {
-            // Parse date ensuring local time comparison
+//Parse date ensuring local time comparison
             const d = new Date(m.date);
             const mDate = new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
@@ -2193,7 +2193,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
 
-        // Sort: Upcoming (Ascending), History (Descending)
+//Sort: Upcoming (Ascending), History (Descending)
         upcoming.sort((a, b) => new Date(a.date) - new Date(b.date));
         history.sort((a, b) => new Date(b.date) - new Date(a.date));
 
@@ -2242,7 +2242,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return div;
         };
 
-        // Render Upcoming
+//Render Upcoming
         if (upcoming.length > 0) {
             const h = document.createElement('h3');
             h.innerHTML = '<i class="ph-bold ph-calendar-check"></i> Próximos Partidos';
@@ -2251,14 +2251,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             upcoming.forEach(m => matchesList.appendChild(renderCard(m, false)));
         }
 
-        // Render History
+//Render History
         if (history.length > 0) {
             const h = document.createElement('h3');
             h.innerHTML = '<i class="ph-bold ph-clock-counter-clockwise"></i> Resultados Anteriores';
             h.style.cssText = 'margin: 30px 0 15px; font-size: 1.1rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px;';
             matchesList.appendChild(h);
 
-            // Apply Limit to History ONLY
+//Apply Limit to History ONLY
             const visible = history.slice(0, matchLimit);
             visible.forEach(m => matchesList.appendChild(renderCard(m, true)));
 
@@ -2286,7 +2286,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (gfDisplay) gfDisplay.textContent = stats.gf;
             if (gcDisplay) gcDisplay.textContent = stats.gc;
         } else {
-            // Fallback Logic
+//Fallback Logic
             const wins = tm.filter(m => m.status === 'win').length;
             const draws = tm.filter(m => m.status === 'draw').length;
             const losses = tm.filter(m => m.status === 'loss').length;
@@ -2298,7 +2298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // --- Squad Management ---
+//--- Squad Management ---
     window.editSquadPlayer = function (id) {
         const p = (savedSquadData[currentTeam] || []).find(x => x.id === id);
         if (!p) return;
@@ -2313,8 +2313,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!confirm('¿Borrar jugador?')) return;
 
         try {
-            // If ID is numeric (legacy/temp), we might need to handle it, but new system uses UUIDs
-            // For now, assume it's the ID returned by the DB
+//If ID is numeric (legacy/temp), we might need to handle it, but new system uses UUIDs
+//For now, assume it's the ID returned by the DB
             const res = await fetch(`/api/players/${id}`, { method: 'DELETE' });
             if (res.ok) {
                 savedSquadData[currentTeam] = (savedSquadData[currentTeam] || []).filter(x => x.id !== id);
@@ -2331,18 +2331,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function saveSquadPlayer(inputData) {
         let playerObj;
 
-        // Check if it's an event (from form) or raw data (from programmatic call)
+//Check if it's an event (from form) or raw data (from programmatic call)
         if (inputData && inputData.preventDefault) {
             inputData.preventDefault();
             const n = getEl('playerNameInput').value.trim();
             const p = getEl('playerPosInput').value;
             const num = getEl('playerNumberInput').value;
 
-            // Recuperar datos actuales si estamos editando para no perder stats ni foto
+//Recuperar datos actuales si estamos editando para no perder stats ni foto
             let currentPlayer = (savedSquadData[currentTeam] || []).find(x => x.id === editingPlayerId);
 
             playerObj = {
-                id: editingPlayerId, // null if creating new
+                id: editingPlayerId,//null if creating new
                 name: n,
                 position: p,
                 dorsal: parseInt(num) || 0,
@@ -2352,7 +2352,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 clean_sheets: currentPlayer ? (currentPlayer.clean_sheets || 0) : 0
             };
         } else {
-            // Programmatic update (like from updateStat)
+//Programmatic update (like from updateStat)
             playerObj = {
                 id: inputData.id,
                 name: inputData.name,
@@ -2365,7 +2365,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
         }
 
-        // Optimistic UI Update
+//Optimistic UI Update
         const isNew = !playerObj.id;
         const tempId = isNew ? Date.now().toString() : playerObj.id;
         const optimisticPlayer = {
@@ -2375,7 +2375,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             pos: playerObj.position
         };
 
-        // 1. Update Local State Immediately
+//1. Update Local State Immediately
         if (!savedSquadData[currentTeam]) savedSquadData[currentTeam] = [];
 
         if (isNew) {
@@ -2387,12 +2387,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // 2. Render UI Instantly
+//2. Render UI Instantly
         getEl('playerModal').classList.add('hidden');
         window.showToast('Guardando jugador...', 'info');
         renderApp();
 
-        // 3. Send to Server in Background
+//3. Send to Server in Background
         try {
             const res = await fetch('/api/players', {
                 method: 'POST',
@@ -2407,19 +2407,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const savedData = await res.json();
                 window.showToast('Jugador guardado correctamente', 'success');
 
-                // Update the temp ID with the real DB ID if it was new
+//Update the temp ID with the real DB ID if it was new
                 if (isNew && savedData.id) {
                     const localPlayer = savedSquadData[currentTeam].find(p => p.id === tempId);
                     if (localPlayer) {
                         localPlayer.id = savedData.id;
-                        // Also update stats mapping if necessary
+//Also update stats mapping if necessary
                         if (playerStatsManual[localPlayer.name]) {
-                            // Name shouldn't change ID but good to be safe
+//Name shouldn't change ID but good to be safe
                         }
                     }
                 }
 
-                // Notify SyncEngine
+//Notify SyncEngine
                 if (SyncEngine) SyncEngine.notifyLocalChange('players', savedSquadData[currentTeam]);
 
             } else {
@@ -2429,12 +2429,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (e) {
             console.error(e);
             window.showToast('Error al guardar. Verifica tu conexión.', 'error');
-            // Optional: Rollback logic
+//Optional: Rollback logic
         }
     }
     if (playerForm) playerForm.onsubmit = saveSquadPlayer;
 
-    // Position translation map (English to Spanish)
+//Position translation map (English to Spanish)
     const positionTranslations = {
         'GK': 'POR', 'POR': 'POR',
         'CB': 'DFC', 'LB': 'LI', 'RB': 'LD', 'LWB': 'CAI', 'RWB': 'CAD',
@@ -2449,7 +2449,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return positionTranslations[pos?.toUpperCase()] || pos || 'JUG';
     }
 
-    let squadShowAll = false; // Track if showing all players
+    let squadShowAll = false;//Track if showing all players
 
     function renderSquad() {
         const list = squadList;
@@ -2457,7 +2457,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         list.innerHTML = '';
         const isAdmin = window.isAdminCheck();
 
-        // Get and sort squad ALWAYS by position (GK → DEF → MID → ATK)
+//Get and sort squad ALWAYS by position (GK → DEF → MID → ATK)
         let squad = [...(savedSquadData[currentTeam] || [])];
         const posOrder = { 'GK':1,'POR':1,'CB':2,'DFC':2,'LB':3,'LI':3,'RB':3,'LD':3,'DEF':2,'CDM':4,'MCD':4,'CM':5,'MC':5,'CAM':6,'MCO':6,'LM':5,'MI':5,'RM':5,'MD':5,'MED':5,'LW':7,'EI':7,'RW':7,'ED':7,'ST':8,'DC':8,'CF':8,'MP':8,'DEL':8 };
         squad.sort((a, b) => {
@@ -2485,7 +2485,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             list.appendChild(tr);
         });
 
-        // Add "Show more" button if there are more than 5 players
+//Add "Show more" button if there are more than 5 players
         if (squad.length > 5) {
             const showMoreBtn = getEl('showMoreSquadBtn');
             if (showMoreBtn) {
@@ -2502,9 +2502,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // --- Attendance ---
-    // Dedicated function to save attendance (uses endpoint without admin auth)
-    // --- Attendance Save with 4s Cooldown ---
+//--- Attendance ---
+//Dedicated function to save attendance (uses endpoint without admin auth)
+//--- Attendance Save with 4s Cooldown ---
     let _attendanceCooldown = false;
     let _attendanceHasUnsaved = false;
 
@@ -2514,7 +2514,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        // 4-second cooldown to prevent concurrent saves
+//4-second cooldown to prevent concurrent saves
         if (_attendanceCooldown) {
             window.showToast('⏳ Espera unos segundos antes de guardar de nuevo...', 'warning');
             return;
@@ -2537,7 +2537,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         _attendanceHasUnsaved = false;
         _updateUnsavedIndicator();
 
-        // Activate 4-second cooldown
+//Activate 4-second cooldown
         _attendanceCooldown = true;
         const allConfirmBtns = document.querySelectorAll('.confirm-weekly-btn, #saveAttendanceBtn');
         allConfirmBtns.forEach(btn => {
@@ -2559,7 +2559,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return true;
     }
 
-    // Show/hide "unsaved changes" indicator
+//Show/hide "unsaved changes" indicator
     function _updateUnsavedIndicator() {
         let badge = document.getElementById('attendanceUnsavedBadge');
         if (!badge) {
@@ -2583,35 +2583,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.toggleAttendance = function (name, day) {
         const isAdmin = window.isAdminCheck();
 
-        // Check if user can modify this attendance
+//Check if user can modify this attendance
         if (!isAdmin && currentUser !== name) return;
 
-        // Initialize attendance structure if needed
+//Initialize attendance structure if needed
         if (!attendance[currentTeam]) attendance[currentTeam] = {};
         if (!attendance[currentTeam][name]) attendance[currentTeam][name] = {};
 
         const curr = attendance[currentTeam][name][day];
 
-        // Cycle: undefined -> true -> false -> 'maybe' -> delete (removes property)
+//Cycle: undefined -> true -> false -> 'maybe' -> delete (removes property)
         let newVal;
         if (curr === null || curr === undefined) newVal = true;
         else if (curr === true) newVal = false;
         else if (curr === false) newVal = 'maybe';
         else {
-            // 'maybe' -> remove property entirely (cleaner than null)
+//'maybe' -> remove property entirely (cleaner than null)
             delete attendance[currentTeam][name][day];
-            newVal = undefined; // Signal that we deleted
+            newVal = undefined;//Signal that we deleted
         }
 
         if (newVal !== undefined) {
             attendance[currentTeam][name][day] = newVal;
         }
 
-        // Mark as unsaved (local only — no server call)
+//Mark as unsaved (local only — no server call)
         _attendanceHasUnsaved = true;
         _updateUnsavedIndicator();
 
-        // Update UI immediately
+//Update UI immediately
         renderAttendance();
     };
 
@@ -2619,7 +2619,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!playerStatsList) return;
         playerStatsList.innerHTML = '';
 
-        // 1. Fetch & Merge Data from ALL teams dynamicly
+//1. Fetch & Merge Data from ALL teams dynamicly
         let allPlayers = [];
         Object.keys(savedSquadData).forEach(teamKey => {
             const squad = savedSquadData[teamKey] || [];
@@ -2630,9 +2630,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             })));
         });
 
-        // 2. Map Stats using the Engine (Matches + Manual)
+//2. Map Stats using the Engine (Matches + Manual)
         const processed = allPlayers.map(p => {
-            const totals = window.calculatePlayerTotalStats(p.name); // Uses StatsEngine
+            const totals = window.calculatePlayerTotalStats(p.name);//Uses StatsEngine
             return {
                 ...p,
                 g: totals.g || 0,
@@ -2642,7 +2642,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
         });
 
-        // 3. Global Sort (Goals > Assists > Name)
+//3. Global Sort (Goals > Assists > Name)
         const sorted = processed.sort((a, b) => {
             if (b.g !== a.g) return b.g - a.g;
             if (b.a !== a.a) return b.a - a.a;
@@ -2651,8 +2651,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const isAdmin = window.isAdminCheck();
 
-        // 4. Render Leader Cards (Top 3)
-        // Note: Logic for 'Pichichi', 'Asistente', 'Zamora' remains valid but now global
+//4. Render Leader Cards (Top 3)
+//Note: Logic for 'Pichichi', 'Asistente', 'Zamora' remains valid but now global
         if (leaderCards) {
             leaderCards.innerHTML = '';
             const topScorer = sorted[0];
@@ -2664,8 +2664,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (topCS && topCS.cs > 0) leaderCards.innerHTML += `<div class="leader-card"><div class="leader-title">ZAMORA</div><div class="leader-name">${topCS.name} <small>(${topCS._teamLabel})</small></div><div class="leader-val">${topCS.cs} Imbatido</div></div>`;
         }
 
-        // 5. Render Global Table
-        // We create the table structure once
+//5. Render Global Table
+//We create the table structure once
         const table = document.createElement('table');
         table.className = 'leaderboard-table';
         table.innerHTML = `
@@ -2688,7 +2688,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const tr = document.createElement('tr');
             tr.className = 'leaderboard-row ' + (index < 3 ? 'top-' + (index + 1) : '');
 
-            // Goals Control
+//Goals Control
             let goalsContent = `<span class="stat-num">${p.g}</span>`;
             if (isAdmin) {
                 goalsContent = `
@@ -2700,7 +2700,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 `;
             }
 
-            // Assists Control
+//Assists Control
             let assistsContent = `<span class="stat-num">${p.a}</span>`;
             if (isAdmin) {
                 assistsContent = `
@@ -2712,7 +2712,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 `;
             }
 
-            // CS Control
+//CS Control
             let csContent = `<span class="stat-num">${p.cs}</span>`;
             if (isAdmin) {
                 csContent = `
@@ -2751,7 +2751,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!attendanceList) return;
         attendanceList.innerHTML = '';
         
-        // 0. Core Data
+//0. Core Data
         const squad = savedSquadData[currentTeam] || [];
         const isAdmin = window.isAdminCheck();
         const isMobile = window.innerWidth < 768;
@@ -2761,7 +2761,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             ? { dom: 'D', lun: 'L', mar: 'M', mie: 'X', jue: 'J' }
             : { dom: 'DOM', lun: 'LUN', mar: 'MAR', mie: 'MIE', jue: 'JUE' };
 
-        // 1. Create Premium Grid Container
+//1. Create Premium Grid Container
         const container = document.createElement('div');
         container.className = 'attendance-premium-grid';
         container.style.cssText = `
@@ -2773,7 +2773,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             padding: ${isMobile ? '5px' : '10px'};
         `;
 
-        // 2. Render Header
+//2. Render Header
         const header = document.createElement('div');
         header.className = 'attendance-header';
         const gridCols = isMobile 
@@ -2801,7 +2801,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         header.innerHTML += `<div></div>`; 
         container.appendChild(header);
 
-        // 3. Filter squad: admins see all, users only see themselves
+//3. Filter squad: admins see all, users only see themselves
         const visibleSquad = isAdmin ? squad : squad.filter(p => p.name === currentUser);
 
         if (!isAdmin && visibleSquad.length === 0 && currentUser) {
@@ -2828,7 +2828,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 margin-bottom: 4px;
             `;
             
-            // Hover effect via JS
+//Hover effect via JS
             row.onmouseenter = () => {
                 if (!isMobile) {
                     row.style.background = 'rgba(255, 255, 255, 0.07)';
@@ -2844,7 +2844,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 row.style.boxShadow = 'none';
             };
 
-            // Player Info
+//Player Info
             const playerInfo = document.createElement('div');
             playerInfo.style.cssText = `display: flex; flex-direction: column; gap: 1px; overflow: hidden;`;
             playerInfo.innerHTML = `
@@ -2853,14 +2853,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
             row.appendChild(playerInfo);
 
-            // Day Cells
+//Day Cells
             days.forEach(d => {
                 const val = (attendance[currentTeam]?.[p.name]?.[d]);
                 const cell = document.createElement('div');
                 cell.className = `att-cell active-${val}`;
                 cell.id = `att_${p.name}_${d}`;
                 
-                // Base cell style
+//Base cell style
                 let cellBg = 'rgba(255,255,255,0.03)';
                 let cellBorder = 'rgba(255,255,255,0.06)';
                 let iconColor = 'rgba(255,255,255,0.1)';
@@ -2909,7 +2909,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 
                 cell.onclick = () => window.toggleAttendance(p.name, d);
                 
-                // Cell hover
+//Cell hover
                 if (!isMobile) {
                     cell.onmouseenter = () => { cell.style.transform = 'scale(1.1) translateY(-2px)'; cell.style.background = 'rgba(255,255,255,0.1)'; };
                     cell.onmouseleave = () => { cell.style.transform = 'scale(1)'; cell.style.background = cellBg; };
@@ -2918,7 +2918,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 row.appendChild(cell);
             });
 
-            // Action Cell (Reset for Admin)
+//Action Cell (Reset for Admin)
             const actionCell = document.createElement('div');
             actionCell.style.textAlign = 'right';
             if (isAdmin) {
@@ -2942,7 +2942,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         attendanceList.appendChild(container);
 
-        // Update Confirm Buttons
+//Update Confirm Buttons
         const btns = document.querySelectorAll('.confirm-weekly-btn');
         btns.forEach(btn => {
             if (currentUser && !isAdmin) {
@@ -2958,9 +2958,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // --- Atomic Toggle Attendance ---
+//--- Atomic Toggle Attendance ---
     window.toggleAttendance = async function (name, day) {
-        // Only allow editing own attendance (unless admin)
+//Only allow editing own attendance (unless admin)
         const isAdmin = window.isAdminCheck();
         if (!isAdmin && name !== currentUser) return;
 
@@ -2974,7 +2974,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (oldVal === false) newVal = 'maybe';
         else newVal = null;
 
-        // Visual Feedback (Optimistic)
+//Visual Feedback (Optimistic)
         const cell = document.getElementById(`att_${name}_${day}`);
         if (cell) {
             cell.classList.add('loading');
@@ -2996,10 +2996,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (!res.ok) throw new Error('Error al guardar');
 
-            // Update local state
+//Update local state
             attendance[currentTeam][name][day] = newVal;
             
-            // Log History (Lazy/Background)
+//Log History (Lazy/Background)
             const logLabels = { true: '✔ Presente', false: '✖ Ausente', maybe: '➖ Dudoso', null: '⊘ Vacío' };
             fetch(`/api/club/${window.currentClubId}/attendance-history`, {
                 method: 'POST',
@@ -3024,10 +3024,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!confirm(`¿Resetear la asistencia de ${name}?`)) return;
 
         try {
-            // We use the same PATCH but with null for all days or a dedicated loop
-            // For simplicity and to match the new "Premium" feel, let's just clear locally and save
-            // Actually, let's use a cleaner approach: a loop of patches or a dedicated endpoint.
-            // Since I added a reset endpoint for TEAMS, let's just do it individually here.
+//We use the same PATCH but with null for all days or a dedicated loop
+//For simplicity and to match the new "Premium" feel, let's just clear locally and save
+//Actually, let's use a cleaner approach: a loop of patches or a dedicated endpoint.
+//Since I added a reset endpoint for TEAMS, let's just do it individually here.
             
             const days = ['dom', 'lun', 'mar', 'mie', 'jue'];
             for (const d of days) {
@@ -3046,7 +3046,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // --- Bulk Save ---
+//--- Bulk Save ---
     window.saveAttendanceData = async function () {
         const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
             method: 'PUT',
@@ -3056,8 +3056,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!res.ok) throw new Error('Error saving bulk attendance');
     };
 
-    // --- RESET ALL BUTTON ---
-    const saveAttendanceBtn = getEl('saveAttendanceBtn');
+//--- RESET ALL BUTTON ---
     if (saveAttendanceBtn) {
         saveAttendanceBtn.onclick = async () => {
             try {
@@ -3081,7 +3080,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
             if (!res.ok) throw new Error('Error');
             
-            // Clear locally
+//Clear locally
             if (attendance[currentTeam]) {
                 for (const p in attendance[currentTeam]) attendance[currentTeam][p] = {};
             }
@@ -3112,7 +3111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // --- Lineup Builder (Alineación + WhatsApp) ---
+//--- Lineup Builder (Alineación + WhatsApp) ---
     const lineupFormations = {
         '4-3-3': [
             { pos: 'POR', x: 50, y: 92 },
@@ -3160,7 +3159,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ]
     };
 
-    // Position compatibility mapping: which squad positions can play each formation slot
+//Position compatibility mapping: which squad positions can play each formation slot
     const positionGroups = {
         'POR': ['GK', 'POR'],
         'DFC': ['CB', 'DFC', 'DEF', 'LB', 'LI', 'RB', 'LD'],
@@ -3180,14 +3179,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function getPlayersForSlot(slotPos, squad) {
         const allowed = positionGroups[slotPos] || [];
-        if (allowed.length === 0) return squad; // Fallback: show all
+        if (allowed.length === 0) return squad;//Fallback: show all
         return squad.filter(p => {
             const pPos = (p.pos || p.position || '').toUpperCase();
             return allowed.includes(pPos);
         });
     }
 
-    let lineupSelections = {}; // { 0: 'PlayerName', 1: 'PlayerName', ... }
+    let lineupSelections = {};//{ 0: 'PlayerName', 1: 'PlayerName', ... }
 
     window.renderAlineacion = function () {
         const pitch = getEl('lineupPitch');
@@ -3199,7 +3198,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const positions = lineupFormations[formation] || lineupFormations['4-3-3'];
         const squad = savedSquadData[currentTeam] || [];
 
-        // Render Pitch
+//Render Pitch
         pitch.innerHTML = '';
         positions.forEach((slot, idx) => {
             const playerName = lineupSelections[idx] || '';
@@ -3218,7 +3217,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             pitch.appendChild(div);
         });
 
-        // Render selectors grid (filtered by position)
+//Render selectors grid (filtered by position)
         grid.innerHTML = `<h4 style="margin-bottom: 15px; color: var(--primary-accent);"><i class="ph ph-list-plus"></i> Seleccionar Jugadores</h4>`;
         const selectGrid = document.createElement('div');
         selectGrid.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px;';
@@ -3236,9 +3235,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             select.style.cssText = 'background: rgba(0,0,0,0.4); color: #fff; border: 1px solid rgba(255,255,255,0.1); padding: 8px 10px; border-radius: 8px; font-family: inherit; font-size: 0.85rem;';
             select.innerHTML = '<option value="">— Vacío —</option>';
 
-            // Filter players by position compatibility
+//Filter players by position compatibility
             const filteredSquad = getPlayersForSlot(slot.pos, squad);
-            // Also add "Todos" group if filtering left nothing
+//Also add "Todos" group if filtering left nothing
             const playersToShow = filteredSquad.length > 0 ? filteredSquad : squad;
 
             playersToShow.forEach(p => {
@@ -3249,7 +3248,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 select.appendChild(opt);
             });
 
-            // If there are more players not in the filtered list, add a separator
+//If there are more players not in the filtered list, add a separator
             if (filteredSquad.length > 0 && filteredSquad.length < squad.length) {
                 const optGroup = document.createElement('optgroup');
                 optGroup.label = '── Otros jugadores ──';
@@ -3277,7 +3276,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.updateLineupPreview();
     };
 
-    // --- Canvas Image Generation ---
+//--- Canvas Image Generation ---
     window.generateLineupImage = function () {
         const formationSelect = getEl('lineupFormationSelect');
         const formation = formationSelect ? formationSelect.value : '4-3-3';
@@ -3290,7 +3289,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         canvas.height = H;
         const ctx = canvas.getContext('2d');
 
-        // Background: dark green pitch
+//Background: dark green pitch
         const grad = ctx.createLinearGradient(0, 0, 0, H);
         grad.addColorStop(0, '#1a4a25');
         grad.addColorStop(0.5, '#0d2e14');
@@ -3298,69 +3297,69 @@ document.addEventListener('DOMContentLoaded', async () => {
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, W, H);
 
-        // Pitch lines
+//Pitch lines
         ctx.strokeStyle = 'rgba(255,255,255,0.15)';
         ctx.lineWidth = 2;
-        // Border
+//Border
         ctx.strokeRect(40, 40, W - 80, H - 80);
-        // Center line
+//Center line
         ctx.beginPath();
-        ctx.moveTo(40, H / 2);
-        ctx.lineTo(W - 40, H / 2);
+        ctx.moveTo(40, H/2);
+        ctx.lineTo(W - 40, H/2);
         ctx.stroke();
-        // Center circle
+//Center circle
         ctx.beginPath();
-        ctx.arc(W / 2, H / 2, 60, 0, Math.PI * 2);
+        ctx.arc(W/2, H/2, 60, 0, Math.PI * 2);
         ctx.stroke();
-        // Center dot
+//Center dot
         ctx.fillStyle = 'rgba(255,255,255,0.2)';
         ctx.beginPath();
-        ctx.arc(W / 2, H / 2, 4, 0, Math.PI * 2);
+        ctx.arc(W/2, H/2, 4, 0, Math.PI * 2);
         ctx.fill();
-        // Penalty areas
-        ctx.strokeRect(W / 2 - 120, 40, 240, 100);
-        ctx.strokeRect(W / 2 - 120, H - 140, 240, 100);
-        // Goal areas
-        ctx.strokeRect(W / 2 - 60, 40, 120, 40);
-        ctx.strokeRect(W / 2 - 60, H - 80, 120, 40);
+//Penalty areas
+        ctx.strokeRect(W/2 - 120, 40, 240, 100);
+        ctx.strokeRect(W/2 - 120, H - 140, 240, 100);
+//Goal areas
+        ctx.strokeRect(W/2 - 60, 40, 120, 40);
+        ctx.strokeRect(W/2 - 60, H - 80, 120, 40);
 
-        // Header: team name + formation
+//Header: team name + formation
         ctx.fillStyle = 'rgba(0,0,0,0.6)';
         ctx.fillRect(0, 0, W, 70);
         ctx.font = 'bold 28px Outfit, Arial, sans-serif';
         ctx.fillStyle = '#fff';
         ctx.textAlign = 'center';
-        ctx.fillText(`⚽ ${teamName}`, W / 2, 38);
+        ctx.fillText(`⚽ ${teamName}`, W/2, 38);
         ctx.font = '18px Outfit, Arial, sans-serif';
         ctx.fillStyle = '#00ff88';
-        ctx.fillText(`Formación: ${formation}`, W / 2, 60);
+        ctx.fillText(`Formación: ${formation}`, W/2, 60);
 
-        // Compute accent color
+//Compute accent color
         const accent = getComputedStyle(document.documentElement).getPropertyValue('--primary-accent').trim() || '#00ff88';
 
-        // Draw players (jersey shapes)
+//Draw players (jersey shapes)
         function drawJersey(ctx, cx, cy, size, fillColor, strokeColor, lineW) {
             const s = size;
             ctx.beginPath();
-            // Collar left
+//Collar left
             ctx.moveTo(cx - s * 0.25, cy - s * 0.5);
-            // Left sleeve top
+//Left sleeve top
             ctx.lineTo(cx - s * 0.6, cy - s * 0.35);
-            // Left sleeve bottom
+//Left sleeve bottom
             ctx.lineTo(cx - s * 0.6, cy - s * 0.05);
-            // Left armpit
+//Left armpit
             ctx.lineTo(cx - s * 0.35, cy - s * 0.05);
-            // Bottom left
+//Bottom left
             ctx.lineTo(cx - s * 0.35, cy + s * 0.5);
-            // Bottom right
+//Bottom right
             ctx.lineTo(cx + s * 0.35, cy + s * 0.5);
-            // Right side up
+//Right side up
             ctx.lineTo(cx + s * 0.35, cy - s * 0.05);
-            // Right sleeve bottom
+//Right sleeve bottom
             ctx.lineTo(cx + s * 0.6, cy - s * 0.05);
-            // Right sleeve top
+//Right sleeve top
             ctx.lineTo(cx + s * 0.6, cy - s * 0.35);
-            // Collar right
+//Collar right
             ctx.lineTo(cx + s * 0.25, cy - s * 0.5);
             ctx.closePath();
             ctx.fillStyle = fillColor;
@@ -3371,12 +3370,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         positions.forEach((slot, idx) => {
-            const px = (slot.x / 100) * (W - 80) + 40;
-            const py = (slot.y / 100) * (H - 160) + 80;
+            const px = (slot.x/100) * (W - 80) + 40;
+            const py = (slot.y/100) * (H - 160) + 80;
             const name = lineupSelections[idx] || '';
 
             if (name) {
-                // Shadow
+//Shadow
                 ctx.shadowColor = 'rgba(0,0,0,0.5)';
                 ctx.shadowBlur = 15;
                 ctx.shadowOffsetY = 6;
@@ -3388,21 +3387,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                 drawJersey(ctx, px, py - 6, 85, 'rgba(255,255,255,0.1)', 'rgba(255,255,255,0.25)', 2.5);
             }
 
-            // Position label inside jersey
+//Position label inside jersey
             ctx.font = 'bold 22px Outfit, Arial, sans-serif';
             ctx.fillStyle = name ? '#000' : 'rgba(255,255,255,0.6)';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(slot.pos, px, py - 2);
 
-            // Player name below jersey
+//Player name below jersey
             if (name) {
                 const displayName = name.length > 14 ? name.substring(0, 13) + '…' : name;
                 const textW = ctx.measureText(displayName).width + 24;
                 ctx.font = 'bold 22px Outfit, Arial, sans-serif';
-                // Background pill
+//Background pill
                 ctx.fillStyle = 'rgba(0,0,0,0.85)';
-                const rx = px - textW / 2, ry = py + 35;
+                const rx = px - textW/2, ry = py + 35;
                 ctx.beginPath();
                 ctx.roundRect(rx, ry, textW, 30, 8);
                 ctx.fill();
@@ -3412,14 +3411,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
 
-        // Footer
+//Footer
         ctx.fillStyle = 'rgba(0,0,0,0.6)';
         ctx.fillRect(0, H - 40, W, 40);
         ctx.font = '14px Outfit, Arial, sans-serif';
         ctx.fillStyle = 'rgba(255,255,255,0.5)';
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
-        ctx.fillText(`📅 ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`, W / 2, H - 20);
+        ctx.fillText(`📅 ${new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`, W/2, H - 20);
 
         return canvas;
     };
@@ -3440,7 +3439,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.shareLineupImageWhatsApp = function () {
         const canvas = window.generateLineupImage();
         canvas.toBlob(async blob => {
-            // Try native share API (mobile)
+//Try native share API (mobile)
             if (navigator.share && navigator.canShare) {
                 const file = new File([blob], 'alineacion.png', { type: 'image/png' });
                 const shareData = { files: [file], title: 'Alineación', text: '⚽ Alineación del equipo' };
@@ -3449,11 +3448,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                         await navigator.share(shareData);
                         return;
                     } catch (e) {
-                        if (e.name === 'AbortError') return; // User cancelled
+                        if (e.name === 'AbortError') return;//User cancelled
                     }
                 }
             }
-            // Fallback: download image + show instructions
+//Fallback: download image + show instructions
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
@@ -3472,14 +3471,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             preview.textContent = 'Selecciona jugadores para ver la vista previa...';
             return;
         }
-        // Render canvas inside preview
+//Render canvas inside preview
         const canvas = window.generateLineupImage();
         canvas.style.cssText = 'width: 100%; max-width: 400px; border-radius: 10px; display: block; margin: 0 auto;';
         preview.innerHTML = '';
         preview.appendChild(canvas);
     };
 
-    // Wire up buttons
+//Wire up buttons
     const shareWABtn = getEl('shareLineupWhatsAppBtn');
     const copyLineupBtn = getEl('copyLineupBtn');
     const clearLineupBtn = getEl('clearLineupBtn');
@@ -3497,10 +3496,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.renderAlineacion();
     };
 
-    // --- Simulation ---
-    // --- Simulation / Plays Module ---
+//--- Simulation ---
+//--- Simulation/Plays Module ---
 
-    // Toggle Sidebar Tabs
+//Toggle Sidebar Tabs
     window.switchBuilderTab = function (tab) {
         document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.sidebar-content').forEach(c => c.classList.remove('active', 'hidden'));
@@ -3516,7 +3515,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // Specific Token Adders
+//Specific Token Adders
     window.addBallToken = () => window.addPlayerToPitch({ number: '', type: 'ball' });
     window.addConeToken = () => window.addPlayerToPitch({ number: '', type: 'cone' });
 
@@ -3527,7 +3526,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const tokenId = id || Date.now() + Math.random().toString(36).substr(2, 5);
         const token = document.createElement('div');
-        token.className = 'pitch-token'; // New Premium Class
+        token.className = 'pitch-token';//New Premium Class
         if (player.type === 'ball') token.classList.add('token-ball');
         if (player.type === 'cone') token.classList.add('token-cone');
 
@@ -3535,13 +3534,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         token.dataset.num = player.number || '';
         token.dataset.type = player.type || 'player';
 
-        // Inner Content (ROBUST Chapas Structure)
+//Inner Content (ROBUST Chapas Structure)
         const inner = document.createElement('div');
         inner.className = 'token-inner';
 
         if (player.type !== 'ball' && player.type !== 'cone') {
             inner.textContent = player.number || '';
-            // Apply team color if available (could extend later)
+//Apply team color if available (could extend later)
         }
 
         token.appendChild(inner);
@@ -3549,15 +3548,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         token.style.left = posX;
         token.style.top = posY;
 
-        // Intro animation (pop in)
+//Intro animation (pop in)
         token.style.transform = 'translate(-50%, -50%) scale(0)';
         setTimeout(() => {
             token.style.transition = 'transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
             token.style.transform = 'translate(-50%, -50%) scale(1)';
-            setTimeout(() => { token.style.transition = 'none'; }, 300); // Remove transition after pop for fluid drag
+            setTimeout(() => { token.style.transition = 'none'; }, 300);//Remove transition after pop for fluid drag
         }, 10);
 
-        // Dragging Logic
+//Dragging Logic
         token.onmousedown = (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -3565,15 +3564,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             draggedToken = token;
 
             const rect = token.getBoundingClientRect();
-            dragOffset.x = e.clientX - rect.left - rect.width / 2;
-            dragOffset.y = e.clientY - rect.top - rect.height / 2;
+            dragOffset.x = e.clientX - rect.left - rect.width/2;
+            dragOffset.y = e.clientY - rect.top - rect.height/2;
 
             token.style.cursor = 'grabbing';
             token.style.zIndex = '2000';
             token.classList.add('dragging');
         };
 
-        // Double click to remove
+//Double click to remove
         token.ondblclick = async (e) => {
             e.stopPropagation();
             token.style.transform = 'translate(-50%, -50%) scale(0)';
@@ -3586,8 +3585,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         pitch.appendChild(token);
     };
 
-    // Global Drag Handlers (Attached once to window)
-    // Global Drag Handlers
+//Global Drag Handlers (Attached once to window)
+//Global Drag Handlers
     window.addEventListener('mousemove', (e) => {
         if (!isDraggingToken || !draggedToken) return;
 
@@ -3595,17 +3594,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!pitch) return;
 
         const rect = pitch.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0) return; // Prevent division by zero
+        if (rect.width === 0 || rect.height === 0) return;//Prevent division by zero
 
-        // Calculate relative position %
-        let x = ((e.clientX - dragOffset.x - rect.left) / rect.width) * 100;
-        let y = ((e.clientY - dragOffset.y - rect.top) / rect.height) * 100;
+//Calculate relative position %
+        let x = ((e.clientX - dragOffset.x - rect.left)/rect.width) * 100;
+        let y = ((e.clientY - dragOffset.y - rect.top)/rect.height) * 100;
 
-        // Strict Clamping 0-100
+//Strict Clamping 0-100
         x = Math.max(0, Math.min(100, x));
         y = Math.max(0, Math.min(100, y));
 
-        if (isNaN(x) || isNaN(y)) return; // Safety check
+        if (isNaN(x) || isNaN(y)) return;//Safety check
 
         draggedToken.style.left = `${x}% `;
         draggedToken.style.top = `${y}% `;
@@ -3624,7 +3623,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    // Save Logic (Modified for Multiple Plays)
+//Save Logic (Modified for Multiple Plays)
     window.saveTactics = async function () {
         const pitch = getEl('builderPitch');
         const tokens = [];
@@ -3638,14 +3637,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         });
 
-        // Initialize array if empty
+//Initialize array if empty
         if (!Array.isArray(tacticsData[currentTeam])) {
             tacticsData[currentTeam] = [];
         }
 
-        // Find or Create Play
+//Find or Create Play
         if (!currentPlayId) {
-            // If no play selected, save to a default 'Primary' slot
+//If no play selected, save to a default 'Primary' slot
             const defaultPlay = tacticsData[currentTeam].find(p => p.id === 'default');
             if (defaultPlay) {
                 defaultPlay.tokens = tokens;
@@ -3665,13 +3664,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         await saveData();
     };
 
-    // Save New Play Button Handler
+//Save New Play Button Handler
     if (getEl('saveNewPlayBtn')) {
         getEl('saveNewPlayBtn').onclick = async () => {
             const name = getEl('newPlayName').value.trim();
             if (!name) return alert('Ponle un nombre a la jugada.');
 
-            // Create copy of current board state
+//Create copy of current board state
             const pitch = getEl('builderPitch');
             const tokens = [];
             pitch.querySelectorAll('.pitch-token').forEach(t => {
@@ -3692,22 +3691,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             currentPlayId = newPlay.id;
             getEl('newPlayName').value = '';
             await saveData();
-            renderSimulacion(); // Refresh list
+            renderSimulacion();//Refresh list
             alert('Jugada guardada!');
         };
     }
 
     window.loadPlay = function (playId) {
         currentPlayId = playId;
-        renderSimulacion(); // Re-render everything
+        renderSimulacion();//Re-render everything
     };
 
     window.deletePlay = async function (e, playId) {
-        e.stopPropagation(); // prevent load
+        e.stopPropagation();//prevent load
         if (!confirm('¿Borrar esta jugada?')) return;
 
         tacticsData[currentTeam] = tacticsData[currentTeam].filter(p => p.id !== playId);
-        if (currentPlayId === playId) currentPlayId = null; // Reset if deleting current
+        if (currentPlayId === playId) currentPlayId = null;//Reset if deleting current
         await saveData();
         renderSimulacion();
     };
@@ -3734,7 +3733,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const pitch = getEl('builderPitch');
         const isAdmin = window.isAdminCheck();
 
-        // 1. Render Player List (Sidebar) - Available for all users
+//1. Render Player List (Sidebar) - Available for all users
         if (builderList) {
             builderList.innerHTML = '';
             const squad = savedSquadData[currentTeam] || [];
@@ -3742,11 +3741,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (squad.length > 0) {
                 squad.forEach(p => {
                     const card = document.createElement('div');
-                    card.className = 'builder-card'; // Wrapper
-                    card.dataset.name = p.name; // For tooltip
-                    card.title = p.name; // Tooltip on hover
+                    card.className = 'builder-card';//Wrapper
+                    card.dataset.name = p.name;//For tooltip
+                    card.title = p.name;//Tooltip on hover
 
-                    // Inner "Chapa" look similar to pitch tokens
+//Inner "Chapa" look similar to pitch tokens
                     card.innerHTML = `<div class="card-inner">${p.number}</div>`;
 
                     card.onclick = () => window.addPlayerToPitch(p);
@@ -3757,7 +3756,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // 2. Render Saved Plays List
+//2. Render Saved Plays List
         if (savedList) {
             savedList.innerHTML = '';
             const plays = Array.isArray(tacticsData[currentTeam]) ? tacticsData[currentTeam] : [];
@@ -3783,8 +3782,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
-        // 3. Render Pitch Content
-        // Determine which tokens to show
+//3. Render Pitch Content
+//Determine which tokens to show
         let tokensToShow = [];
         if (currentPlayId) {
             const play = (tacticsData[currentTeam] || []).find(p => p.id === currentPlayId);
@@ -3793,7 +3792,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (getEl('currentPlayTitle')) getEl('currentPlayTitle').textContent = play.name;
             }
         } else {
-            // Fallback or empty
+//Fallback or empty
             if (getEl('currentPlayTitle')) getEl('currentPlayTitle').textContent = 'Selecciona una jugada';
         }
 
@@ -3803,25 +3802,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // Dedicated polling already handled by global interval above
-    /*
+//Dedicated polling already handled by global interval above
+/*
     setInterval(async () => {
         if (currentView === 'simulacion' && !window.isAdminCheck()) {
-            await syncData(); // This updates tacticsData and calls renderApp -> renderSimulacion
+            await syncData();//This updates tacticsData and calls renderApp -> renderSimulacion
         }
     }, 3000);
     */
 
-    // --- Lineup Selection ---
+//--- Lineup Selection ---
     window.initializeLineup = function (f, savedLineup) {
         if (!pitchContainer) return;
         pitchContainer.innerHTML = '';
         const posArr = formations[f] || formations['4-3-3'];
 
-        // If savedLineup is provided (from editing), use it. Otherwise check currentLineup.
+//If savedLineup is provided (from editing), use it. Otherwise check currentLineup.
         const lineupToUse = savedLineup || currentLineup;
 
-        // Create a map of position -> name from saved lineup for quick lookup
+//Create a map of position -> name from saved lineup for quick lookup
         const savedPositions = {};
         if (lineupToUse && lineupToUse.length > 0) {
             lineupToUse.forEach(p => {
@@ -3831,7 +3830,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
-        // Rebuild currentLineup with all 11 positions, filling in names from saved data
+//Rebuild currentLineup with all 11 positions, filling in names from saved data
         currentLineup = posArr.map(p => ({
             pos: p.n,
             name: savedPositions[p.n] || ''
@@ -3873,19 +3872,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (typeof label === 'object') label.textContent = name || 'Seleccionar';
         getEl('playerSelectModal').classList.add('hidden');
 
-        // Refresh stats list to move player to "Titulares" vs "Reservas"
-        // Preserve current input values
+//Refresh stats list to move player to "Titulares" vs "Reservas"
+//Preserve current input values
         if (typeof window.getMatchStatsFromDOM === 'function') {
             const currentStats = window.getMatchStatsFromDOM();
             populateMatchPlayerStats(currentStats);
         }
     };
 
-    // --- Calendar ---
+//--- Calendar ---
     window.addCalendarEvent = async function (e) {
         e.preventDefault();
         const date = calDateInput.value;
-        const time = calTimeInput.value; // Capturar hora
+        const time = calTimeInput.value;//Capturar hora
         const opponent = window.sanitize(calOpponentInput.value.trim());
         const phone = window.sanitize(calPhoneInput ? calPhoneInput.value.trim() : '');
 
@@ -3894,19 +3893,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!calendarData[currentTeam]) calendarData[currentTeam] = [];
         calendarData[currentTeam].push({ id: Date.now(), date, time, opponent, phone });
 
-        // Optimistic UI: Render and Close first
+//Optimistic UI: Render and Close first
         calendarForm.reset();
         calendarModal.classList.add('hidden');
         renderCalendar();
         window.showToast('Evento creado. Guardando...', 'info');
 
-        // Background Sync
+//Background Sync
         (async () => {
             try {
-                // 1. Save Data
+//1. Save Data
                 await saveData();
 
-                // 2. Send Notification
+//2. Send Notification
                 console.log("Intentando enviar notificación a Discord...");
                 await window.sendMatchNotification({ rival: opponent, fecha: date, hora: time });
 
@@ -3921,7 +3920,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.sendMatchNotification = async function (matchData) {
         try {
             console.log("📡 Enviando notificación...", matchData);
-            // IMPORTANTE: Usamos la API para no exponer el Webhook en el navegador y evitar bloqueos de CORS
+//IMPORTANTE: Usamos la API para no exponer el Webhook en el navegador y evitar bloqueos de CORS
             await fetch('/api/notify', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -3945,7 +3944,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             getEl('calendarDetailModal').classList.add('hidden');
         }
     };
-    // Ensure global access
+//Ensure global access
     window.deleteCalendarEvent = deleteCalendarEvent;
     window.deleteCalendarEvent = deleteCalendarEvent;
 
@@ -3978,12 +3977,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                         </button>
                     </div>
                 `;
-        // Ensure admin buttons are visible if user is admin
+//Ensure admin buttons are visible if user is admin
         updateAuthUI();
         modal.classList.remove('hidden');
     };
 
-    // Close Detail Modal Handler
+//Close Detail Modal Handler
     if (getEl('closeCalendarDetailBtn')) getEl('closeCalendarDetailBtn').onclick = () => getEl('calendarDetailModal').classList.add('hidden');
 
     function renderCalendar() {
@@ -4015,7 +4014,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 eventsByDay = CalendarEngine.groupEventsByDay(eventsThisMonth);
             }
         } else {
-            // Fallback Legacy Logic
+//Fallback Legacy Logic
             eventsThisMonth = events.filter(e => {
                 const eDate = new Date(e.date);
                 return eDate.getMonth() === month && eDate.getFullYear() === year;
@@ -4042,7 +4041,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        // Render only days with events as compact cards
+//Render only days with events as compact cards
         Object.keys(eventsByDay).sort((a, b) => parseInt(a) - parseInt(b)).forEach(day => {
             const d = parseInt(day);
             const currentDayDate = new Date(year, month, d);
@@ -4096,7 +4095,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // --- Scouting Module ---
+//--- Scouting Module ---
     window.addRival = async function (e) {
         e.preventDefault();
         const name = getEl('rivalName').value.trim();
@@ -4207,7 +4206,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderCalendar();
     };
 
-    // --- Media Tools ---
+//--- Media Tools ---
     window.switchPhotocallSubView = function (view) {
         document.querySelectorAll('.photocall-sub-view').forEach(s => s.classList.add('hidden'));
         getEl('photocallHero').classList.remove('hidden');
@@ -4222,11 +4221,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.openMediaHub = function () {
-        // Return to the tools selection menu
+//Return to the tools selection menu
         window.switchPhotocallSubView('tools');
     };
 
-    // Filter Logic
+//Filter Logic
     let currentGalleryFilter = 'TODO';
 
     function renderPhotocall() {
@@ -4236,7 +4235,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const allData = photocallData[currentTeam] || [];
 
-        // Filter Data
+//Filter Data
         const filteredData = currentGalleryFilter === 'TODO'
             ? allData
             : allData.filter(p => (p.tag || 'OTROS').toUpperCase() === currentGalleryFilter);
@@ -4247,25 +4246,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         filteredData.forEach(p => {
-            // Find original index
+//Find original index
             const originalIdx = allData.indexOf(p);
 
             const item = document.createElement('div');
             item.className = 'gallery-item';
 
-            // Simplified structure as requested by user
+//Simplified structure as requested by user
             item.innerHTML = `
                     <img src="${p.url}" alt="${p.title || 'Foto'}" loading="lazy">
                         `;
 
-            // Click to open lightbox
+//Click to open lightbox
             item.onclick = () => {
                 const lightbox = document.getElementById('lightboxModal');
                 const lightboxImg = document.getElementById('lightboxImage');
                 if (lightbox && lightboxImg) {
                     lightboxImg.src = p.url;
                     lightbox.classList.remove('hidden');
-                    lightbox.style.display = 'flex'; // Ensure flex for centering
+                    lightbox.style.display = 'flex';//Ensure flex for centering
                 }
             };
 
@@ -4280,18 +4279,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         const btns = document.querySelectorAll('.fc-filter-btn');
         btns.forEach(btn => {
             btn.onclick = () => {
-                // Update active state
+//Update active state
                 btns.forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
 
-                // Update State & Render
+//Update State & Render
                 currentGalleryFilter = btn.dataset.filter;
                 renderPhotocall();
             };
         });
     }
 
-    // Close Lightbox Logic
+//Close Lightbox Logic
     const closeBtn = document.getElementById('closeLightboxBtn');
     if (closeBtn) {
         closeBtn.onclick = () => {
@@ -4301,7 +4300,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // Close on background click
+//Close on background click
     const galleryLbModal = document.getElementById('lightboxModal');
     if (galleryLbModal) {
         galleryLbModal.onclick = (e) => {
@@ -4312,9 +4311,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // Photo Upload with Category Selection
+//Photo Upload with Category Selection
     const photoUpload = getEl('photoUpload');
-    let pendingPhotoData = null; // Store the uploaded photo data temporarily
+    let pendingPhotoData = null;//Store the uploaded photo data temporarily
 
     if (photoUpload) {
         photoUpload.onchange = (e) => {
@@ -4323,34 +4322,34 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const reader = new FileReader();
             reader.onload = (re) => {
-                // Store the photo data
+//Store the photo data
                 pendingPhotoData = re.target.result;
 
-                // Show preview
+//Show preview
                 const previewImg = getEl('photoPreviewImg');
                 if (previewImg) {
                     previewImg.src = pendingPhotoData;
                     previewImg.style.display = 'block';
                 }
 
-                // Reset form
+//Reset form
                 const titleInput = getEl('photoTitleInput');
                 if (titleInput) titleInput.value = '';
                 const categorySelect = getEl('photoCategorySelect');
                 if (categorySelect) categorySelect.value = 'MOMENTO';
 
-                // Show modal
+//Show modal
                 const modal = getEl('photoUploadModal');
                 if (modal) modal.classList.remove('hidden');
             };
             reader.readAsDataURL(file);
 
-            // Reset input to allow same file selection again
+//Reset input to allow same file selection again
             e.target.value = '';
         };
     }
 
-    // Photo Upload Form Submit
+//Photo Upload Form Submit
     const photoUploadForm = getEl('photoUploadForm');
     if (photoUploadForm) {
         photoUploadForm.onsubmit = async (e) => {
@@ -4372,7 +4371,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             await saveData();
             renderPhotocall();
 
-            // Close modal and reset
+//Close modal and reset
             getEl('photoUploadModal')?.classList.add('hidden');
             pendingPhotoData = null;
             getEl('photoPreviewImg').style.display = 'none';
@@ -4387,8 +4386,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderPhotocall();
     };
 
-    // --- TOTW Save & Preview ---
-    // TOTW Preview Logic
+//--- TOTW Save & Preview ---
+//TOTW Preview Logic
     const totwInputs = ['futName', 'futRating', 'futPos', 'futImg', 'futPac', 'futSho', 'futPas', 'futDri', 'futDef', 'futPhy'];
     totwInputs.forEach(id => {
         const inp = getEl(id);
@@ -4420,8 +4419,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // Matchday Creator
-    // Matchday Preview Logic
+//Matchday Creator
+//Matchday Preview Logic
     const mdInputs = ['mdRival', 'mdComp', 'mdTime', 'mdPlayerImg'];
     mdInputs.forEach(id => {
         const inp = getEl(id);
@@ -4473,7 +4472,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // --- Settings & Password Management ---
+//--- Settings & Password Management ---
     async function renderSettings() {
         const resetList = getEl('userResetList');
         if (!resetList) return;
@@ -4487,7 +4486,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         resetList.innerHTML = '<p style="padding:10px; opacity:0.5;">Cargando jugadores...</p>';
 
         try {
-            const res = await fetch(`/ api / club / ${window.currentClubId}/users`);
+            const res = await fetch(`/api/club/${window.currentClubId}/users`);
             const users = await res.json();
 
             resetList.innerHTML = '';
@@ -4517,7 +4516,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // Modal Form Handler for Password (Unifying with Backend API)
+//Modal Form Handler for Password (Unifying with Backend API)
     const passForm = getEl('changePassForm');
     if (passForm) {
         passForm.onsubmit = async (e) => {
@@ -4571,7 +4570,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!confirm(`¿Eliminar permanentemente a ${username}?`)) return;
 
         try {
-            // Try server API first
+//Try server API first
             const res = await fetch('/api/auth/user', {
                 method: 'DELETE',
                 headers: {
@@ -4584,13 +4583,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (res.ok) {
                 alert(`Usuario ${username} eliminado.`);
-                // Reload user list from server
+//Reload user list from server
                 if (window.currentClubId) {
                     try {
                         const usersRes = await fetch(`/api/club/${window.currentClubId}/users`);
                         if (usersRes.ok) {
                             const users = await usersRes.json();
-                            // Update local cache
+//Update local cache
                             registeredUsers = users.map(u => ({ user: u.username, username: u.username, id: u.id }));
                         }
                     } catch (e) { console.error('Error reloading users:', e); }
@@ -4606,19 +4605,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // --- Navigation ---
+//--- Navigation ---
     window.switchView = function (id) {
-        // Alias Mapping for robustness
+//Alias Mapping for robustness
         const aliases = { 'squad': 'plantilla' };
         const realId = aliases[id] || id;
 
-        currentView = realId; // Use real ID for logic
-        localStorage.setItem('lastView', realId); // Persistence
+        currentView = realId;//Use real ID for logic
+        localStorage.setItem('lastView', realId);//Persistence
 
-        // Hide ALL view containers
+//Hide ALL view containers
         views.forEach(v => v.classList.add('hidden'));
 
-        // Ensure specific tool views are also closed if they are not the target
+//Ensure specific tool views are also closed if they are not the target
         if (realId !== 'photocall') {
             document.querySelectorAll('.media-tool-section').forEach(el => el.classList.add('hidden'));
         }
@@ -4627,11 +4626,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (targetView) targetView.classList.remove('hidden');
 
         subNavBtns.forEach(b => {
-            if (!b.dataset.view) return; // Skip external links (e.g. War Room)
+            if (!b.dataset.view) return;//Skip external links (e.g. War Room)
             const view = b.dataset.view;
             let isMatch = view === realId || aliases[view] === realId;
 
-            // SPECIAL CASE: Only highlight 'perfil' tab if viewing own profile
+//SPECIAL CASE: Only highlight 'perfil' tab if viewing own profile
             if (view === 'perfil' && realId === 'perfil') {
                 const target = currentProfileUser || (currentUser && !currentUser.includes('admin') ? currentUser : null);
                 if (target !== currentUser) isMatch = false;
@@ -4641,17 +4640,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         if (realId === 'calendar' || realId === 'calendario') window.renderCalendar();
-        if (realId === 'album') window.initAlbum(); // Add Album Init
+        if (realId === 'album') window.initAlbum();//Add Album Init
         if (realId === 'alineacion' && typeof window.renderAlineacion === 'function') window.renderAlineacion();
-        if (id === 'simulacion') window.renderSimulacion(); // Create logic if missing
+        if (id === 'simulacion') window.renderSimulacion();//Create logic if missing
         if (id === 'tacticas') {
-            window.renderTacticsBoard(); // Initialize players on field
-            window.startLiveTacticsPolling(); // Start live sync for players
+            window.renderTacticsBoard();//Initialize players on field
+            window.startLiveTacticsPolling();//Start live sync for players
         } else {
-            window.stopLiveTacticsPolling(); // Stop polling when leaving tactics
+            window.stopLiveTacticsPolling();//Stop polling when leaving tactics
         }
 
-        // NEW: Auto-load History and API Matches when entering 'matches' view
+//NEW: Auto-load History and API Matches when entering 'matches' view
         if (realId === 'matches') {
             if (typeof window.loadSavedHistory === 'function') window.loadSavedHistory();
             if (typeof window.fetchProClubsMatches === 'function') {
@@ -4665,10 +4664,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.renderApp();
     }
     subNavBtns.forEach(b => {
-        if (!b.dataset.view) return; // Skip assigning router clicks to external links
+        if (!b.dataset.view) return;//Skip assigning router clicks to external links
         b.onclick = () => {
             const target = b.dataset.view;
-            // If clicking 'perfil' tab directly, reset to own profile
+//If clicking 'perfil' tab directly, reset to own profile
             if (target === 'perfil') {
                 currentProfileUser = null;
             }
@@ -4676,7 +4675,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     });
 
-    // --- Admin Notifications (Number requests) ---
+//--- Admin Notifications (Number requests) ---
     window.loadNumberRequests = async function() {
         if (!window.currentClubId || !window.isAdminCheck()) return;
         
@@ -4697,7 +4696,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
             
-            // Render modal content
+//Render modal content
             const container = getEl('numberRequestsListContainer');
             if (container) {
                 if (pendingReqs.length === 0) {
@@ -4742,7 +4741,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.resolveNumberRequest = async function(player, number, accept, btnEl) {
         if (!confirm(`¿${accept ? 'Aprobar' : 'Rechazar'} el dorsal #${number} para ${player}?`)) return;
         
-        // Optmistic UI hide
+//Optmistic UI hide
         if (btnEl) {
             const row = btnEl.closest('div[style*="background"]');
             if (row) {
@@ -4751,7 +4750,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         try {
-            // Re-post to backend to update notification status
+//Re-post to backend to update notification status
             const resolveRes = await fetch(`/api/club/${window.currentClubId}/number-request/resolve`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
@@ -4760,7 +4759,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!resolveRes.ok) throw new Error('Error guardando la resolución');
 
             if (accept) {
-                // Update Squad
+//Update Squad
                 let playerObjToSave = null;
                 for (let tm in savedSquadData) {
                     const p = savedSquadData[tm].find(x => x.name === player);
@@ -4772,15 +4771,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 }
                 
-                // Update Profile
+//Update Profile
                 if (!userProfiles[player]) userProfiles[player] = {};
                 userProfiles[player].seasonNumber = number;
                 
-                // Save specific player to DB
+//Save specific player to DB
                 if (playerObjToSave && window.savePlayerToDB) {
                     await window.savePlayerToDB(playerObjToSave);
                 } else {
-                    // Fallback to full post
+//Fallback to full post
                     await fetch('/api/players', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -4793,7 +4792,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 window.showToast('Solicitud rechazada', 'success');
             }
             
-            // Background refresh to true state without blocking the user
+//Background refresh to true state without blocking the user
             if (window.loadNumberRequests) window.loadNumberRequests();
             if (currentView === 'plantilla' && window.renderSquad) window.renderSquad();
             
@@ -4844,7 +4843,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const file = e.target.files[0];
         if (!file) return;
 
-        // Validate Size (Max 2MB)
+//Validate Size (Max 2MB)
         if (file.size > 2 * 1024 * 1024) {
             alert("La imagen es demasiado grande. Máximo 2MB.");
             return;
@@ -4862,7 +4861,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         reader.readAsDataURL(file);
     };
 
-    // --- Photocall Subviews Logic ---
+//--- Photocall Subviews Logic ---
     window.switchPhotocallSubView = function (view) {
         console.log("Switching photocall subview to:", view);
     };
@@ -4885,16 +4884,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // --- App Render ---
+//--- App Render ---
     window.renderApp = function () {
         const tm = matches.filter(m => (m.teamId || 'main') === currentTeam);
 
-        // Stop live tactics polling when leaving tacticas view
+//Stop live tactics polling when leaving tacticas view
         if (currentView !== 'tacticas' && window.stopLiveTacticsPolling) {
             window.stopLiveTacticsPolling();
         }
 
-        if (currentView === 'home') { window.renderLiveHub(); window.renderNews(); } // Added News Render
+        if (currentView === 'home') { window.renderLiveHub(); window.renderNews(); }//Added News Render
         else if (currentView === 'matches') { renderMatches(tm); updateStatsSummary(tm); }
         else if (currentView === 'plantilla') renderSquad();
         else if (currentView === 'stats') renderStats();
@@ -4905,24 +4904,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (currentView === 'scouting') renderScouting();
         else if (currentView === 'perfil') renderPerfil();
         else if (currentView === 'ajustes') renderSettings();
-        else if (currentView === 'simulacion') renderSimulacion(); // Added
+        else if (currentView === 'simulacion') renderSimulacion();//Added
         else if (currentView === 'tacticas') {
-            // Render the tactics board and start live polling for non-admins
+//Render the tactics board and start live polling for non-admins
             if (window.renderTacticsBoard) window.renderTacticsBoard();
             if (window.startLiveTacticsPolling) window.startLiveTacticsPolling();
         }
         updateAuthUI();
-        window.renderLiveHub(); // Added Live Hub Render
+        window.renderLiveHub();//Added Live Hub Render
     }
 
 
-    // Init Event Listeners for Calendar (Missing in previous update)
+//Init Event Listeners for Calendar (Missing in previous update)
     const prevMonthBtn = getEl('prevMonthBtn');
     const nextMonthBtn = getEl('nextMonthBtn');
     if (prevMonthBtn) prevMonthBtn.onclick = window.prevMonth;
     if (nextMonthBtn) nextMonthBtn.onclick = window.nextMonth;
 
-    // Modal Listeners
+//Modal Listeners
     if (loginBtn) loginBtn.onclick = () => loginModal.classList.remove('hidden');
     if (signupBtn) signupBtn.onclick = () => signupModal.classList.remove('hidden');
     if (addSquadPlayerBtn) addSquadPlayerBtn.onclick = () => { editingPlayerId = null; playerForm.reset(); playerModal.classList.remove('hidden'); };
@@ -4936,7 +4935,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (formationSelect) formationSelect.onchange = () => window.initializeLineup(formationSelect.value);
 
-    // --- Tactics / Simulation Logic (Moved Inside) ---
+//--- Tactics/Simulation Logic (Moved Inside) ---
     let tacticsPollingInterval = null;
 
     function createTacticPiece(id, x, y, number) {
@@ -4949,14 +4948,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         el.textContent = number;
         el.dataset.id = id;
 
-        // Admin Drag Logic
+//Admin Drag Logic
         let isDragging = false;
         const board = getEl('builderPitch');
 
         const moveAt = (clientX, clientY) => {
             const rect = board.getBoundingClientRect();
-            let nx = ((clientX - rect.left) / rect.width) * 100;
-            let ny = ((clientY - rect.top) / rect.height) * 100;
+            let nx = ((clientX - rect.left)/rect.width) * 100;
+            let ny = ((clientY - rect.top)/rect.height) * 100;
             nx = Math.max(0, Math.min(95, nx));
             ny = Math.max(0, Math.min(95, ny));
             el.style.left = nx + '%';
@@ -4964,9 +4963,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
 
         const onDragStart = (e) => {
-            // Unrestricted drag
+//Unrestricted drag
             isDragging = true;
-            el.classList.add('dragging'); // Lock updates
+            el.classList.add('dragging');//Lock updates
             el.style.transition = 'none';
         };
 
@@ -4981,7 +4980,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const onDragEnd = async () => {
             if (isDragging) {
                 isDragging = false;
-                el.classList.remove('dragging'); // Unlock
+                el.classList.remove('dragging');//Unlock
                 el.style.transition = 'left 0.3s ease, top 0.3s ease';
                 if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
                 const pieceData = tacticsData[currentTeam].find(x => x.id === id);
@@ -5002,7 +5001,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.addEventListener('touchend', onDragEnd);
 
         el.ondblclick = async () => {
-            // Unrestricted delete
+//Unrestricted delete
             if (confirm('¿Quitar ficha?')) {
                 tacticsData[currentTeam] = tacticsData[currentTeam].filter(x => x.id !== id);
                 el.remove();
@@ -5014,9 +5013,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
 
-    // Duplicate renderAttendance removed - using the one defined earlier in the file
+//Duplicate renderAttendance removed - using the one defined earlier in the file
 
-    // ... (Profile Logic) ...
+//... (Profile Logic) ...
 
     window.refreshTacticsPositions = async function () {
         if (window.isAdminCheck()) return;
@@ -5028,16 +5027,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             const board = getEl('builderPitch');
             if (!board) return;
 
-            // Only update if not currently interacting
-            // We use a global flag or check elements
+//Only update if not currently interacting
+//We use a global flag or check elements
             serverTactics.forEach(p => {
                 const el = board.querySelector(`[data-id="${p.id}"]`);
                 if (el) {
-                    // Check if dragging
+//Check if dragging
                     if (!el.classList.contains('dragging')) {
                         el.style.left = p.x + '%';
                         el.style.top = p.y + '%';
-                        // Safety: ensure transition is active if not dragging
+//Safety: ensure transition is active if not dragging
                         el.style.transition = 'left 0.3s ease, top 0.3s ease';
                     }
                 } else {
@@ -5051,7 +5050,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (child.classList.contains('builder-player')) {
                     const idPiece = child.dataset.id;
                     if (!serverTactics.find(p => p.id.toString() === idPiece.toString())) {
-                        // Don't remove if dragging (edge case)
+//Don't remove if dragging (edge case)
                         if (!child.classList.contains('dragging')) child.remove();
                     }
                 }
@@ -5059,14 +5058,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (e) { console.error("Polling error", e); }
     };
 
-    // --- LIGHTBOX LOGIC ---
+//--- LIGHTBOX LOGIC ---
     window.openLightbox = function (imgSrc) {
         const modal = getEl('lightboxModal');
         const img = getEl('lightboxImg');
         if (modal && img) {
             img.src = imgSrc;
             modal.classList.remove('hidden');
-            modal.style.display = 'flex'; // Force flex
+            modal.style.display = 'flex';//Force flex
         }
     };
 
@@ -5078,7 +5077,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // Close lightbox on outside click
+//Close lightbox on outside click
     const lbModal = getEl('lightboxModal');
     if (lbModal) {
         lbModal.onclick = (e) => {
@@ -5086,21 +5085,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // --- MOBILE CALENDAR INTERACTION ---
-    // Delegated listener for calendar events
+//--- MOBILE CALENDAR INTERACTION ---
+//Delegated listener for calendar events
     document.addEventListener('click', (e) => {
-        // Lightbox for Photo Grid
+//Lightbox for Photo Grid
         if (e.target.closest('.photo-card')) {
             const card = e.target.closest('.photo-card');
             const img = card.querySelector('img');
             if (img) window.openLightbox(img.src);
         }
 
-        // Mobile Calendar Expand
+//Mobile Calendar Expand
         if (window.innerWidth < 768 && e.target.closest('.calendar-event')) {
             const eventCard = e.target.closest('.calendar-event');
-            // Toggle expanded class
-            // But we need to make sure we aren't clicking a button inside it
+//Toggle expanded class
+//But we need to make sure we aren't clicking a button inside it
             if (!e.target.closest('button')) {
                 eventCard.classList.toggle('expanded');
             }
@@ -5151,7 +5150,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.addBallToken = async function () {
-        // Unrestricted
+//Unrestricted
         if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
         const newPiece = { id: Date.now(), x: 50, y: 50, number: '', type: 'ball' };
         tacticsData[currentTeam].push(newPiece);
@@ -5160,7 +5159,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.clearTactics = async function () {
-        // Unrestricted
+//Unrestricted
         if (confirm('¿Borrar toda la pizarra?')) {
             tacticsData[currentTeam] = [];
             await saveData();
@@ -5169,7 +5168,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.addPlayerToPitch = async function (player) {
-        // Unrestricted
+//Unrestricted
         if (!tacticsData[currentTeam]) tacticsData[currentTeam] = [];
         const newPiece = { id: Date.now(), x: 50, y: 50, number: player.number, type: 'player', name: player.name };
         tacticsData[currentTeam].push(newPiece);
@@ -5177,13 +5176,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.initTacticsBoard();
     };
 
-    // --- Weekly Attendance Confirmation handled in renderAttendance ---
+//--- Weekly Attendance Confirmation handled in renderAttendance ---
 
 
 
-    // --- FC IQ TACTICS LOGIC ---
+//--- FC IQ TACTICS LOGIC ---
 
-    // Roles Definitions
+//Roles Definitions
     const FC_ROLES = [
         { code: 'GK', name: 'Portero', icon: 'ph-hands-clapping' },
         { code: 'SW', name: 'Portero Cierre', icon: 'ph-person-simple-run' },
@@ -5278,23 +5277,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     window.getFormation = function (name) {
-        // Return deep copy to prevent reference issues
+//Return deep copy to prevent reference issues
         return JSON.parse(JSON.stringify(window.TACTICAL_FORMATIONS[name] || window.TACTICAL_FORMATIONS['4-3-3']));
     };
 
     window.applyFormation = function (name) {
-        const formationTemplate = window.getFormation(name); // Deep copy of template
-        const squad = savedSquadData[currentTeam] || []; // Get current squad
+        const formationTemplate = window.getFormation(name);//Deep copy of template
+        const squad = savedSquadData[currentTeam] || [];//Get current squad
 
-        // Merge Squad into Formation
-        // We map the first 11 squad players to the 11 formation slots
+//Merge Squad into Formation
+//We map the first 11 squad players to the 11 formation slots
         formationTemplate.forEach((slot, index) => {
             if (squad[index]) {
                 const player = squad[index];
-                slot.name = player.name; // Sync Name
-                slot.number = player.number || slot.number; // Sync Number
-                slot.playerId = player.id; // Store Reference
-                // slot.role is kept from template default, or could be inferred
+                slot.name = player.name;//Sync Name
+                slot.number = player.number || slot.number;//Sync Number
+                slot.playerId = player.id;//Store Reference
+//slot.role is kept from template default, or could be inferred
             } else {
                 slot.name = 'Vacante';
             }
@@ -5310,10 +5309,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!container) return;
         container.innerHTML = '';
 
-        // Get Current Team Data
+//Get Current Team Data
         let teamTactics = tacticsData[currentTeam];
 
-        // Auto-init if empty using current squad
+//Auto-init if empty using current squad
         if (!teamTactics || teamTactics.length === 0) {
             window.applyFormation('4-3-3');
             teamTactics = tacticsData[currentTeam];
@@ -5326,10 +5325,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             el.style.top = `${p.y}%`;
             el.dataset.id = p.id;
 
-            // Find Icon
+//Find Icon
             const roleDef = FC_ROLES.find(r => r.code === p.role) || { icon: 'ph-circle', name: '' };
 
-            // Format Name (First word or Initial. Lastname)
+//Format Name (First word or Initial. Lastname)
             let displayName = p.name || '';
             if (displayName.includes(' ')) {
                 const parts = displayName.split(' ');
@@ -5351,11 +5350,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
             `;
 
-            // Drag Events
+//Drag Events
             el.onmousedown = (e) => startDrag(e, el, p);
             el.ontouchstart = (e) => startDrag(e, el, p);
 
-            // Click for Menu
+//Click for Menu
             el.onclick = (e) => {
                 if (window.didDrag) return;
                 openRoleMenu(p, el);
@@ -5370,9 +5369,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.didDrag = false;
 
     function startDrag(e, el, data) {
-        if (e.target.closest('.role-menu')) return; // Ignore if menu
+        if (e.target.closest('.role-menu')) return;//Ignore if menu
 
-        e.preventDefault(); // Prevent scroll/selection
+        e.preventDefault();//Prevent scroll/selection
         window.didDrag = false;
         activeDrag = el;
         dragData = data;
@@ -5380,11 +5379,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         const clientX = e.touches ? e.touches[0].clientX : e.clientX;
         const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
-        // Calculate offset (cursor vs element center)
+//Calculate offset (cursor vs element center)
         const rect = el.getBoundingClientRect();
         window.dragOffset = {
-            x: clientX - rect.left - (rect.width / 2),
-            y: clientY - rect.top - (rect.height / 2)
+            x: clientX - rect.left - (rect.width/2),
+            y: clientY - rect.top - (rect.height/2)
         };
 
         const startX = clientX;
@@ -5395,24 +5394,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             const cx = em.touches ? em.touches[0].clientX : em.clientX;
             const cy = em.touches ? em.touches[0].clientY : em.clientY;
 
-            // Simple Drag Threshold
+//Simple Drag Threshold
             if (Math.abs(cx - startX) > 5 || Math.abs(cy - startY) > 5) window.didDrag = true;
 
             const pitch = getEl('tacticalPlayersLayer');
             const pRect = pitch.getBoundingClientRect();
 
-            // Calculate Percentage (0-100) relative to pitch
-            let newX = ((cx - pRect.left) / pRect.width) * 100;
-            let newY = ((cy - pRect.top) / pRect.height) * 100;
+//Calculate Percentage (0-100) relative to pitch
+            let newX = ((cx - pRect.left)/pRect.width) * 100;
+            let newY = ((cy - pRect.top)/pRect.height) * 100;
 
-            // Clamp
+//Clamp
             newX = Math.max(0, Math.min(100, newX));
             newY = Math.max(0, Math.min(100, newY));
 
             activeDrag.style.left = `${newX}%`;
             activeDrag.style.top = `${newY}%`;
 
-            // Update Data Live (Optimistic)
+//Update Data Live (Optimistic)
             dragData.x = newX;
             dragData.y = newY;
         };
@@ -5424,14 +5423,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.removeEventListener('touchend', onUp);
             activeDrag = null;
 
-            // Broadcast live position update (admin only)
+//Broadcast live position update (admin only)
             if (window.isAdminCheck && window.isAdminCheck() && dragData) {
-                // Try Supabase Realtime first (instant)
+//Try Supabase Realtime first (instant)
                 if (window.broadcastTacticsUpdate) {
                     await window.broadcastTacticsUpdate();
                 }
 
-                // Also save to API for persistence
+//Also save to API for persistence
                 try {
                     await fetch('/api/live-tactics', {
                         method: 'POST',
@@ -5456,17 +5455,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.addEventListener('touchend', onUp);
     }
 
-    // --- LIVE TACTICS POLLING (for non-admins) ---
+//--- LIVE TACTICS POLLING (for non-admins) ---
     let liveTacticsInterval = null;
 
     window.startLiveTacticsPolling = function () {
-        // Only poll if NOT admin (admins are broadcasters)
+//Only poll if NOT admin (admins are broadcasters)
         if (window.isAdminCheck && window.isAdminCheck()) {
             console.log('Admin mode: not polling, broadcasting instead');
             return;
         }
 
-        // Start polling for live tactics updates
+//Start polling for live tactics updates
         if (liveTacticsInterval) clearInterval(liveTacticsInterval);
 
         liveTacticsInterval = setInterval(async () => {
@@ -5479,9 +5478,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     window.renderTacticsBoard();
                 }
             } catch (err) {
-                // Silent fail - network issues should not spam console
+//Silent fail - network issues should not spam console
             }
-        }, 1000); // Poll every 1 second
+        }, 1000);//Poll every 1 second
 
         console.log('📡 Live tactics polling started');
     };
@@ -5498,7 +5497,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const menu = getEl('roleSelectorMenu');
         const list = getEl('roleOptionsList');
 
-        // Populate
+//Populate
         list.innerHTML = '';
         FC_ROLES.forEach(role => {
             const btn = document.createElement('button');
@@ -5506,23 +5505,23 @@ document.addEventListener('DOMContentLoaded', async () => {
             btn.innerHTML = `<span>${role.name}</span> <span style="opacity:0.6; font-size:10px;">${role.code}</span>`;
             btn.onclick = () => {
                 playerData.role = role.code;
-                window.renderTacticsBoard(); // Re-render to update icon
+                window.renderTacticsBoard();//Re-render to update icon
                 menu.classList.add('hidden');
             };
             list.appendChild(btn);
         });
 
-        // Position Menu near player
-        // Simple strategy: Center of screen or fixed offset? 
-        // Let's use absolute positioning relative to view container
+//Position Menu near player
+//Simple strategy: Center of screen or fixed offset? 
+//Let's use absolute positioning relative to view container
         const rect = el.getBoundingClientRect();
         const viewRect = getEl('tacticasView').getBoundingClientRect();
 
-        // Calculate relative position
+//Calculate relative position
         let top = rect.bottom - viewRect.top + 10;
-        let left = rect.left - viewRect.left - 80; // slightly centered
+        let left = rect.left - viewRect.left - 80;//slightly centered
 
-        // Bounds Check
+//Bounds Check
         if (left < 10) left = 10;
         if (left + 200 > viewRect.width) left = viewRect.width - 210;
 
@@ -5531,7 +5530,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         menu.classList.remove('hidden');
     }
 
-    // --- TACTICS LIBRARY LOGIC ---
+//--- TACTICS LIBRARY LOGIC ---
     let tacticsLibrary = [];
 
     window.renderLibrary = function () {
@@ -5556,7 +5555,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
             item.onclick = () => {
                 if (confirm(`¿Cargar jugada "${play.name}"?`)) {
-                    tacticsData[currentTeam] = JSON.parse(JSON.stringify(play.data)); // Deep copy restore
+                    tacticsData[currentTeam] = JSON.parse(JSON.stringify(play.data));//Deep copy restore
                     window.renderTacticsBoard();
                 }
             };
@@ -5582,7 +5581,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // Prevent clicks inside the panel from closing it
+//Prevent clicks inside the panel from closing it
     if (getEl('tacticsLibraryPanel')) {
         getEl('tacticsLibraryPanel').onclick = (e) => {
             e.stopPropagation();
@@ -5593,7 +5592,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('closeLibraryBtn').onclick = () => getEl('tacticsLibraryPanel').classList.add('hidden');
     }
 
-    // --- DRAGGABLE LIBRARY PANEL (ADMIN ONLY) ---
+//--- DRAGGABLE LIBRARY PANEL (ADMIN ONLY) ---
     const libraryPanel = getEl('tacticsLibraryPanel');
     if (libraryPanel) {
         let isDragging = false;
@@ -5601,25 +5600,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         let dragOffsetY = 0;
 
         const onDragStart = (e) => {
-            // Only allow admins to drag
+//Only allow admins to drag
             if (!window.isAdminCheck || !window.isAdminCheck()) return;
 
-            // Only start drag from the header (h4)
+//Only start drag from the header (h4)
             if (!e.target.closest('h4')) return;
 
-            // Now we know we're dragging, prevent default
+//Now we know we're dragging, prevent default
             e.preventDefault();
             e.stopPropagation();
 
             isDragging = true;
 
-            // Get the parent container for relative positioning
+//Get the parent container for relative positioning
             const parentRect = libraryPanel.parentElement.getBoundingClientRect();
             const panelRect = libraryPanel.getBoundingClientRect();
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
             const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
-            // Convert current position to left/top if using right positioning
+//Convert current position to left/top if using right positioning
             if (!libraryPanel.style.left || libraryPanel.style.left === 'auto') {
                 libraryPanel.style.left = (panelRect.left - parentRect.left) + 'px';
                 libraryPanel.style.right = 'auto';
@@ -5642,14 +5641,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
             const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
-            // Get the parent container for relative positioning
+//Get the parent container for relative positioning
             const parentRect = libraryPanel.parentElement.getBoundingClientRect();
 
-            // Calculate new position relative to parent
+//Calculate new position relative to parent
             let newLeft = clientX - parentRect.left - dragOffsetX;
             let newTop = clientY - parentRect.top - dragOffsetY;
 
-            // Clamp to keep panel visible
+//Clamp to keep panel visible
             newLeft = Math.max(0, Math.min(parentRect.width - 100, newLeft));
             newTop = Math.max(0, Math.min(parentRect.height - 50, newTop));
 
@@ -5673,7 +5672,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.addEventListener('mouseup', onDragEnd);
         document.addEventListener('touchend', onDragEnd);
 
-        // Set cursor style on header for admins
+//Set cursor style on header for admins
         const header = libraryPanel.querySelector('h4');
         if (header) {
             header.style.cursor = 'grab';
@@ -5688,7 +5687,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const tacticObj = {
                 name: name,
                 formation: getEl('tacticalFormationSelect')?.value || 'Libre',
-                tokens: tacticsData[currentTeam] // Current snapshot
+                tokens: tacticsData[currentTeam]//Current snapshot
             };
 
             try {
@@ -5702,11 +5701,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
 
                 if (res.ok) {
-                    // Refresh library
+//Refresh library
                     const tacticsRes = await fetch(`/api/club/${window.currentClubId}/tactics`);
                     if (tacticsRes.ok) {
                         const rawTactics = await tacticsRes.json();
-                        // Map database fields to frontend format
+//Map database fields to frontend format
                         window.tacticsLibrary = rawTactics.map(t => ({
                             id: t.id,
                             name: t.name,
@@ -5726,13 +5725,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // Original Formation Logic...
+//Original Formation Logic...
     if (getEl('tacticalFormationSelect')) {
         getEl('tacticalFormationSelect').onchange = async (e) => {
             if (confirm('¿Cambiar formación? Se perderán las posiciones actuales.')) {
                 window.applyFormation(e.target.value);
 
-                // Broadcast formation change to Live API
+//Broadcast formation change to Live API
                 try {
                     await fetch('/api/live-tactics', {
                         method: 'POST',
@@ -5755,9 +5754,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (confirm('¿Reiniciar a la formación por defecto (4-3-3)?')) {
                 window.applyFormation('4-3-3');
                 if (getEl('tacticalFormationSelect')) getEl('tacticalFormationSelect').value = '4-3-3';
-                await saveData(); // Save the reset to persist on reload
+                await saveData();//Save the reset to persist on reload
 
-                // Broadcast reset to Live API so other users see it instantly
+//Broadcast reset to Live API so other users see it instantly
                 try {
                     await fetch('/api/live-tactics', {
                         method: 'POST',
@@ -5772,22 +5771,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // Load State Extension
-    // Need to hook into existing loadState to read library
-    // Since loadState is defined earlier, we must rely on 'data' being global or accessible?
-    // Actually, I need to update loadState function to read tacticsLib.
-    // I can do this by handling it in the initial sync block or creating a restore helper.
-    // For now, let's assume 'data' contains it.
-    // I will modify loadState in previous chunk logic if possible, or just add a global init.
-    // Wait, loadState calls 'checkAndInitTactic'.
-    // Let's modify the loadState logic via a separate tool or assume it loads into a global config.
-    // Actually, 'tacticsLibrary' needs to be populated from 'savedData'.
-    // I will write a small init shim here.
+//Load State Extension
+//Need to hook into existing loadState to read library
+//Since loadState is defined earlier, we must rely on 'data' being global or accessible?
+//Actually, I need to update loadState function to read tacticsLib.
+//I can do this by handling it in the initial sync block or creating a restore helper.
+//For now, let's assume 'data' contains it.
+//I will modify loadState in previous chunk logic if possible, or just add a global init.
+//Wait, loadState calls 'checkAndInitTactic'.
+//Let's modify the loadState logic via a separate tool or assume it loads into a global config.
+//Actually, 'tacticsLibrary' needs to be populated from 'savedData'.
+//I will write a small init shim here.
 
 
-    // --- STICKER ALBUM LOGIC ---
-    // NOTE: window.stickersDB is populated by loadStateSaaS from server data.
-    // We define defaultStickers as a fallback, but always read from window.stickersDB.
+//--- STICKER ALBUM LOGIC ---
+//NOTE: window.stickersDB is populated by loadStateSaaS from server data.
+//We define defaultStickers as a fallback, but always read from window.stickersDB.
     const defaultStickers = [
         { id: "s_001", name: "Escudo Club", type: "Special", rarity: "holographic", image: "https://placehold.co/300x400/FFD700/000000?text=ESCUDO", number: 1, section: "CD Real Sport" },
         { id: "s_002", name: "Estadio", type: "Special", rarity: "gold", image: "https://placehold.co/300x400/008000/FFFFFF?text=ESTADIO", number: 2, section: "CD Real Sport" },
@@ -5799,9 +5798,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         { id: "m_002", name: "Paradón Final", type: "Moment", rarity: "gold", image: "https://placehold.co/300x400/000/fff?text=PARADON", number: 8, section: "Momentos" }
     ];
 
-    // Helper function to get stickers - always returns fresh data from window.stickersDB
-    // Note: We only initialize with defaults if stickersDB doesn't exist at all (undefined)
-    // An empty array means all stickers were deleted intentionally
+//Helper function to get stickers - always returns fresh data from window.stickersDB
+//Note: We only initialize with defaults if stickersDB doesn't exist at all (undefined)
+//An empty array means all stickers were deleted intentionally
     function getStickersDB() {
         if (window.stickersDB === undefined) {
             window.stickersDB = defaultStickers;
@@ -5809,17 +5808,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         return window.stickersDB || [];
     }
 
-    // -- Functions --
+//-- Functions --
     window.initAlbum = (targetUser = null) => {
         const albumGrid = getEl('mainTeamGrid');
         const momentsGrid = getEl('momentsGrid');
         if (!albumGrid || !momentsGrid) return;
 
-        // Determine which user's album to show
+//Determine which user's album to show
         const albumOwner = targetUser || window.viewingAlbumUser || currentUser;
-        window.viewingAlbumUser = albumOwner; // Store for persistence
+        window.viewingAlbumUser = albumOwner;//Store for persistence
 
-        // Show "back to profile" button if viewing someone else's
+//Show "back to profile" button if viewing someone else's
         const backBtn = getEl('albumBackBtn');
         if (backBtn) {
             if (albumOwner && albumOwner !== currentUser) {
@@ -5834,13 +5833,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // Update header/title if elements exist
+//Update header/title if elements exist
         const albumTitle = getEl('albumOwnerTitle');
         if (albumTitle) {
             albumTitle.textContent = (albumOwner === currentUser) ? 'Mi Álbum' : `Álbum de ${albumOwner}`;
         }
 
-        // Hide personal actions for visitors
+//Hide personal actions for visitors
         const openPackBtn = getEl('openPackBtn');
         const coinContainer = getEl('coinDisplayContainer');
         if (albumOwner && albumOwner !== currentUser) {
@@ -5852,16 +5851,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             window.updateCoinDisplay();
         }
 
-        // Ensure collections object exists in global data
+//Ensure collections object exists in global data
         if (!window.savedData) window.savedData = {};
         if (!window.savedData.collections) window.savedData.collections = {};
 
         const albumUser = albumOwner;
         let myCollection = window.savedData.collections[albumUser] || {};
 
-        // Admin Override: If admin, they virtually "own" everything for distribution purposes or viewing?
-        // "Administradores tienen todos los cromos y pueden repartir"
-        // Let's make Admins see quantity 1 for all if not in their collection, or just special UI
+//Admin Override: If admin, they virtually "own" everything for distribution purposes or viewing?
+//"Administradores tienen todos los cromos y pueden repartir"
+//Let's make Admins see quantity 1 for all if not in their collection, or just special UI
         const isAdmin = window.isAdminCheck();
 
         albumGrid.innerHTML = '';
@@ -5874,21 +5873,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         getStickersDB().forEach(sticker => {
             let count = myCollection[sticker.id] || 0;
 
-            // Admin "God Mode": Visually possess all for interface consistency, but track real count for stats?
-            // Actually, better to just let Admin see everything unlocked.
+//Admin "God Mode": Visually possess all for interface consistency, but track real count for stats?
+//Actually, better to just let Admin see everything unlocked.
             const isUnlocked = count > 0 || isAdmin;
 
             if (count > 0) ownedCount++;
             if (count > 1) duplicatesCount += (count - 1);
 
             const slot = document.createElement('div');
-            // If Admin, show as 'holographic' or base rarity to look nice, even if count 0
+//If Admin, show as 'holographic' or base rarity to look nice, even if count 0
             const rarityClass = isUnlocked ? sticker.rarity : 'empty';
             slot.className = `sticker-slot ${rarityClass} ${sticker.rarity}`;
             slot.dataset.number = sticker.number;
 
             if (isUnlocked) {
-                // Render Sticker with lazy loading
+//Render Sticker with lazy loading
                 slot.innerHTML = `
                     <img src="${sticker.image}" 
                          class="sticker-img" 
@@ -5902,18 +5901,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                     ${count > 1 ? `<div class="sticker-count">+${count - 1}</div>` : ''}
                 `;
 
-                // Add Click-to-Zoom
+//Add Click-to-Zoom
                 slot.style.cursor = 'pointer';
                 slot.onclick = () => window.openZoomModal(sticker);
 
             } else {
-                // Render Silhouette (no image needed)
+//Render Silhouette (no image needed)
                 slot.innerHTML = `
                     <div style="font-size:3rem; opacity:0.1; font-weight:bold;">${sticker.number}</div>
                 `;
             }
 
-            // Admin Edit Button
+//Admin Edit Button
             if (window.isAdminCheck()) {
                 const editBtn = document.createElement('button');
                 editBtn.className = 'action-btn secondary small';
@@ -5925,7 +5924,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 };
                 slot.appendChild(editBtn);
 
-                // Admin DELETE Button
+//Admin DELETE Button
                 const deleteBtn = document.createElement('button');
                 deleteBtn.className = 'action-btn secondary small';
                 deleteBtn.innerHTML = '<i class="ph-bold ph-trash"></i>';
@@ -5937,14 +5936,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 };
                 slot.appendChild(deleteBtn);
 
-                // Admin GIFT Button
+//Admin GIFT Button
                 const giftBtn = document.createElement('button');
                 giftBtn.className = 'action-btn primary small';
                 giftBtn.innerHTML = '<i class="ph-bold ph-gift"></i>';
                 giftBtn.style.cssText = 'position:absolute; bottom:2px; right:2px; z-index:10; padding:2px; width:20px; height:20px; min-width:unset; font-size:12px;';
                 giftBtn.title = "Regalar cromo a jugador";
                 giftBtn.onclick = (e) => {
-                    e.stopPropagation(); // prevent modal opening
+                    e.stopPropagation();//prevent modal opening
                     window.openGiftModal(sticker);
                 };
                 slot.appendChild(giftBtn);
@@ -5957,25 +5956,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
 
-        // Update Stats (If Admin, show "Visual Total"?)
-        // If Admin, they see 100% unlocked, so count should reflect that? Or show 0/0?
-        // Let's show real stats for Admin's personal collection, even if they see all unlocked.
+//Update Stats (If Admin, show "Visual Total"?)
+//If Admin, they see 100% unlocked, so count should reflect that? Or show 0/0?
+//Let's show real stats for Admin's personal collection, even if they see all unlocked.
 
         getEl('albumTotalCount').innerText = `${ownedCount}/${totalStickers}`;
-        getEl('albumProgress').innerText = Math.floor((ownedCount / totalStickers) * 100) + '%';
+        getEl('albumProgress').innerText = Math.floor((ownedCount/totalStickers) * 100) + '%';
         getEl('albumDuplicates').innerText = duplicatesCount;
 
-        // Update Sport Coins Display
+//Update Sport Coins Display
         window.updateCoinDisplay();
 
-        // Check Daily Pack Availability
+//Check Daily Pack Availability
         checkDailyPack();
         if (window.updateCoinDisplay) window.updateCoinDisplay();
     };
 
-    // --- GIFTING LOGIC ---
+//--- GIFTING LOGIC ---
     window.openGiftModal = (sticker) => {
-        // Create dynamic modal for user selection if not exists
+//Create dynamic modal for user selection if not exists
         let modal = getEl('giftStickerModal');
         if (!modal) {
             modal = document.createElement('div');
@@ -6007,18 +6006,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         const list = getEl('giftUserList');
         list.innerHTML = '';
 
-        // Populate with Registered Users
-        // Use local scope 'registeredUsers' if available, or window.savedData.users
+//Populate with Registered Users
+//Use local scope 'registeredUsers' if available, or window.savedData.users
         const users = (typeof registeredUsers !== 'undefined' && registeredUsers.length > 0) ? registeredUsers : (window.savedData && window.savedData.users ? window.savedData.users : []);
 
         if (users.length === 0) {
-            // Fallback: Try to build from collections keys if users list missing
+//Fallback: Try to build from collections keys if users list missing
             if (window.savedData && window.savedData.collections) {
                 const keys = Object.keys(window.savedData.collections);
                 keys.forEach(k => users.findIndex(u => u.username === k) === -1 && users.push({ username: k }));
             }
 
-            // Populate from Squad Data (Main & Academy) as requested
+//Populate from Squad Data (Main & Academy) as requested
             if (savedSquadData) {
                 ['main', 'academy'].forEach(team => {
                     if (savedSquadData[team]) {
@@ -6038,7 +6037,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         users.forEach(u => {
             const row = document.createElement('button');
-            row.className = 'library-item'; // reuse style
+            row.className = 'library-item';//reuse style
             row.style.justifyContent = 'space-between';
             row.innerHTML = `
                 <span>${u.username}</span>
@@ -6066,7 +6065,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('giftStickerModal').classList.add('hidden');
     };
 
-    // --- ZOOM LOGIC ---
+//--- ZOOM LOGIC ---
     window.openZoomModal = (sticker) => {
         const modal = getEl('stickerZoomModal');
         const img = getEl('zoomedStickerImg');
@@ -6079,7 +6078,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         name.innerText = sticker.name;
         rarity.innerText = sticker.rarity.toUpperCase();
 
-        // Rarity Colors
+//Rarity Colors
         let color = '#fff';
         if (sticker.rarity === 'bronze') color = '#cd7f32';
         if (sticker.rarity === 'silver') color = '#c0c0c0';
@@ -6087,13 +6086,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (sticker.rarity === 'holographic') color = '#00ffff';
 
         name.style.color = color;
-        img.style.boxShadow = `0 0 50px ${color}80`; // 50% opacity hex
+        img.style.boxShadow = `0 0 50px ${color}80`;//50% opacity hex
 
         modal.classList.remove('hidden');
         setTimeout(() => modal.firstElementChild.style.transform = 'scale(1)', 10);
     };
 
-    // Close Zoom on background click
+//Close Zoom on background click
     if (getEl('stickerZoomModal')) {
         getEl('stickerZoomModal').onclick = (e) => {
             if (e.target === getEl('stickerZoomModal')) {
@@ -6104,17 +6103,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
 
-    // --- ADMIN STICKER LOGIC ---
+//--- ADMIN STICKER LOGIC ---
     if (getEl('addStickerBtn')) {
         getEl('addStickerBtn').onclick = () => {
-            // Auto-increment number suggestion before opening
+//Auto-increment number suggestion before opening
             const maxNum = getStickersDB().reduce((max, s) => Math.max(max, s.number || 0), 0);
-            window.openNewSticker(); // Opens modal and hides album
+            window.openNewSticker();//Opens modal and hides album
             getEl('stkNumber').value = maxNum + 1;
         };
     }
 
-    // Image Upload Handler -- NEW
+//Image Upload Handler -- NEW
     if (getEl('stkImageUpload')) {
         getEl('stkImageUpload').onchange = (e) => {
             const file = e.target.files[0];
@@ -6127,40 +6126,40 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const reader = new FileReader();
             reader.onload = (re) => {
-                getEl('stkImage').value = re.target.result; // Set Base64 to Input
-                window.previewStickerImg(); // Update Preview
+                getEl('stkImage').value = re.target.result;//Set Base64 to Input
+                window.previewStickerImg();//Update Preview
             };
             reader.onerror = (err) => alert("Error al leer archivo.");
             reader.readAsDataURL(file);
         };
     }
 
-    // --- STICKER EDITOR OPEN/CLOSE HELPERS (hide album while editing) ---
+//--- STICKER EDITOR OPEN/CLOSE HELPERS (hide album while editing) ---
     window.openStickerEditor = () => {
-        // Hide album content while editing using the hidden class for consistency
+//Hide album content while editing using the hidden class for consistency
         const albumContent = getEl('albumView');
         if (albumContent) albumContent.classList.add('hidden');
-        // Show modal
+//Show modal
         getEl('stickerAdminModal').classList.remove('hidden');
     };
 
     window.closeStickerEditor = () => {
-        // Hide modal
+//Hide modal
         getEl('stickerAdminModal').classList.add('hidden');
-        // Re-show album view properly (using switchView instead of display manipulation)
+//Re-show album view properly (using switchView instead of display manipulation)
         if (window.switchView) {
             window.switchView('album');
         } else {
-            // Fallback: restore album content manually
+//Fallback: restore album content manually
             const albumContent = getEl('albumView');
             if (albumContent) albumContent.classList.remove('hidden');
         }
-        // Re-render album to show changes
+//Re-render album to show changes
         window.initAlbum();
     };
 
     window.openNewSticker = () => {
-        // Reset form for new sticker
+//Reset form for new sticker
         getEl('stkId').value = '';
         getEl('stkName').value = '';
         getEl('stkNumber').value = '';
@@ -6170,7 +6169,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('stkImage').value = '';
         getEl('deleteStickerBtn').classList.add('hidden');
         getEl('stkPreview').innerHTML = '<span style="font-size:10px; opacity:0.5;">Preview</span>';
-        window.openStickerEditor(); // Opens modal and hides album
+        window.openStickerEditor();//Opens modal and hides album
     };
 
     window.editSticker = (id) => {
@@ -6185,8 +6184,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         getEl('stkImage').value = s.image;
 
         getEl('deleteStickerBtn').classList.remove('hidden');
-        getEl('deleteStickerBtn').onclick = () => window.deleteSticker(s.id); // Bind delete action
-        window.openStickerEditor(); // Opens modal and hides album
+        getEl('deleteStickerBtn').onclick = () => window.deleteSticker(s.id);//Bind delete action
+        window.openStickerEditor();//Opens modal and hides album
         window.previewStickerImg();
     };
 
@@ -6203,11 +6202,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 throw new Error(data.error || 'Error al eliminar');
             }
 
-            // Update local state to match server
+//Update local state to match server
             if (!window.stickersDB) window.stickersDB = [];
             window.stickersDB = window.stickersDB.filter(s => s.id !== id);
 
-            // Remove from ALL collections locally
+//Remove from ALL collections locally
             if (window.savedData && window.savedData.collections) {
                 Object.keys(window.savedData.collections).forEach(uid => {
                     if (window.savedData.collections[uid][id]) {
@@ -6236,7 +6235,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // Save sticker (create or update)
+//Save sticker (create or update)
     window.saveSticker = async () => {
         const id = getEl('stkId').value;
         const name = getEl('stkName').value.trim();
@@ -6252,10 +6251,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const stickerData = { name, number, type, rarity, section, image };
-        if (id) stickerData.id = id; // Include ID for updates
+        if (id) stickerData.id = id;//Include ID for updates
 
         try {
-            // Use dedicated POST endpoint for guaranteed persistence
+//Use dedicated POST endpoint for guaranteed persistence
             const res = await fetch(`/api/club/${window.currentClubId}/sticker`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -6269,7 +6268,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const result = await res.json();
 
-            // Update local state
+//Update local state
             if (!window.stickersDB) window.stickersDB = [];
             if (id) {
                 const idx = window.stickersDB.findIndex(s => s.id === id);
@@ -6290,7 +6289,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // --- SPORT COINS HELPERS ---
+//--- SPORT COINS HELPERS ---
     window.getUserCoins = (username) => {
         if (!username) return 0;
         if (!window.savedData) window.savedData = {};
@@ -6302,7 +6301,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!username) return;
         if (!window.savedData) window.savedData = {};
         if (!window.savedData.coins) window.savedData.coins = {};
-        window.savedData.coins[username] = Math.max(0, amount); // Never negative
+        window.savedData.coins[username] = Math.max(0, amount);//Never negative
     };
 
     window.updateCoinDisplay = () => {
@@ -6310,13 +6309,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const container = getEl('coinDisplayContainer');
 
         if (container) {
-            // Hide for admins OR if viewing someone else's album
+//Hide for admins OR if viewing someone else's album
             const isVisitor = window.viewingAlbumUser && window.viewingAlbumUser !== currentUser;
 
             if (window.isAdminCheck() || isVisitor) {
                 container.style.display = 'none';
             } else {
-                container.style.display = ''; // Restore default (CSS handles it)
+                container.style.display = '';//Restore default (CSS handles it)
             }
         }
 
@@ -6341,24 +6340,24 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (!newName) return alert("El nombre es obligatorio");
 
-        // Use the closure variable to ensure consistency
+//Use the closure variable to ensure consistency
         const idx = registeredUsers.findIndex(u => (u.user || u.username) === originalName);
         if (idx === -1) return;
 
-        // Check duplication if name changed
+//Check duplication if name changed
         if (newName !== originalName && registeredUsers.find(u => (u.user || u.username) === newName)) {
             return alert("Este nombre de usuario ya existe.");
         }
 
-        // Update User Object - Standardizing on .user
+//Update User Object - Standardizing on .user
         registeredUsers[idx].user = newName;
         if (registeredUsers[idx].username) delete registeredUsers[idx].username;
         if (newPass) registeredUsers[idx].pass = newPass;
 
-        // Sync globals
+//Sync globals
         window.registeredUsers = registeredUsers;
 
-        // MIGRATE DATA IF NAME CHANGED
+//MIGRATE DATA IF NAME CHANGED
         if (newName !== originalName) {
             if (window.savedData && window.savedData.collections && window.savedData.collections[originalName]) {
                 window.savedData.collections[newName] = window.savedData.collections[originalName];
@@ -6393,17 +6392,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
 
             if (id) {
-                // Edit
+//Edit
                 const idx = window.stickersDB.findIndex(s => s.id === id);
                 if (idx !== -1) window.stickersDB[idx] = stickerData;
             } else {
-                // New
+//New
                 window.stickersDB.push(stickerData);
             }
 
             window.stickersDB.sort((a, b) => a.number - b.number);
             await saveData();
-            window.closeStickerEditor(); // Closes modal and restores album
+            window.closeStickerEditor();//Closes modal and restores album
         };
     }
 
@@ -6413,50 +6412,50 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const id = getEl('stkId').value;
                 window.stickersDB = window.stickersDB.filter(s => s.id !== id);
                 await saveData();
-                window.closeStickerEditor(); // Closes modal and restores album
+                window.closeStickerEditor();//Closes modal and restores album
             }
         };
     }
 
     window.checkDailyPack = () => {
-        // Needs Attendance Check logic (mocked for now as 'Presente')
-        // In real impl, check if user is in 'attendanceList' today with status 'P'
+//Needs Attendance Check logic (mocked for now as 'Presente')
+//In real impl, check if user is in 'attendanceList' today with status 'P'
         const today = new Date().toLocaleDateString();
         const packBadge = getEl('packBadge');
-        if (!packBadge) return; // Defensive
+        if (!packBadge) return;//Defensive
 
-        // Multi-tenant safe check
+//Multi-tenant safe check
         const userLastPack = (window.savedData && window.savedData.lastDailyPack && window.savedData.lastDailyPack[currentUser])
             ? window.savedData.lastDailyPack[currentUser]
             : '';
 
         const hasClaimed = userLastPack === today;
 
-        // Mock Attendance Check (assume true for admin/demo)
+//Mock Attendance Check (assume true for admin/demo)
         const isPresent = true;
 
         if (isPresent && !hasClaimed) {
-            // Don't show badge - user can still open packs for coins
-            // packBadge.classList.remove('hidden');
-            // packBadge.innerText = "1";
+//Don't show badge - user can still open packs for coins
+//packBadge.classList.remove('hidden');
+//packBadge.innerText = "1";
             getEl('openPackBtn').disabled = false;
         } else {
             packBadge.classList.add('hidden');
-            // optional: disable button or show 0
+//optional: disable button or show 0
         }
     };
 
     window.openPack = () => {
-        const PACK_COST = 500; // Sport Coins
+        const PACK_COST = 500;//Sport Coins
         const isAdmin = window.isAdminCheck();
 
-        // Admins have INFINITE coins - skip check
+//Admins have INFINITE coins - skip check
         if (!isAdmin) {
             const userCoins = window.getUserCoins(currentUser);
             if (userCoins < PACK_COST) {
                 return alert(`No tienes suficientes Sport Coins. Necesitas ${PACK_COST} SC (tienes ${userCoins} SC).`);
             }
-            // Deduct coins (only for non-admins)
+//Deduct coins (only for non-admins)
             window.setUserCoins(currentUser, userCoins - PACK_COST);
             window.updateCoinDisplay();
         }
@@ -6473,42 +6472,42 @@ document.addEventListener('DOMContentLoaded', async () => {
         openedContainer.classList.remove('visible');
         closeBtn.classList.add('hidden');
         envelope.classList.remove('hidden');
-        packBg.classList.remove('opening'); // Reset anim
+        packBg.classList.remove('opening');//Reset anim
 
-        // Trigger Animation
+//Trigger Animation
         setTimeout(() => {
             packBg.classList.add('opening');
 
-            // Generate Drops
+//Generate Drops
             const drops = [];
             for (let i = 0; i < 3; i++) {
                 drops.push(pickRandomSticker());
             }
 
-            // Save Drops
+//Save Drops
             drops.forEach(s => {
-                // Ensure collection exists
+//Ensure collection exists
                 if (!window.savedData.collections[currentUser]) window.savedData.collections[currentUser] = {};
                 const userCol = window.savedData.collections[currentUser];
                 userCol[s.id] = (userCol[s.id] || 0) + 1;
             });
 
-            // Persist (User Specific)
+//Persist (User Specific)
             const today = new Date().toLocaleDateString();
 
             if (!window.savedData.lastDailyPack) window.savedData.lastDailyPack = {};
             window.savedData.lastDailyPack[currentUser] = today;
 
-            // localStorage backup (optional)
+//localStorage backup (optional)
             localStorage.setItem(`lastDailyPack_${currentUser}`, today);
-            saveData().then(() => window.initAlbum()); // Save to DB and refresh UI
+            saveData().then(() => window.initAlbum());//Save to DB and refresh UI
 
-            // Audio Effect (Optional)
-            // const audio = new Audio('open_pack.mp3'); audio.play();
+//Audio Effect (Optional)
+//const audio = new Audio('open_pack.mp3'); audio.play();
 
-            // Reveal Stickers after burst
+//Reveal Stickers after burst
             setTimeout(() => {
-                envelope.classList.add('hidden'); // Hide envelope
+                envelope.classList.add('hidden');//Hide envelope
                 renderDrops(drops);
             }, 1000);
 
@@ -6518,16 +6517,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     function pickRandomSticker() {
         const rand = Math.random() * 100;
         let rarity = 'bronze';
-        // LOWERED PROBABILITIES
-        if (rand > 99.5) rarity = 'holographic'; // 0.5%
-        else if (rand > 97) rarity = 'gold'; // 2.5%
-        else if (rand > 85) rarity = 'silver'; // 12%
-        // else bronze 85%
+//LOWERED PROBABILITIES
+        if (rand > 99.5) rarity = 'holographic';//0.5%
+        else if (rand > 97) rarity = 'gold';//2.5%
+        else if (rand > 85) rarity = 'silver';//12%
+//else bronze 85%
 
-        // Filter DB by rarity
+//Filter DB by rarity
         const allStickers = getStickersDB();
         const pool = allStickers.filter(s => s.rarity === rarity);
-        // Fallback if no pool
+//Fallback if no pool
         const finalPool = pool.length > 0 ? pool : allStickers;
         return finalPool[Math.floor(Math.random() * finalPool.length)];
     }
@@ -6549,10 +6548,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         container.classList.add('visible');
         getEl('closePackBtn').classList.remove('hidden');
-        initAlbum(); // Refresh background stats
+        initAlbum();//Refresh background stats
     }
 
-    // Listeners
+//Listeners
     if (getEl('openPackBtn')) {
         getEl('openPackBtn').onclick = window.openPack;
     }
@@ -6567,12 +6566,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    // Auto-init if viewing album
-    // Hook into switchView or just run initAlbum check periodically?
-    // Better: Add to click listener for navigation
+//Auto-init if viewing album
+//Hook into switchView or just run initAlbum check periodically?
+//Better: Add to click listener for navigation
 
 
-    // --- NAVIGATION HOOK ---
+//--- NAVIGATION HOOK ---
     document.body.addEventListener('click', (e) => {
         const btn = e.target.closest('.sub-nav-btn');
         if (btn && btn.dataset.view === 'album') {
@@ -6580,27 +6579,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    // Auto-load if refresh on album
+//Auto-load if refresh on album
     const currentUrlParams = new URLSearchParams(window.location.search);
-    // OR just check hidden state potentially if reload keeps state
-    // For now simple check:
+//OR just check hidden state potentially if reload keeps state
+//For now simple check:
     setTimeout(() => {
         if (!getEl('albumView').classList.contains('hidden')) {
             window.initAlbum();
         }
     }, 500);
 
-    // Init Logic
+//Init Logic
     console.log("Attaching listeners...");
-    // await syncData(); REPLACE WITH SaaS Init
+//await syncData(); REPLACE WITH SaaS Init
     if (typeof window.initSaaS === 'function') {
         await window.initSaaS();
     } else {
         console.error("Critical: initSaaS not defined");
     }
-    updateTeamBranding(); // Initialize header branding
+    updateTeamBranding();//Initialize header branding
 
-    // Sync Tabs with URL/currentTeam
+//Sync Tabs with URL/currentTeam
     document.querySelectorAll('.tab-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.team === currentTeam);
     });
@@ -6609,11 +6608,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     else renderApp();
 });
 
-// --- Super Admin Logic (SaaS) ---
+//--- Super Admin Logic (SaaS) ---
 document.addEventListener('DOMContentLoaded', () => {
     const saForm = document.getElementById('createTeamForm');
 
-    // Slug preview updater
+//Slug preview updater
     const slugInput = document.getElementById('sa_teamSlug');
     const slugPreview = document.getElementById('slugPreview');
     if (slugInput && slugPreview) {
@@ -6643,7 +6642,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     msg.innerHTML = `<span style="color:#2ecc71">✅ Equipo creado! Url: <a href="/?equipo=${slug}" style="color:white; text-decoration:underline;">/?equipo=${slug}</a></span>`;
                     msg.classList.remove('hidden');
                     saForm.reset();
-                    window.renderSATeamList(); // Refresh team list
+                    window.renderSATeamList();//Refresh team list
                 } else {
                     msg.textContent = `❌ Error: ${data.error}`;
                     msg.style.color = '#ff4757';
@@ -6657,24 +6656,24 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
-    // Shortcut: Ctrl + Alt + S opens Super Admin
+//Shortcut: Ctrl + Alt + S opens Super Admin
     document.addEventListener('keydown', (e) => {
         if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 's') {
             window.openSuperAdmin();
         }
     });
 
-    // Ensure Profile Button resets view to self (Fix for "My Profile" not showing self after viewing others)
+//Ensure Profile Button resets view to self (Fix for "My Profile" not showing self after viewing others)
     const myProfileBtns = document.querySelectorAll('button[data-view="perfil"]');
     myProfileBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-            currentProfileUser = null; // Reset to self
+            currentProfileUser = null;//Reset to self
         });
     });
 
 });
 
-// Tab switching for Super Admin
+//Tab switching for Super Admin
 window.switchSATab = function (tab) {
     const teamsTab = document.getElementById('saTeamsTab');
     const createTab = document.getElementById('saCreateTab');
@@ -6709,7 +6708,7 @@ window.switchSATab = function (tab) {
     }
 };
 
-// Render Users List (Super Admin - Neon DB Version)
+//Render Users List (Super Admin - Neon DB Version)
 window.renderSAUsersList = async function () {
     const list = document.getElementById('saUsersList');
     const searchInput = document.getElementById('saUserSearch');
@@ -6812,10 +6811,10 @@ window.editUserPassword = async function (userId, username) {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                userId, // We can add userId support to this endpoint or use username + club context
+                userId,//We can add userId support to this endpoint or use username + club context
                 username,
                 newPassword: newPass,
-                // We'll update the endpoint to use ID if provided
+//We'll update the endpoint to use ID if provided
                 useId: true
             })
         });
@@ -6852,16 +6851,16 @@ window.deleteUserById = async function (userId, username) {
     }
 };
 
-// --- DATA RESCUE TOOL ---
+//--- DATA RESCUE TOOL ---
 window.rescueLegacyData = function () {
     if (!confirm("¿Intentar recuperar datos antiguos de 'Real Sport Academy'? Esto podría sobrescribir los datos actuales si están vacíos.")) return;
 
     const legacy = localStorage.getItem('fifaAppData_academy');
     if (legacy) {
         localStorage.setItem('fifaAppData_main', legacy);
-        // Also fix registered users if missing
-        const legacyUsers = localStorage.getItem('registeredUsers'); // Assume legacy users were global? No, appData contained them usually or separate key.
-        // Actually registeredUsers was separate.
+//Also fix registered users if missing
+        const legacyUsers = localStorage.getItem('registeredUsers');//Assume legacy users were global? No, appData contained them usually or separate key.
+//Actually registeredUsers was separate.
 
         loadState(JSON.parse(legacy));
         alert("✅ Datos recuperados. Recargando...");
@@ -6872,7 +6871,7 @@ window.rescueLegacyData = function () {
 };
 
 
-// Search Listener
+//Search Listener
 if (document.getElementById('saUserSearch')) {
     document.getElementById('saUserSearch').oninput = window.renderSAUsersList;
 }
@@ -6901,13 +6900,13 @@ window.deleteUser = async function (username) {
     }
 };
 
-// Render team list for Super Admin (fetches from server)
+//Render team list for Super Admin (fetches from server)
 window.renderSATeamList = async function () {
     const list = document.getElementById('saTeamsList');
     const noTeams = document.getElementById('saNoTeams');
     if (!list) return;
 
-    // Show loading
+//Show loading
     list.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-muted);"><i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i> Cargando equipos...</div>';
 
     try {
@@ -6919,7 +6918,7 @@ window.renderSATeamList = async function () {
         });
         const data = await response.json();
 
-        // Server returns array directly
+//Server returns array directly
         const teams = Array.isArray(data) ? data : (data.teams || []);
 
         if (teams.length === 0) {
@@ -6966,7 +6965,7 @@ window.renderSATeamList = async function () {
     }
 };
 
-// Edit team
+//Edit team
 window.editTeam = function (slug, currentName) {
     const newName = prompt('Nuevo nombre del equipo:', currentName);
     if (!newName || newName === currentName) return;
@@ -6992,7 +6991,7 @@ window.editTeam = function (slug, currentName) {
         .catch(err => alert('❌ Error de conexión'));
 };
 
-// DIRECT PASSWORD CHANGE - doesn't depend on team list loading
+//DIRECT PASSWORD CHANGE - doesn't depend on team list loading
 window.changeMainAdminPassword = async function () {
     const newPass = document.getElementById('saNewAdminPass')?.value;
     if (!newPass || newPass.trim() === '') {
@@ -7026,7 +7025,7 @@ window.changeMainAdminPassword = async function () {
     }
 };
 
-// Delete team
+//Delete team
 window.deleteTeam = function (slug) {
     if (!confirm(`¿Estás seguro de eliminar el equipo "${slug}" ? Esta acción no se puede deshacer.`)) return;
 
@@ -7051,12 +7050,12 @@ window.deleteTeam = function (slug) {
         .catch(err => alert('❌ Error de conexión'));
 };
 
-// Render users list for Super Admin (fetches from server)
+//Render users list for Super Admin (fetches from server)
 window.renderSAUsersList = async function () {
     const list = document.getElementById('saUsersList');
     if (!list) return;
 
-    // Show loading
+//Show loading
     list.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-muted);"><i class="ph-bold ph-spinner" style="animation: spin 1s linear infinite;"></i> Cargando usuarios...</div>';
 
     try {
@@ -7068,7 +7067,7 @@ window.renderSAUsersList = async function () {
         });
         const data = await response.json();
 
-        // Server returns array directly
+//Server returns array directly
         const users = Array.isArray(data) ? data : (data.users || []);
 
         if (users.length === 0) {
@@ -7105,12 +7104,12 @@ window.renderSAUsersList = async function () {
     }
 };
 
-// Enhanced open Super Admin
+//Enhanced open Super Admin
 window.openSuperAdmin = function () {
     const panel = document.getElementById('superAdminPanel');
     if (panel) {
         panel.classList.remove('hidden');
-        // Reset to login screen (security)
+//Reset to login screen (security)
         document.getElementById('saLoginScreen')?.classList.remove('hidden');
         document.getElementById('saMainContent')?.classList.add('hidden');
         document.getElementById('saPasswordInput').value = '';
@@ -7118,32 +7117,32 @@ window.openSuperAdmin = function () {
     }
 };
 
-// Close Super Admin and reset state
+//Close Super Admin and reset state
 window.closeSuperAdmin = function () {
     const panel = document.getElementById('superAdminPanel');
     if (panel) {
         panel.classList.add('hidden');
-        // Reset state for security
+//Reset state for security
         document.getElementById('saLoginScreen')?.classList.remove('hidden');
         document.getElementById('saMainContent')?.classList.add('hidden');
         document.getElementById('saPasswordInput').value = '';
     }
 };
 
-// Switch Super Admin tabs
+//Switch Super Admin tabs
 window.switchSATab = function (tabName) {
-    // Hide all tabs
+//Hide all tabs
     document.getElementById('saTeamsTab')?.classList.add('hidden');
     document.getElementById('saUsersTab')?.classList.add('hidden');
     document.getElementById('saCreateTab')?.classList.add('hidden');
 
-    // Reset tab button styles
+//Reset tab button styles
     document.querySelectorAll('.sa-tab').forEach(btn => {
         btn.style.color = 'rgba(255,255,255,0.5)';
         btn.style.borderBottom = '2px solid transparent';
     });
 
-    // Show selected tab and update button style
+//Show selected tab and update button style
     const activeBtn = document.querySelector(`.sa-tab[data-tab="${tabName}"]`);
     if (activeBtn) {
         activeBtn.style.color = '#fff';
@@ -7161,14 +7160,14 @@ window.switchSATab = function (tabName) {
     }
 };
 
-// Verify Super Admin Password (Server-Side)
+//Verify Super Admin Password (Server-Side)
 window.verifySuperAdminPass = async function (e) {
     e.preventDefault();
     const inputPass = document.getElementById('saPasswordInput').value;
     const errorDiv = document.getElementById('saLoginError');
     const submitBtn = document.querySelector('#saLoginForm button[type="submit"]');
 
-    // Show loading state
+//Show loading state
     if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<i class="ph-bold ph-spinner"></i> Verificando...';
@@ -7184,15 +7183,15 @@ window.verifySuperAdminPass = async function (e) {
         const data = await response.json();
 
         if (data.success) {
-            // Authentication successful
+//Authentication successful
             document.getElementById('saLoginScreen')?.classList.add('hidden');
             document.getElementById('saMainContent')?.classList.remove('hidden');
             window.switchSATab('teams');
             errorDiv?.classList.add('hidden');
-            // Store token for session (optional for future API calls)
+//Store token for session (optional for future API calls)
             sessionStorage.setItem('saToken', data.token);
         } else {
-            // Wrong password
+//Wrong password
             errorDiv?.classList.remove('hidden');
             document.getElementById('saPasswordInput').value = '';
             document.getElementById('saPasswordInput').focus();
@@ -7202,7 +7201,7 @@ window.verifySuperAdminPass = async function (e) {
         errorDiv.innerHTML = '<i class="ph-bold ph-warning"></i> Error de conexión';
         errorDiv?.classList.remove('hidden');
     } finally {
-        // Reset button
+//Reset button
         if (submitBtn) {
             submitBtn.disabled = false;
             submitBtn.innerHTML = '<i class="ph-bold ph-sign-in"></i> Acceder';
@@ -7210,7 +7209,7 @@ window.verifySuperAdminPass = async function (e) {
     }
     return false;
 };
-// --- ADMIN LOGIC PATCH (Ensuring Availability) ---
+//--- ADMIN LOGIC PATCH (Ensuring Availability) ---
 window.isAdminCheck = function () {
     const user = JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`));
     const pass = localStorage.getItem(`adminPass_${TEAM_SLUG}`);
@@ -7220,13 +7219,13 @@ window.isAdminCheck = function () {
 
 window.checkAdminVisibility = function () {
     const isAdmin = window.isAdminCheck();
-    // Toggle Admin-Only Elements
+//Toggle Admin-Only Elements
     document.querySelectorAll('.admin-only').forEach(el => {
         if (isAdmin) el.classList.remove('hidden');
         else el.classList.add('hidden');
     });
 
-    // Toggle Auth-Only Elements (if needed)
+//Toggle Auth-Only Elements (if needed)
     document.querySelectorAll('.auth-only').forEach(el => {
         const isLogged = window.currentUser || JSON.parse(localStorage.getItem(`proClubsUser_${TEAM_SLUG}`));
         if (isLogged) el.classList.remove('hidden');
@@ -7234,7 +7233,7 @@ window.checkAdminVisibility = function () {
     });
 };
 
-// Ensure Super Admin Shortcut is Active
+//Ensure Super Admin Shortcut is Active
 document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -7243,22 +7242,22 @@ document.addEventListener('keydown', (e) => {
             window.openSuperAdmin();
         } else {
             console.error("openSuperAdmin function missing");
-            // Fallback
+//Fallback
             const panel = document.getElementById('superAdminPanel');
             if (panel) panel.classList.remove('hidden');
         }
     }
 });
 
-// Run visibility check on load/update
+//Run visibility check on load/update
 window.checkAdminVisibility();
 
-// --- SUPER ADMIN PANEL FUNCTIONS ---
+//--- SUPER ADMIN PANEL FUNCTIONS ---
 window.openSuperAdmin = function () {
     const panel = document.getElementById('superAdminPanel');
     if (panel) {
         panel.classList.remove('hidden');
-        // Reset to login screen
+//Reset to login screen
         document.getElementById('saLoginScreen')?.classList.remove('hidden');
         document.getElementById('saMainContent')?.classList.add('hidden');
         document.getElementById('saPasswordInput').value = '';
@@ -7272,7 +7271,7 @@ window.closeSuperAdmin = function () {
 };
 
 window.switchSATab = function (tab) {
-    // Update tabs visual
+//Update tabs visual
     document.querySelectorAll('.sa-tab').forEach(t => {
         t.style.color = 'rgba(255,255,255,0.5)';
         t.style.borderBottom = '2px solid transparent';
@@ -7283,16 +7282,16 @@ window.switchSATab = function (tab) {
         activeTab.style.borderBottom = '2px solid var(--primary-accent)';
     }
 
-    // Hide all tabs content
+//Hide all tabs content
     document.getElementById('saTeamsTab')?.classList.add('hidden');
     document.getElementById('saUsersTab')?.classList.add('hidden');
     document.getElementById('saCreateTab')?.classList.add('hidden');
 
-    // Show selected
+//Show selected
     const tabEl = document.getElementById(`sa${tab.charAt(0).toUpperCase() + tab.slice(1)}Tab`);
     if (tabEl) tabEl.classList.remove('hidden');
 
-    // Load data based on tab
+//Load data based on tab
     if (tab === 'teams') {
         window.loadSATeams();
     } else if (tab === 'users') {
@@ -7392,7 +7391,7 @@ window.loadSAUsers = async function () {
             </div>
         `).join('');
 
-        // Setup search filter
+//Setup search filter
         const searchInput = document.getElementById('saUserSearch');
         if (searchInput) {
             searchInput.oninput = () => {
@@ -7420,7 +7419,7 @@ window.resetUserPassword = async function (username, clubId) {
 
     try {
         const token = sessionStorage.getItem('saToken');
-        const res = await fetch(`/ api / admin / users / ${encodeURIComponent(username)} / reset - password`, {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(username)}/reset-password`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -7448,14 +7447,14 @@ window.deleteUser = async function (userId, username) {
 
     try {
         const token = sessionStorage.getItem('saToken');
-        const res = await fetch(`/ api / admin / users / ${userId}`, {
+        const res = await fetch(`/api/admin/users/${userId}`, {
             method: 'DELETE',
             headers: { 'X-SA-Token': token }
         });
 
         if (res.ok) {
             window.showToast(`Usuario ${username} eliminado`, 'success');
-            window.loadSAUsers(); // Refresh list
+            window.loadSAUsers();//Refresh list
         } else {
             const data = await res.json();
             window.showToast(data.error || 'Error al eliminar usuario', 'error');
@@ -7477,7 +7476,7 @@ window.changeMainAdminPassword = async function () {
 
     try {
         const token = sessionStorage.getItem('saToken');
-        const res = await fetch(`/ api / admin / teams / main`, {
+        const res = await fetch(`/api/admin/teams/main`, {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',
@@ -7498,11 +7497,11 @@ window.changeMainAdminPassword = async function () {
     }
 };
 
-// Init Super Admin Panel logic if not already bound
+//Init Super Admin Panel logic if not already bound
 if (!window.superAdminBound) {
     window.superAdminBound = true;
 
-    // Create team form handler
+//Create team form handler
     const saForm = document.getElementById('createTeamForm');
     if (saForm) {
         saForm.onsubmit = async (e) => {
@@ -7553,7 +7552,7 @@ if (!window.superAdminBound) {
         };
     }
 
-    // Slug preview
+//Slug preview
     const slugInput = document.getElementById('sa_teamSlug');
     const slugPreview = document.getElementById('slugPreview');
     if (slugInput && slugPreview) {
@@ -7565,8 +7564,8 @@ if (!window.superAdminBound) {
 
 
 
-// --- APPENDED FIX ---
-// --- PERSISTENT HISTORY LOGIC ---
+//--- APPENDED FIX ---
+//--- PERSISTENT HISTORY LOGIC ---
 
 async function loadSavedHistory() {
     const container = document.getElementById('saved-container') || createSavedContainer();
@@ -7584,7 +7583,7 @@ async function loadSavedHistory() {
         }
 
         history.forEach(m => {
-            // EA Data Extraction (Same logic)
+//EA Data Extraction (Same logic)
             const myClubId = "893";
             const clubKeys = Object.keys(m.clubs || {});
             const myClubKey = clubKeys.find(k => k === myClubId) || clubKeys[0];
@@ -7604,7 +7603,7 @@ async function loadSavedHistory() {
 
             const item = document.createElement('div');
             item.className = `match-history-item ${resultClass}`;
-            item.style.borderLeft = "4px solid #gold"; // Distinguish saved
+            item.style.borderLeft = "4px solid #gold";//Distinguish saved
 
             item.innerHTML = `
                 <div class="match-info">
@@ -7650,16 +7649,16 @@ function createSavedContainer() {
 }
 
 window.saveMatch = async function (btn, matchJsonStr) {
-    // Decode if needed (though passed raw string usually fine, but quote replacement happened)
-    // Actually the string passed in HTML attr needs to be parsed
+//Decode if needed (though passed raw string usually fine, but quote replacement happened)
+//Actually the string passed in HTML attr needs to be parsed
     try {
-        // We replaced " with &quot; in HTML, browser decodes it back when passing to function?
-        // Let's rely on standard JSON.parse. If 'matchJsonStr' comes from string interrupt, it might be tricky.
-        // Better approach: Assign data to element
+//We replaced " with &quot; in HTML, browser decodes it back when passing to function?
+//Let's rely on standard JSON.parse. If 'matchJsonStr' comes from string interrupt, it might be tricky.
+//Better approach: Assign data to element
     } catch (e) { }
 
-    // Cleaner approach: parse the string
-    const match = JSON.parse(matchJsonStr); // Logic handled in append
+//Cleaner approach: parse the string
+    const match = JSON.parse(matchJsonStr);//Logic handled in append
 
     btn.innerHTML = '<i class="ph-duotone ph-spinner ph-spin"></i>';
 
