@@ -3025,7 +3025,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 })
             });
 
-            if (!res.ok) throw new Error('Error al guardar');
+            if (!res.ok) {
+                const errText = await res.text();
+                throw new Error(errText || res.status);
+            }
             
             // Clear syncing indicator
             if (cell) cell.style.opacity = '1';
@@ -3034,7 +3037,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Revert state on error
             attendance[currentTeam][name][day] = oldVal;
             if (window.renderAttendance) window.renderAttendance(); 
-            window.showToast('Error de conexión. Reintentando...', 'error');
+            window.showToast(`Error: ${e.message}`, 'error');
             console.error(e);
         }
     };
@@ -3073,7 +3076,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ attendance })
         });
-        if (!res.ok) throw new Error('Error saving bulk attendance');
+        if (!res.ok) {
+            const errText = await res.text();
+            throw new Error(errText || 'Error saving bulk attendance');
+        }
     };
 
 //--- RESET ALL BUTTON ---

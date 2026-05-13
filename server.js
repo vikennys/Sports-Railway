@@ -19,6 +19,9 @@ const PORT = process.env.PORT || 3000;
 // JWT Secret (for Super Admin tokens)
 const JWT_SECRET = process.env.JWT_SECRET || process.env.SUPER_ADMIN_PASSWORD || 'dev-secret-change-in-prod';
 
+// In-memory cache for sync timestamps to reduce DB load
+const syncCache = new Map();
+
 // CORS Configuration - Allow same-origin and Railway domains
 app.use(cors({
     origin: function (origin, callback) {
@@ -601,15 +604,22 @@ app.patch('/api/club/:id/attendance', async (req, res) => {
         
         config.attendance[team][player][day] = value;
 
+        // Update sync timestamp in the same transaction
+        if (!config.lastUpdates) config.lastUpdates = {};
+        const now = Date.now();
+        config.lastUpdates['attendance'] = now;
+
         await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
         await pool.query('COMMIT');
 
-        // Notify SyncEngine
-        await updateSyncTimestamp(id, 'attendance');
+        // Update in-memory cache
+        let cached = syncCache.get(id) || {};
+        cached['attendance'] = now;
+        syncCache.set(id, cached);
 
         res.json({ success: true });
     } catch (e) {
-        await pool.query('ROLLBACK');
+        try { await pool.query('ROLLBACK'); } catch(err) {}
         res.status(500).json({ error: e.message });
     }
 });
@@ -631,15 +641,22 @@ app.post('/api/club/:id/attendance/reset', requireAdmin, async (req, res) => {
             }
         }
 
+        // Update sync timestamp in the same transaction
+        if (!config.lastUpdates) config.lastUpdates = {};
+        const now = Date.now();
+        config.lastUpdates['attendance'] = now;
+
         await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(config), id]);
         await pool.query('COMMIT');
 
-        // Notify SyncEngine
-        await updateSyncTimestamp(id, 'attendance');
+        // Update in-memory cache
+        let cached = syncCache.get(id) || {};
+        cached['attendance'] = now;
+        syncCache.set(id, cached);
 
         res.json({ success: true });
     } catch (e) {
-        await pool.query('ROLLBACK');
+        try { await pool.query('ROLLBACK'); } catch(err) {}
         res.status(500).json({ error: e.message });
     }
 });
@@ -659,12 +676,23 @@ app.put('/api/club/:id/attendance', async (req, res) => {
                 currentConfig.attendance[team][player] = attendance[team][player];
             }
         }
+
+        // Update sync timestamp in the same transaction
+        if (!currentConfig.lastUpdates) currentConfig.lastUpdates = {};
+        const now = Date.now();
+        currentConfig.lastUpdates['attendance'] = now;
+
         await pool.query('UPDATE clubs SET config = $1::jsonb WHERE id = $2', [JSON.stringify(currentConfig), id]);
         await pool.query('COMMIT');
-        await updateSyncTimestamp(id, 'attendance');
+
+        // Update in-memory cache
+        let cached = syncCache.get(id) || {};
+        cached['attendance'] = now;
+        syncCache.set(id, cached);
+
         res.json({ success: true });
     } catch (e) {
-        await pool.query('ROLLBACK');
+        try { await pool.query('ROLLBACK'); } catch(err) {}
         res.status(500).json({ error: e.message });
     }
 });
@@ -1003,8 +1031,7 @@ app.post('/api/user/sync', requireUserAuth, async (req, res) => {
     }
 });
 
-// In-memory cache for sync timestamps to reduce DB load
-const syncCache = new Map();
+// In-memory cache for sync timestamps to reduce DB load (Moved to top)
 
 // Helper to update sync timestamps
 async function updateSyncTimestamp(clubId, type) {
