@@ -4653,6 +4653,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 //Hide ALL view containers
         views.forEach(v => v.classList.add('hidden'));
 
+//Toggle global class for attendance view to hide specific buttons
+        document.body.classList.toggle('viewing-attendance', realId === 'attendance');
+
 //Ensure specific tool views are also closed if they are not the target
         if (realId !== 'photocall') {
             document.querySelectorAll('.media-tool-section').forEach(el => el.classList.add('hidden'));

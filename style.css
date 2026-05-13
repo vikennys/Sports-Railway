@@ -1,4 +1,4 @@
-﻿:root {
+:root {
     --bg-color: #0d0f15;
     --card-bg: rgba(255, 255, 255, 0.05);
     --card-border: rgba(255, 255, 255, 0.1);
@@ -1675,3 +1675,10 @@ input:focus {
 
 /* Fix Mobile Header Overflow */
 @media (max-width: 768px) { .main-header { flex-direction: column !important; align-items: center !important; text-align: center !important; gap: 15px !important; } .header-actions { width: 100% !important; justify-content: center !important; flex-wrap: wrap !important; gap: 10px !important; } }
+
+/* Hide specific buttons when viewing attendance */
+body.viewing-attendance #signupBtn,
+body.viewing-attendance #adminNotifBtn,
+body.viewing-attendance #addMatchBtn {
+    display: none !important;
+}
