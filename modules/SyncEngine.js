@@ -46,7 +46,7 @@ async function checkUpdates(clubId) {
         const serverVersions = await statusRes.json(); // { matches: 12345, players: 67890 }
 
         // 2. Conditional Fetch
-        const types = ['matches', 'players'];
+        const types = ['matches', 'players', 'attendance'];
 
         for (const type of types) {
             const serverTs = serverVersions[type] || 0;
