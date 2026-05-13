@@ -3046,9 +3046,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     };
 
-    // --- Bulk Save (Used by the global Save button) ---
+    // --- Bulk Save ---
     window.saveAttendanceData = async function () {
-        // This is now mostly redundant but kept for compatibility
         const res = await fetch(`/api/club/${window.currentClubId}/attendance`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -3058,6 +3057,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     // --- RESET ALL BUTTON ---
+    const saveAttendanceBtn = getEl('saveAttendanceBtn');
+    if (saveAttendanceBtn) {
+        saveAttendanceBtn.onclick = async () => {
+            try {
+                await window.saveAttendanceData();
+                window.showToast('Cambios guardados con éxito', 'success');
+            } catch (e) {
+                window.showToast('Error al guardar cambios', 'error');
+                console.error(e);
+            }
+        };
+    }
+
     if (resetAttendanceBtn) resetAttendanceBtn.onclick = async () => {
         if (!confirm('⚠️ ¿Reiniciar TODA la asistencia semanal?')) return;
         
